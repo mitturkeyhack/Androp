@@ -42,7 +42,16 @@ val title @Composable get()=body.copy(fontFamily=manrope,fontWeight=FontWeight.E
     }
     }
 }
-fun mb(bytes:Long)="%.1f MB".format(bytes/1048576.0)
+fun mb(bytes:Long):String {
+    val tr=java.util.Locale.forLanguageTag("tr-TR")
+    val b=bytes.coerceAtLeast(0)
+    return when {
+        b<1024 -> "$b B"
+        b<1048576 -> "${(b+512)/1024} KB"
+        b<1073741824 -> String.format(tr,"%.1f MB",b/1048576.0)
+        else -> String.format(tr,"%.2f GB",b/1073741824.0)
+    }
+}
 
 data class AndropColors(val danger:Color,val dangerSoft:Color,val dangerEdge:Color)
 private fun destructive(light:Boolean):AndropColors {
