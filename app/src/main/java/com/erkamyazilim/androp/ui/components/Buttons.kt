@@ -25,12 +25,13 @@ import androidx.compose.foundation.interaction.collectIsPressedAsState
 
 
 @Composable fun AnaButon(text:String,modifier:Modifier=Modifier,primary:Boolean=true,enabled:Boolean=true,icon:Int?=null,click:()->Unit) {
+    val feedback=feedback()
     val shape=RoundedCornerShape(18.dp)
     val source=remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
     val pressed by source.collectIsPressedAsState()
     val scale by animateFloatAsState(if(pressed) .97f else 1f,label="press")
     val glow=blue.copy(alpha=.25f)
-    Button(click,modifier.scale(scale).height(56.dp).then(if(primary && enabled) Modifier.shadow(12.dp,shape,spotColor=glow,ambientColor=glow) else Modifier.border(1.dp,edge,shape)),
+    Button({ feedback.play("select"); click() },modifier.scale(scale).height(56.dp).then(if(primary && enabled) Modifier.shadow(12.dp,shape,spotColor=glow,ambientColor=glow) else Modifier.border(1.dp,edge,shape)),
         interactionSource=source,enabled=enabled,shape=shape,colors=ButtonDefaults.buttonColors(if(primary) blue else glass,if(primary) navy else ink),
         contentPadding=PaddingValues(horizontal=12.dp)) {
         if(icon!=null) {
@@ -39,4 +40,10 @@ import androidx.compose.foundation.interaction.collectIsPressedAsState
         }
         Text(text,fontSize=16.sp,maxLines=1,overflow=TextOverflow.Ellipsis,color=if(!enabled) label else if(primary) navy else ink,fontWeight=FontWeight.SemiBold)
     }
+}
+
+@Composable fun feedback()=(LocalContext.current.applicationContext as Androp).repo.haptic
+fun Modifier.premiumClick(onClick:()->Unit)=composed {
+    val h=feedback()
+    clickable { h.play("select"); onClick() }
 }

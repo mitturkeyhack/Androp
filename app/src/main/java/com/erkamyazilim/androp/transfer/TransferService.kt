@@ -54,6 +54,7 @@ class Actions:BroadcastReceiver() {
     override fun onReceive(context:Context,intent:Intent) {
         val repo=(context.applicationContext as Androp).repo
         when(intent.action) {
+            "toggle" -> repo.pause()
             "accept" -> repo.accept(false)
             "reject","cancel" -> repo.cancel()
             "install" -> when(intent.getIntExtra(PackageInstaller.EXTRA_STATUS,-1)) {
@@ -78,6 +79,7 @@ class TransferService:Service() {
                     .setContentTitle(getString(if(s.stage==Stage.Lost) R.string.disconnected else R.string.active)+" · "+s.peer?.name)
                     .setContentText("$pct% · "+mb(s.bytes)+" / "+mb(s.total)+" · "+mb(s.speed.toLong())+"/s")
                     .setProgress(100,pct,false).setOngoing(true)
+                    .apply { if(s.stage==Stage.Active) addAction(0,if(s.paused) "Devam et" else "Duraklat",action("toggle")) }
                     .addAction(0,getString(R.string.cancel),action("cancel")).build())
             }
         }

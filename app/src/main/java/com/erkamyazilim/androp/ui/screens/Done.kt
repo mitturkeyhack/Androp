@@ -28,6 +28,7 @@ import kotlin.math.*
         EkranBasligi("Androp",true)
         Completion()
         Heading("Tamamlandı",38)
+        if(s.skipped.isNotEmpty()) Pill("${s.skipped.size} kopya atlandı")
         Line(p.name+" · "+s.items.size+" öğe · "+mb(s.total),color=muted)
         Stats(s)
         AnaButon("Yeni aktarım",Modifier.fillMaxWidth()) { tab(0); repo.reset() }

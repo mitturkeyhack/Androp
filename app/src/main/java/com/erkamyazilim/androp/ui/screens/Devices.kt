@@ -23,9 +23,9 @@ import kotlinx.coroutines.*
 import kotlin.math.*
 
 
-@Composable fun Devices(repo:TransferRepository,cfg:Settings,peers:List<Peer>,share:()->Unit) {
+@Composable fun Devices(repo:TransferRepository,cfg:Settings,peers:List<Peer>,open:(Int)->Unit) {
     Page(140) {
-        EkranBasligi("Cihazlar",action=R.drawable.plus,description="Paylaş",click=share)
+        EkranBasligi("Cihazlar",action=R.drawable.plus,description="QR",click={ open(4) })
         CamKart {
             DeviceIcon(size=64)
             Column(Modifier.weight(1f)) {
@@ -54,16 +54,19 @@ import kotlin.math.*
         Row(horizontalArrangement=Arrangement.spacedBy(10.dp)) {
             listOf("QR ile bağlan","Yeni telefona taşı").forEachIndexed { i,name ->
                 Box(Modifier.weight(1f)) {
-                    CamKart({ repo.warn(R.string.soon) }) {
+                    CamKart({ open(4+i) }) {
                         Column(Modifier.heightIn(min=126.dp),Arrangement.spacedBy(6.dp)) {
                             Symbol(if(i==0) R.drawable.qr else R.drawable.phones,26)
                             Text(name)
                             Caption(if(i==0) "Kodu tara" else "Verilerini aktar")
-                            Pill("Yakında")
                         }
                     }
                 }
             }
+        }
+        CamKart({ open(6) }) {
+            Symbol(R.drawable.send)
+            Line("Bilgisayara / iPhone'a gönder")
         }
     }
 }

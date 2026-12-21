@@ -37,16 +37,23 @@ import androidx.lifecycle.compose.*
     val ctx=LocalContext.current
     Page(140) {
         EkranBasligi("Androp",true,R.drawable.sliders,"Ayarlar",settings)
+        val ready by repo.shared.collectAsStateWithLifecycle()
+        if(ready.isNotEmpty()) Pill("${ready.size} öğe gönderilmeye hazır")
         Visibility(cfg,repo)
         if(!radio) AnaButon(t(R.string.radio)) { ctx.startActivity(Intent(SystemSettings.ACTION_SETTINGS)) }
         Radar(state.peers,cfg,repo::choose)
-        if(state.peers.isEmpty()) Caption(t(if(state.peer!=null) R.string.wait else R.string.empty))
+        if(state.peers.isEmpty() && cfg.enabled) {
+            val alpha=.65f+.35f*cos(cycle(2000)*2*PI).toFloat()
+            Row(Modifier.background(glass,CircleShape).padding(12.dp,7.dp),verticalAlignment=Alignment.CenterVertically) {
+                Box(Modifier.size(7.dp).alpha(alpha).background(blue,CircleShape))
+                Text("  Görünürsün · gönderi bekleniyor",fontSize=13.sp,color=muted)
+            }
+        } else if(state.peers.isEmpty()) Caption(t(R.string.empty))
         state.peers.drop(6).forEach { p -> CamKart({ repo.choose(p) }) { Avatar(p.name,p.color); Text(p.name) } }
         Row(horizontalArrangement=Arrangement.spacedBy(10.dp)) {
             AnaButon(t(R.string.send),Modifier.weight(1f),icon=R.drawable.send) { repo.warn(R.string.choose) }
             AnaButon(t(R.string.receive),Modifier.weight(1f),false,icon=R.drawable.receive) {
                 data.change { it.copy(visible=System.currentTimeMillis()+600000) }
-                repo.warn(R.string.wait)
             }
         }
         val history by data.history.collectAsStateWithLifecycle()

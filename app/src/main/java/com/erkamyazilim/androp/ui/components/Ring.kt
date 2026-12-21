@@ -27,10 +27,11 @@ import kotlin.math.*
     val progress by animateFloatAsState(s.progress,tween(400),label="ring")
     val phase=cycle(4000)
     Box(Modifier.size(248.dp),contentAlignment=Alignment.Center) {
+        val blue=blue; val soft=soft; val edge=edge
         Canvas(Modifier.fillMaxSize()) {
             drawCircle(Brush.radialGradient(listOf(soft,Color.Transparent),radius=size.width*(.45f+.05f*cos(phase*2*PI).toFloat())))
             val stroke=Stroke(9.dp.toPx(),cap=StrokeCap.Round)
-            drawCircle(Color.White.copy(alpha=.08f),112.dp.toPx(),style=stroke)
+            drawCircle(edge,112.dp.toPx(),style=stroke)
             drawArc(blue,-90f,progress*360,false,Offset(12.dp.toPx(),12.dp.toPx()),Size(224.dp.toPx(),224.dp.toPx()),style=stroke)
         }
         Column(horizontalAlignment=Alignment.CenterHorizontally) {
@@ -43,6 +44,7 @@ import kotlin.math.*
     val phase=cycle(20000)
     val elapsed=remember { androidx.compose.animation.core.Animatable(0f) }
     LaunchedEffect(Unit) { elapsed.animateTo(1450f,tween(1450,easing=LinearEasing)) }
+    val blue=blue
     Canvas(Modifier.size(200.dp,240.dp)) {
         fun part(delay:Int)=CubicBezierEasing(.2f,.8f,.2f,1f).transform(((elapsed.value-delay)/600).coerceIn(0f,1f))
         rotate(phase*360) {

@@ -31,7 +31,7 @@ class NearbyEngine(val app:Androp,val repo:TransferRepository) {
                 Payload.Type.BYTES -> runCatching {
                     decode(p.asBytes()!!)
                 }.onFailure { repo.fail() }
-                Payload.Type.FILE -> repo.file(p)
+                Payload.Type.STREAM -> repo.file(p)
             }
         }
         override fun onPayloadTransferUpdate(id:String,u:PayloadTransferUpdate) {
@@ -103,8 +103,4 @@ class NearbyEngine(val app:Androp,val repo:TransferRepository) {
         }
     }
     suspend fun sendFile(id:String,p:Payload) { client.sendPayload(id,p).await() }
-    fun uri(payload:Payload):Uri {
-        val file=payload.asFile()!!
-        return if(sdk>=29) file.asUri()!! else Uri.fromFile(file.asJavaFile()!!)
-    }
 }

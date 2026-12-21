@@ -41,6 +41,7 @@ import kotlin.math.*
                     Line(stringResource(R.string.safe,mb(s.safe),mb(s.total)),Modifier.weight(1f))
                     Line("%"+(fraction*100).toInt(),color=blue)
                 }
+                val blue=blue; val muted=muted
                 Canvas(Modifier.fillMaxWidth().height(10.dp).clip(CircleShape).background(edge)) {
                     val step=8.dp.toPx()
                     repeat((size.width/step).toInt()+2) { drawLine(muted,Offset(it*step,0f),Offset(it*step-size.height,size.height),2.dp.toPx()) }

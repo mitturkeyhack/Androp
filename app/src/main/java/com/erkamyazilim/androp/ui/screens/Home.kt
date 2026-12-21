@@ -45,7 +45,6 @@ import androidx.lifecycle.compose.*
     var denied by rememberSaveable { mutableStateOf(false) }
     var radio by remember { mutableStateOf(true) }
     var resumed by remember { mutableStateOf(false) }
-    val snack=remember { SnackbarHostState() }
     val launcher=rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
         allowed=ctx.granted()
         denied=!allowed
@@ -64,10 +63,9 @@ import androidx.lifecycle.compose.*
     }
     LaunchedEffect(resumed,tab,allowed,radio,cfg.started,ready) {
         repo.permitted=ready && allowed && cfg.started && radio
-        repo.radar=resumed && tab==0
+        repo.radar=resumed && tab in listOf(0,2,4,5)
         repo.scan()
     }
-    LaunchedEffect(Unit) { repo.messages.collect { snack.showSnackbar(ctx.getString(it)) } }
     LaunchedEffect(state.peers,cfg.trusted.keys,state.peer,cfg.started) {
         val nearby=(state.peers.map { it.id }+listOfNotNull(state.peer?.id)).intersect(cfg.trusted.keys)
         if(nearby.isNotEmpty()) {
@@ -78,25 +76,32 @@ import androidx.lifecycle.compose.*
         }
     }
     val home=state.stage==Stage.Home || state.stage==Stage.Offer
+    val shared by repo.shared.collectAsStateWithLifecycle()
+    LaunchedEffect(shared) { if(shared.isNotEmpty()) tab=0 }
+    BackHandler(home && tab>=4) { tab=2 }
     BackHandler(!home) { if(state.stage==Stage.Done) repo.reset() else repo.cancel() }
     Box(Modifier.fillMaxSize().background(night).systemBarsPadding()) {
         if(!ready) return@Box
         Box(Modifier.fillMaxSize().padding(horizontal=20.dp)) {
             when {
                 !allowed || !cfg.started -> Welcome((denied || cfg.started) && !allowed) { launcher.launch(permissions()) }
+                tab==5 && (home || state.stage==Stage.Pick) -> Move(repo,state)
+                state.stage==Stage.Pick && shared.isNotEmpty() -> Page { Caption(if(state.preparing) "Hazırlanıyor…" else "Bağlanıyor…") }
                 state.stage==Stage.Pick -> Picker(model,state)
                 !home -> Progress(state,repo) { tab=it }
                 tab==0 -> Share(repo,cfg,state,radio) { tab=3 }
                 tab==1 -> Inbox(repo)
-                tab==2 -> Devices(repo,cfg,state.peers) { tab=0 }
+                tab==2 -> Devices(repo,cfg,state.peers) { tab=it }
+                tab==4 -> PairPage(repo,cfg,state) { tab=0 }
+                tab==6 -> WebPage(repo) { tab=2 }
                 else -> Preferences(repo,cfg)
             }
         }
-        if(home && allowed && cfg.started) Box(Modifier.align(Alignment.BottomCenter)) {
+        if(tab<4 && home && allowed && cfg.started) Box(Modifier.align(Alignment.BottomCenter)) {
             MenuCubugu(tab,cfg.unread) { tab=it }
         }
-        SnackbarHost(snack,Modifier.align(Alignment.BottomCenter).padding(bottom=112.dp)) { d -> Snackbar(d,shape=RoundedCornerShape(18.dp),containerColor=Color(0xFF16233A),contentColor=Color(0xFFEAF3FF),actionColor=Color(0xFF4DA3FF)) }
-        if(state.stage==Stage.Offer) ModalBottomSheet(onDismissRequest={ repo.cancel() },containerColor=Color(0xFF121A2B),shape=RoundedCornerShape(topStart=32.dp,topEnd=32.dp)) {
+        AndropToast(repo,Modifier.align(Alignment.TopCenter))
+        if(state.stage==Stage.Offer) ModalBottomSheet(onDismissRequest={ repo.cancel() },containerColor=surface,shape=RoundedCornerShape(topStart=32.dp,topEnd=32.dp)) {
             Offer(state,repo,cfg)
         }
     }
@@ -104,4 +109,22 @@ import androidx.lifecycle.compose.*
 @Composable fun Page(bottom:Int=16,content:@Composable ColumnScope.()->Unit) {
     Column(Modifier.fillMaxSize().rise().verticalScroll(rememberScrollState()).padding(top=20.dp,bottom=bottom.dp),
         Arrangement.spacedBy(16.dp),Alignment.CenterHorizontally,content)
+}
+
+@Composable fun AndropToast(repo:TransferRepository,m:Modifier) {
+    var id by remember { mutableIntStateOf(0) }
+    var visible by remember { mutableStateOf(false) }
+    LaunchedEffect(repo) {
+        repo.messages.collect { next ->
+            if(next!=id || !visible) { id=next; visible=true }
+        }
+    }
+    LaunchedEffect(id,visible) { if(visible) { delay(2200); visible=false } }
+    AnimatedVisibility(visible,m.padding(top=10.dp),enter=slideInVertically { -it }+fadeIn(),exit=fadeOut()) {
+        Row(Modifier.background(Color(0xF516233A),CircleShape).border(1.dp,Color(0x24A0C8FF),CircleShape).padding(14.dp,10.dp),
+            Arrangement.spacedBy(8.dp),Alignment.CenterVertically) {
+            Symbol(if(id==R.string.choose) R.drawable.phone else R.drawable.warn,18)
+            if(id!=0) Text(t(id),fontSize=14.sp,color=Color(0xFFEAF3FF))
+        }
+    }
 }

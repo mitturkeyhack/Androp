@@ -27,6 +27,7 @@ import android.net.Uri
 import android.provider.Settings as SystemSettings
 
 @Composable fun Welcome(denied:Boolean,start:()->Unit) {
+    val feedback=feedback()
     val ctx=LocalContext.current
     Page {
         Row(horizontalArrangement=Arrangement.spacedBy(6.dp)) {
@@ -34,6 +35,8 @@ import android.provider.Settings as SystemSettings
         }
         val phase=cycle(4800)
         Box(Modifier.height(350.dp).fillMaxWidth().rise(1),contentAlignment=Alignment.Center) {
+            val blue=blue
+            val soft=soft
             Canvas(Modifier.fillMaxSize()) {
                 drawCircle(Brush.radialGradient(listOf(soft,Color.Transparent)))
                 listOf(79,117,155).forEachIndexed { i,r ->
@@ -68,6 +71,6 @@ import android.provider.Settings as SystemSettings
             }
         }
         AnaButon(t(R.string.start),Modifier.fillMaxWidth()) { start() }
-        TextButton({ (ctx as? android.app.Activity)?.moveTaskToBack(true) }) { Text("Daha sonra",color=muted) }
+        TextButton({ feedback.play("select"); (ctx as? android.app.Activity)?.moveTaskToBack(true) }) { Text("Daha sonra",color=muted) }
     }
 }

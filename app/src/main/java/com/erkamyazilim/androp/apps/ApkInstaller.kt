@@ -16,7 +16,7 @@ import kotlinx.coroutines.*
 fun mime(name:String)=MimeTypeMap.getSingleton().getMimeTypeFromExtension(name.substringAfterLast('.').lowercase()) ?: "application/octet-stream"
 val freeSpace get()=StatFs(Environment.getExternalStorageDirectory().path).availableBytes
 
-fun Context.savePart(uri:Uri,part:String):String {
+fun Context.createPart(part:String):String {
     val name=File(part).name.replace(Regex("[^\\p{L}0-9._ -]"),"_").takeLast(100)
     require(name.isNotBlank() && name!="." && name!="..")
     val resolver=contentResolver
@@ -34,18 +34,26 @@ fun Context.savePart(uri:Uri,part:String):String {
         if(file.exists()) file=File(dir,uuid()+"-"+name)
         Uri.fromFile(file)
     }
-    try {
-        resolver.openInputStream(uri)!!.use { input ->
-            resolver.openOutputStream(target)!!.use { input.copyTo(it) }
-        }
-        if(sdk>=29) resolver.update(target,ContentValues().apply { put("is_pending",0) },null,null)
-        else MediaScannerConnection.scanFile(this,arrayOf(target.path!!),null,null)
-    } catch(e:Exception) {
-        if(sdk>=29) resolver.delete(target,null,null) else File(target.path!!).delete()
-        throw e
-    }
-    runCatching { if(uri.scheme=="file") File(uri.path!!).delete() else resolver.delete(uri,null,null) }
     return target.toString()
+}
+fun Context.publish(path:String,part:String) : String {
+    val target=Uri.parse(path)
+    val name=File(part).name.replace(Regex("[^\\p{L}0-9._ -]"),"_").takeLast(100)
+    require(name.isNotBlank() && name!="." && name!="..")
+    if(sdk>=29) {
+        check(contentResolver.update(target,ContentValues().apply {
+            put("_display_name",name)
+            put("mime_type",mime(name))
+            put("is_pending",0)
+        },null,null)>0)
+        return path
+    }
+    val file=File(target.path!!)
+    var final=File(file.parentFile,name)
+    if(final.exists()) final=File(file.parentFile,uuid()+"-"+name)
+    check(file.renameTo(final))
+    MediaScannerConnection.scanFile(this,arrayOf(final.path),null,null)
+    return Uri.fromFile(final).toString()
 }
 
 suspend fun Context.openRecord(row:Record) {

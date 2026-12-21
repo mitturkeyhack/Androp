@@ -32,6 +32,12 @@ tap "İzin ver ve başla"; shot 02-sonra-izin 4
 for t in "Gelen:03-gelen" "Cihazlar:04-cihazlar" "Ayarlar:05-ayarlar" "Paylaş:06-paylas"; do tap "${t%%:*}"; shot "${t##*:}" 3; done
 tap "Gönder"; shot 07-gonder 3
 adb shell input keyevent BACK; shot 08-geri 2
+tap "Cihazlar"; sleep 2
+tap "QR ile bağlan"; shot 09-qr 3; adb shell input keyevent BACK; sleep 2
+tap "Yeni telefona taşı"; shot 10-tasi 3; adb shell input keyevent BACK; sleep 2
+tap "Bilgisayara / iPhone'a gönder"; shot 11-web 3; adb shell input keyevent BACK; sleep 2
+tap "Ayarlar"; sleep 2; tap "Açık"; shot 12-acik-tema 3; tap "Koyu"; sleep 1
+tap "Paylaş"; shot 13-paylas-son 3
 adb shell dumpsys activity activities | grep -i "mResumedActivity" > "$OUT/resumed.txt" 2>&1
 adb logcat -d -v time > "$OUT/logcat.txt"
 grep -E "FATAL EXCEPTION" -A 30 "$OUT/logcat.txt" > "$OUT/crash.txt" || echo "Çökme yok" > "$OUT/crash.txt"

@@ -31,12 +31,13 @@ import kotlin.math.*
     Row(Modifier.fillMaxWidth().heightIn(min=44.dp),Arrangement.spacedBy(8.dp),Alignment.CenterVertically) {
         if(logo) DamlaLogo(34)
         Text(text,Modifier.weight(1f),style=title.copy(fontSize=if(text.length>16) 23.sp else 26.sp),maxLines=2,overflow=TextOverflow.Ellipsis)
-        if(action!=null) Box(Modifier.size(44.dp).clip(CircleShape).background(glass).border(1.dp,edge,CircleShape).clickable(onClick=click),contentAlignment=Alignment.Center) {
+        if(action!=null) Box(Modifier.size(44.dp).clip(CircleShape).background(glass).border(1.dp,edge,CircleShape).premiumClick(onClick=click),contentAlignment=Alignment.Center) {
             Symbol(action,22,ink,description=description)
         }
     }
 }
 @Composable fun DeviceIcon(peer:Peer?=null,size:Int=48,trusted:Boolean=false) {
+    val blue=blue
     Box(Modifier.size(size.dp).drawBehind {
         drawCircle(blue,radius=this.size.width/2+3.dp.toPx(),style=Stroke(1.5.dp.toPx()))
     }.background(soft,CircleShape),contentAlignment=Alignment.Center) {

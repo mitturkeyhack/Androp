@@ -35,7 +35,7 @@ import kotlin.math.*
 @Composable fun CamKart(click:(()->Unit)?=null,selected:Boolean=false,index:Int=0,content:@Composable RowScope.()->Unit) {
     val shape=RoundedCornerShape(24.dp)
     Row(Modifier.fillMaxWidth().rise(index).clip(shape).background(if(selected) soft else glass).border(1.dp,edge,shape)
-        .then(if(click!=null) Modifier.clickable(onClick=click) else Modifier).heightIn(min=64.dp).padding(14.dp),
+        .then(if(click!=null) Modifier.premiumClick(onClick=click) else Modifier).heightIn(min=64.dp).padding(14.dp),
         Arrangement.spacedBy(12.dp),Alignment.CenterVertically,content)
 }
 @Composable fun Avatar(name:String,color:Int,size:Int=48) {
@@ -62,7 +62,9 @@ import kotlin.math.*
     val shape=RoundedCornerShape(24.dp)
     Column(Modifier.fillMaxWidth().rise(2).clip(shape).background(glass).border(1.dp,edge,shape).padding(horizontal=14.dp),content=content)
 }
-@Composable fun Entry(index:Int=0,click:(()->Unit)?=null,content:@Composable RowScope.()->Unit) {
+@OptIn(ExperimentalFoundationApi::class)
+@Composable fun Entry(index:Int=0,click:(()->Unit)?=null,longPress:(()->Unit)?=null,content:@Composable RowScope.()->Unit) {
     if(index>0) HorizontalDivider(color=edge)
-    Row(Modifier.fillMaxWidth().rise(index).then(if(click!=null) Modifier.clickable(onClick=click) else Modifier).heightIn(min=56.dp).padding(vertical=10.dp),Arrangement.spacedBy(10.dp),Alignment.CenterVertically,content)
+    val h=feedback()
+    Row(Modifier.fillMaxWidth().rise(index).then(if(longPress!=null && click!=null) Modifier.combinedClickable(onClick={ h.play("select"); click() },onLongClick={ h.play("select"); longPress() }) else if(click!=null) Modifier.premiumClick(onClick=click) else Modifier).heightIn(min=56.dp).padding(vertical=10.dp),Arrangement.spacedBy(10.dp),Alignment.CenterVertically,content)
 }

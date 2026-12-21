@@ -74,13 +74,33 @@ import androidx.compose.ui.focus.focusRequester
                 item { Group {
                     list.forEachIndexed { i,row ->
                         val installed=row.item.kind=="app" && ctx.version(row.item.pkg)>=row.item.versionCode
-                        Entry(i,{ scope.launch { runCatching { ctx.openRecord(row) }.onFailure { repo.warn(R.string.error) } } }) {
+                        var menu by remember(row) { mutableStateOf(false) }
+                        val open:()->Unit={ scope.launch { runCatching { ctx.openRecord(row) }.onFailure { repo.warn(R.string.error) } } }
+                        Entry(i,open,{ menu=true }) {
+                            DropdownMenu(menu,{ menu=false }) {
+                                DropdownMenuItem({ Text("Paylaş") },{
+                                    repo.haptic.play("select"); menu=false
+                                    runCatching {
+                                        val uris=ArrayList(row.paths.map { path ->
+                                            val uri=android.net.Uri.parse(path)
+                                            if(uri.scheme=="file") androidx.core.content.FileProvider.getUriForFile(ctx,"${ctx.packageName}.files",java.io.File(uri.path!!)) else uri
+                                        })
+                                        val share=android.content.Intent(android.content.Intent.ACTION_SEND_MULTIPLE).setType("*/*").putParcelableArrayListExtra(android.content.Intent.EXTRA_STREAM,uris).addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                        ctx.startActivity(android.content.Intent.createChooser(share,"Paylaş"))
+                                    }.onFailure { repo.warn(R.string.error) }
+                                })
+                                DropdownMenuItem({ Text("Sil") },{
+                                    repo.haptic.play("select"); menu=false
+                                    if(row.paths.all { repo.app.erase(it) }) repo.data.remove(row) else repo.warn(R.string.error)
+                                })
+                            }
                             Symbol(kindIcons[kinds.indexOf(row.item.kind).coerceAtLeast(0)],20,blue,Modifier.background(soft,RoundedCornerShape(14.dp)).padding(10.dp))
                             Column(Modifier.weight(1f)) {
                                 Line(row.item.name)
                                 Line(row.from+"'dan · "+if(installed) "Kuruldu" else mb(row.item.size),size=13,color=muted)
                             }
                             if(installed) Symbol(R.drawable.tick)
+                            else if(row.item.kind=="app" || row.item.name.endsWith(".apk",true)) AnaButon("Kur",primary=false,click=open)
                         }
                     }
                 } }

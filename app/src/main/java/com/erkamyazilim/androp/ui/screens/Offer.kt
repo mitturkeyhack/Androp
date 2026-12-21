@@ -23,6 +23,7 @@ import kotlinx.coroutines.*
 import kotlin.math.*
 
 @Composable fun Offer(s:State,repo:TransferRepository,cfg:Settings) {
+    val feedback=feedback()
     var trust by remember { mutableStateOf(false) }
     val p=s.peer ?: return
     Column(Modifier.padding(20.dp).verticalScroll(rememberScrollState()),Arrangement.spacedBy(14.dp),Alignment.CenterHorizontally) {
@@ -34,6 +35,7 @@ import kotlin.math.*
             Pill("Güvenilen cihaz")
         }
         Text(stringResource(R.string.request,s.items.size))
+        if(s.skipped.isNotEmpty()) Pill("${s.skipped.size} kopya atlanacak")
         Group {
             s.items.forEachIndexed { i,row ->
                 Entry(i) {
@@ -49,7 +51,7 @@ import kotlin.math.*
             Caption(stringResource(R.string.free,freeSpace/1073741824.0))
         }
         Row(verticalAlignment=Alignment.CenterVertically) {
-            Checkbox(trust,{ trust=it },colors=CheckboxDefaults.colors(checkedColor=blue,checkmarkColor=navy)); Text(t(R.string.trust))
+            Checkbox(trust,{ feedback.play("select"); trust=it },colors=CheckboxDefaults.colors(checkedColor=blue,checkmarkColor=navy)); Text(t(R.string.trust))
         }
         Row(horizontalArrangement=Arrangement.spacedBy(10.dp)) {
             AnaButon(t(R.string.reject),Modifier.weight(1f),false) { repo.cancel() }

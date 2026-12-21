@@ -34,6 +34,9 @@ import kotlin.math.*
                 Connection(p,s.incoming)
                 IlerlemeHalkasi(s)
                 Stats(s)
+                if(s.hot) Pill("Telefon ısındı, hız düşürüldü")
+                if(s.skipped.isNotEmpty()) Caption("Onda zaten olan ${s.skipped.size} dosya atlandı · "+mb(s.skipped.sumOf { it.size })+" tasarruf")
+                if(s.stage==Stage.Active) AnaButon(if(s.paused) "Devam et" else "Duraklat",Modifier.fillMaxWidth(),false) { repo.pause() }
                 Group {
                     var offset=0L
                     s.items.forEachIndexed { i,row ->
@@ -66,6 +69,7 @@ import kotlin.math.*
                 Line(if(local) "Bu cihaz" else p.name,size=13)
             }
             if(i==0) Box(Modifier.weight(1f).padding(bottom=26.dp),contentAlignment=Alignment.Center) {
+        val blue=blue
                 Canvas(Modifier.fillMaxWidth().height(32.dp)) {
                     drawLine(blue,Offset(0f,center.y),Offset(size.width,center.y),1.8.dp.toPx(),pathEffect=PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(),5.dp.toPx())))
                     drawCircle(if(lost) Color(0xFFFFB27A) else blue,4.dp.toPx(),Offset(size.width*if(lost) .8f else phase,center.y))

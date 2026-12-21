@@ -34,6 +34,10 @@ android {
     kotlinOptions { jvmTarget = "17" }
 }
 dependencies {
+    implementation(libs.zxing)
+    implementation(libs.camera2)
+    implementation(libs.cameraLifecycle)
+    implementation(libs.cameraView)
     testImplementation("junit:junit:4.13.2")
     implementation(platform(libs.bom))
     implementation(libs.nearby)

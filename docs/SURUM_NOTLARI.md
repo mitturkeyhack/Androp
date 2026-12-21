@@ -1,25 +1,22 @@
-# Androp 1.0.0
+# Androp 1.1.0
 
-Android 7 ve üzeri cihazlarda Google Play hizmetlerinin Nearby Connections özelliğiyle iki telefon arasında aktarım için hazırlandı.
+Android 7 ve üzeri cihazlarda telefonlar arası aktarım Google Play hizmetlerindeki Nearby Connections ile çalışır.
 
-## v1 kapsamı
+## Yenilikler
 
-- Koyu arayüz, izin akışı, radar, görünürlük süresi ve hızlı ayar kutucuğu.
-- Uygulama, fotoğraf, video ve belge seçimi. Karşı cihazdaki paket sürümlerinin karşılaştırılması.
-- Gelen istek onayı, cihaz bazında otomatik kabul, ilerleme bildirimi ve iptal.
-- Bağlantı kopunca üç otomatik deneme. Aynı oturumda tamamlanan öğeler atlanır. Yarım kalan öğe baştan gönderilir.
-- Download/Androp klasörü, aranabilir gelen kutusu, geçmiş ve Android onayıyla çok parçalı APK kurulumu.
-- Cihaz adı, avatar rengi ve dokunsal geri bildirim ayarları.
+- Dosyalar 4 MiB parçalarla aktarılır. Ekrandan veya bildirimden duraklatma, devam ve bağlantı koptuğunda onaylanan konumdan yeniden başlama eklendi.
+- Daha önce alınmış ve hâlâ erişilebilen dosyalar SHA-256 ile, uygulamalar paket adı ve sürüm koduyla eşleştirilir. Atlanan kopyalar ve kazanılan alan gösterilir.
+- Cihazlar sekmesinde QR ile eşleştirme, yeni telefona taşıma ve Androp Web bulunur. Kamera izni kod tarama sırasında istenir.
+- Android paylaşım menüsünden bir veya birden fazla dosya gönderilebilir. Gelen kutusuna uzun basarak paylaşma ve silme, APK satırına kurulum düğmesi eklendi.
+- Otomatik, koyu ve açık temalar, görünürlük çipi, üst bildirimler, dokunsal geri bildirim ve kısa tamamlanma sesi eklendi.
+- Android 10 ve üzerinde ciddi ısınma sırasında isteğe bağlı olarak parçalar arasında beklenir.
 
-## Sınırlar
+## Bilinen sınırlar
 
-- Cihaz adı, renk ve sekiz karakterlik kimlik Nearby ilanında paylaşılır. Bu kimlik taklit edilebilir. Otomatik kabulü yalnızca güvendiğiniz ortamlarda kullanın.
-- Android uygulama sürecini sonlandırırsa görünürlük ve devam eden oturum kesilebilir. APK kurulumu cihaz uyumluluğuna ve sistem izinlerine bağlıdır.
-- QR ve taşıma kartları “Yakında” bilgisini gösterir.
-
-## v2 planı
-
-Kendi Wi-Fi Direct motoru, doğrulanmış cihaz kimliği, gerçek duraklatma ve devam, içerik doğrulamasıyla “Olanı tekrar göndermez”, QR eşleştirmesi, yeni telefona taşıma ve Androp Web.
+- Akış protokolü için iki telefonda da 1.1 kullanın. Duraklatma geçerli parçanın sonunda uygulanır. Android süreci kapatırsa oturum kendiliğinden açılmaz. Aynı dosyayı yeniden teklif etmek gerekebilir.
+- Taşıma yalnızca erişim verilen medya, belgeler ve kullanıcı APK'larını içerir. Uygulama verileri ve WhatsApp yedeği taşınmaz. Kurulum Android onayı ve uyumlu APK gerektirir. Büyük arşivlerin özeti hazırlanırken dosyalar okunur. Süre tahmini 20 MB/sn varsayar.
+- QR ekranındaki iki dakikalık sayaç kodun gösterimini sınırlar. Kod kalıcı cihaz kimliğini içerir. Kimlik taklit edilebildiğinden otomatik kabulü yalnızca güvendiğiniz ortamlarda açın.
+- Androp Web şifrelenmemiş HTTP kullanır. Güvenilir bir ağda açın. Sekiz haneli bağlantı bir tarayıcı oturumu açar. Yeni bir oturum için sunucuyu yeniden başlatın. Ekrandan ayrılınca paylaşım durur. Yerel erişim noktası Android 8 ve üzerini, cihaz desteğini ve gerekli ağ izinlerini gerektirir.
 
 ## Doğrulama
 

@@ -28,6 +28,7 @@ import kotlin.math.*
     val wave=cycle(2800)
     BoxWithConstraints(Modifier.fillMaxWidth().heightIn(max=332.dp).aspectRatio(1f),contentAlignment=Alignment.Center) {
         val radius=minOf(maxWidth,maxHeight)/2
+        val blue=blue; val edge=edge; val soft=soft
         Canvas(Modifier.size(radius*2)) {
             val r=size.minDimension/2
             drawCircle(Brush.radialGradient(listOf(soft,Color.Transparent)))
@@ -48,7 +49,7 @@ import kotlin.math.*
                 val visible=remember { MutableTransitionState(false).apply { targetState=true } }
                 AnimatedVisibility(visible,Modifier.offset(radius*(cos(a).toFloat()*.74f),radius*(sin(a).toFloat()*.74f)),
                     enter=scaleIn(tween(480))+fadeIn(tween(400))) {
-                    Column(Modifier.width(96.dp).clickable { choose(p) },horizontalAlignment=Alignment.CenterHorizontally) {
+                    Column(Modifier.width(96.dp).premiumClick { choose(p) },horizontalAlignment=Alignment.CenterHorizontally) {
                         if(p.id in config.trusted) DeviceIcon(p,trusted=p.id in config.trusted) else Avatar(p.name,p.color)
                         Row(Modifier.padding(top=5.dp).background(surface,CircleShape).padding(7.dp,4.dp),verticalAlignment=Alignment.CenterVertically) {
                             Line(p.name,Modifier.weight(1f,false),12)

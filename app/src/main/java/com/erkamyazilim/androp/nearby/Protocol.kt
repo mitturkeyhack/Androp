@@ -13,7 +13,7 @@ data class Item(
     val name:String, val size:Long, val kind:String, val id:String = uuid(),
     val pkg:String="", val versionCode:Long=0, val versionName:String="",
     val apkParts:List<String> = emptyList(),
-    @Transient val sources:List<String> = emptyList()
+    @Transient val sources:List<String> = emptyList(), val sha256:String=""
 ) {
     val parts get() = apkParts.ifEmpty { listOf(name) }
 }
@@ -24,7 +24,7 @@ data class Message(
     val deviceId:String="", val packages:List<String> = emptyList(),
     val pkg:Map<String,Long> = emptyMap(), val items:List<Item> = emptyList(),
     val total:Long=0, val payloadId:Long=0, val itemId:String="", val partName:String="",
-    val completed:List<String> = emptyList()
+    val part:Int=0,val offset:Long=0,val finalPart:Boolean=false,val paused:Boolean=false,val skip:List<String> = emptyList(),val completed:List<String> = emptyList()
 )
 
 data class Peer(val endpoint:String,val name:String,val color:Int,val id:String)
@@ -33,7 +33,7 @@ data class State(
     val stage:Stage=Stage.Home, val peer:Peer?=null, val peers:List<Peer> = emptyList(),
     val items:List<Item> = emptyList(), val versions:Map<String,Long> = emptyMap(),
     val incoming:Boolean=false, val bytes:Long=0, val safe:Long=0, val speed:Double=0.0,
-    val seconds:Long=0, val attempt:Int=0, val connected:Boolean=false
+    val paused:Boolean=false,val hot:Boolean=false,val preparing:Boolean=false,val skipped:List<Item> = emptyList(),val seconds:Long=0, val attempt:Int=0, val connected:Boolean=false
 ) {
     val total get()=items.sumOf { it.size }
     val progress get()=if(stage==Stage.Done) 1f else (bytes.toFloat()/total.coerceAtLeast(1)).coerceIn(0f,1f)

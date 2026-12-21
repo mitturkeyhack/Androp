@@ -2,6 +2,9 @@ package com.erkamyazilim.androp
 
 import android.Manifest.permission.*
 import android.app.Application
+import android.content.Intent
+import android.net.Uri
+import kotlinx.coroutines.*
 import android.content.Context
 import android.os.Bundle
 import androidx.activity.*
@@ -26,8 +29,24 @@ class MainActivity:ComponentActivity() {
     private val model by viewModels<Model>()
     override fun onCreate(savedInstanceState:Bundle?) {
         super.onCreate(savedInstanceState)
+        if(savedInstanceState==null) receiveShare(intent)
         enableEdgeToEdge(SystemBarStyle.dark(0),SystemBarStyle.dark(0))
         setContent { Theme { Root(model) } }
+    }
+    override fun onNewIntent(intent:Intent) { super.onNewIntent(intent); receiveShare(intent) }
+    @Suppress("DEPRECATION")
+    private fun receiveShare(intent:Intent) {
+        val uris=when(intent.action) {
+            Intent.ACTION_SEND -> listOfNotNull(intent.getParcelableExtra<Uri>(Intent.EXTRA_STREAM))
+            Intent.ACTION_SEND_MULTIPLE -> intent.getParcelableArrayListExtra<Uri>(Intent.EXTRA_STREAM).orEmpty()
+            else -> return
+        }
+        val repo=model.repo
+        repo.scope.launch {
+            repo.shared.value=withContext(Dispatchers.IO) {
+                uris.filter { it.scheme=="content" && it.authority!="$packageName.files" }.mapNotNull { runCatching { document(it) }.getOrNull() }
+            }
+        }
     }
     override fun onResume() {
         super.onResume()

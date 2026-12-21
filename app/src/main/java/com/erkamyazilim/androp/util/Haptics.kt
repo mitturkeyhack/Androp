@@ -7,28 +7,54 @@ import android.os.Vibrator
 import android.provider.Settings.System
 import android.view.HapticFeedbackConstants
 import android.view.View
+import kotlinx.coroutines.*
 
 class Haptics(val app:Androp) {
     var view:View?=null
     fun play(event:String) {
         if(!app.data.settings.value.feedback || System.getInt(app.contentResolver,System.HAPTIC_FEEDBACK_ENABLED,1)==0) return
         val vibrator=app.getSystemService(Vibrator::class.java) ?: return
+        if(event=="done") sound()
+        if(event=="found") app.scope.launch { delay(60); play("select") }
+        if(event=="error") {
+            if(sdk>=30 && view?.performHapticFeedback(HapticFeedbackConstants.REJECT)==true) return
+            app.scope.launch { delay(70); play("select") }
+        }
         if(sdk>=30) {
-            if(event=="select" || event=="error") {
-                if(view?.performHapticFeedback(if(event=="select") HapticFeedbackConstants.CONFIRM else HapticFeedbackConstants.REJECT)==true) return
+            val tick=PRIMITIVE_TICK
+            val id=when(event) {
+                "start" -> PRIMITIVE_CLICK
+                "done" -> PRIMITIVE_QUICK_RISE
+                "offer" -> if(vibrator.areAllPrimitivesSupported(PRIMITIVE_SLOW_RISE)) PRIMITIVE_SLOW_RISE else tick
+                else -> tick
             }
-            val ids=when(event) {
-                "done" -> intArrayOf(PRIMITIVE_QUICK_RISE,PRIMITIVE_CLICK)
-                "offer" -> intArrayOf(PRIMITIVE_TICK)
-                else -> intArrayOf(PRIMITIVE_CLICK)
+            val strength=when(event) {
+                "start","done" -> .6f
+                "progress" -> .2f
+                "file" -> .45f
+                "offer" -> .5f
+                else -> .35f
             }
-            if(sdk>=31 && vibrator.areAllPrimitivesSupported(*ids)) {
-                val composition=VibrationEffect.startComposition()
-                ids.forEach { composition.addPrimitive(it,0.5f) }
-                vibrator.vibrate(composition.compose())
+            if(vibrator.areAllPrimitivesSupported(id) && (event!="done" || vibrator.areAllPrimitivesSupported(PRIMITIVE_CLICK))) {
+                val effect=VibrationEffect.startComposition().addPrimitive(id,strength)
+                if(event=="done") effect.addPrimitive(PRIMITIVE_CLICK,.8f,80)
+                vibrator.vibrate(effect.compose())
                 return
             }
         }
-        if(sdk>=26) vibrator.vibrate(VibrationEffect.createOneShot(15,55)) else vibrator.vibrate(15)
+        if(view?.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)==true) return
+        if(sdk>=26) vibrator.vibrate(VibrationEffect.createOneShot(8,45)) else vibrator.vibrate(8)
+    }
+    private val pool by lazy { android.media.SoundPool.Builder().setMaxStreams(1).setAudioAttributes(
+        android.media.AudioAttributes.Builder().setUsage(android.media.AudioAttributes.USAGE_MEDIA).build()).build() }
+    private var sample=0
+    private fun sound() {
+        val id=app.resources.getIdentifier("damla","raw",app.packageName)
+        if(id==0) return
+        if(sample!=0) pool.play(sample,.45f,.45f,1,0,1f)
+        else {
+            pool.setOnLoadCompleteListener { p,i,status -> if(status==0) p.play(i,.45f,.45f,1,0,1f) }
+            sample=pool.load(app,id,1)
+        }
     }
 }

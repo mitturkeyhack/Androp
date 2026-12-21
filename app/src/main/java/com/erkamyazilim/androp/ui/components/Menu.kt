@@ -35,7 +35,7 @@ val categories=listOf(R.string.apps,R.string.photos,R.string.videos,R.string.fil
         Row {
             tabs.forEachIndexed { i,id ->
                 val c=if(tab==i) blue else muted
-                Column(Modifier.width(w).height(56.dp).clip(CircleShape).clickable { onTab(i) },
+                Column(Modifier.width(w).height(56.dp).clip(CircleShape).premiumClick { onTab(i) },
                     Arrangement.Center,Alignment.CenterHorizontally) {
                     Box {
                         Icon(painterResource(icons[i]),null,Modifier.size(24.dp),tint=c)

@@ -32,7 +32,7 @@ import java.util.Calendar
 @Composable fun Segments(ids:List<String>,selected:Int,select:(Int)->Unit) {
     Row(Modifier.fillMaxWidth().background(glass,CircleShape).border(1.dp,edge,CircleShape).padding(4.dp)) {
         ids.forEachIndexed { i,id ->
-            Box(Modifier.weight(1f).height(44.dp).clip(CircleShape).background(if(selected==i) soft else Color.Transparent).clickable { select(i) },contentAlignment=Alignment.Center) {
+            Box(Modifier.weight(1f).height(44.dp).clip(CircleShape).background(if(selected==i) soft else Color.Transparent).premiumClick { select(i) },contentAlignment=Alignment.Center) {
                 Line(id,size=12,color=if(selected==i) blue else muted)
             }
         }
@@ -76,13 +76,14 @@ import java.util.Calendar
     Box(Modifier.fillMaxSize().padding(vertical=12.dp)) {
     Column(Modifier.fillMaxSize(),Arrangement.spacedBy(12.dp)) {
         EkranBasligi(t(R.string.pick),true)
+        if(s.preparing) Caption("Hazırlanıyor…")
         Segments(categories.map { t(it) },tab) { tab=it; query="" }
         if(tab==0) Search(query) { query=it }
         if(tab==3) AnaButon(t(R.string.browse)) { launcher.launch(arrayOf("*/*")) }
         if(tab in 1..2) LazyVerticalGrid(GridCells.Fixed(3),Modifier.weight(1f),contentPadding=PaddingValues(bottom=100.dp),
             horizontalArrangement=Arrangement.spacedBy(4.dp),verticalArrangement=Arrangement.spacedBy(4.dp)) {
             items(rows) { row ->
-                Box(Modifier.aspectRatio(1f).clip(RoundedCornerShape(12.dp)).clickable { toggle(row) }) {
+                Box(Modifier.aspectRatio(1f).clip(RoundedCornerShape(12.dp)).premiumClick { toggle(row) }) {
                     AsyncImage(row.sources.first(),row.name,model.loader,Modifier.fillMaxSize(),contentScale=ContentScale.Crop)
                     if(row in chosen) Box(Modifier.fillMaxSize().border(2.dp,blue,RoundedCornerShape(12.dp)).padding(6.dp),contentAlignment=Alignment.TopEnd) { Choice(true) }
                 }

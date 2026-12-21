@@ -14,7 +14,7 @@ import java.io.File
     val id:String=uuid().take(8), val name:String=Build.MODEL, val color:Int=0,
     val visible:Long=System.currentTimeMillis()+600000, val auto:Boolean=true,
     val feedback:Boolean=true, val trusted:Map<String,TrustedDevice> = emptyMap(),
-    val unread:Boolean=false, val started:Boolean=false,val cool:Boolean=true
+    val unread:Boolean=false, val started:Boolean=false,val cool:Boolean=true,val theme:Int=0
 ) {
     val enabled get()=visible>System.currentTimeMillis()
     val endpoint get()="${name.replace('|',' ')}|$color|$id"
@@ -43,10 +43,13 @@ class Data(val context:Context,val scope:CoroutineScope) {
         scope.launch { context.store.edit { it[key]=codec.encodeToString(next) } }
     }
     private val writer=Dispatchers.IO.limitedParallelism(1)
+    fun remove(row:Record) { persist(history.value-row) }
     fun record(row:Record) {
-        val rows=listOf(row)+history.value
-        history.value=rows
         if(row.paths.isNotEmpty()) change { it.copy(unread=true) }
+        persist(listOf(row)+history.value)
+    }
+    private fun persist(rows:List<Record>) {
+        history.value=rows
         scope.launch(writer) {
             val tmp=File(context.filesDir,"history.new")
             runCatching { tmp.writeText(codec.encodeToString(rows)); tmp.renameTo(file) }
