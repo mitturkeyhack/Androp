@@ -80,14 +80,15 @@ private fun Androp.documents()=buildList {
             val estimate by repo.estimate.collectAsState()
             LaunchedEffect(items) {
                 try {
-                    val prepared=repo.app.prepare(items).map { it.copy(id=uuid()) }
+                    val prepared=repo.prepare(items).map { it.copy(id=uuid()) }
                     repo.preview(prepared)
                     ready=prepared
                 } catch(e:CancellationException) { throw e } catch(e:Exception) { repo.fail() }
             }
             val prepared=ready
             val skip=estimate
-            if(prepared==null || skip==null) Caption("Hazırlanıyor…") else {
+            if(prepared==null || skip==null) Caption(repo.preparation.collectAsState().value)
+            else if(prepared.isEmpty()) Caption("Taşınabilecek okunur dosya bulunamadı") else {
                 val bytes=remember(prepared,skip) {
                     val ids=skip.toSet()
                     prepared.sumOf { if(it.id in ids) 0L else it.size }

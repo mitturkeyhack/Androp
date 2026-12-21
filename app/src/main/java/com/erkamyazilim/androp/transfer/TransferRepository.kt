@@ -44,6 +44,18 @@ class TransferRepository(val app:Androp) {
     private var buzz=0L
     val shared=MutableStateFlow<List<Item>>(emptyList())
     val estimate=MutableStateFlow<List<String>?>(null)
+    val preparation=MutableStateFlow("Hazırlanıyor…")
+    suspend fun prepare(items:List<Item>):List<Item> {
+        preparation.value="Hazırlanıyor…"
+        val rows=app.prepare(items) { preparation.value="Hazırlanıyor… $it/${items.size}" }
+        val lost=items.size-rows.size
+        if(lost>0) {
+            haptic.play("error")
+            files.notices.tryEmit(if(rows.isEmpty()) "Seçilen dosyalar okunamadı. Telefondan silinmiş veya yalnızca bulutta olabilir."
+                else "$lost dosya okunamadı, atlandı")
+        }
+        return rows
+    }
     fun preview(rows:List<Item>) {
         estimate.value=null
         engine.send(Message("preview",items=rows))
@@ -114,7 +126,12 @@ class TransferRepository(val app:Androp) {
         current=current.copy(preparing=true)
         sending=scope.launch {
             try {
-                val rows=if(items.all { it.kind=="app" || it.sha256.isNotEmpty() }) items else app.prepare(items)
+                val rows=if(items.all { it.kind=="app" || it.sha256.isNotEmpty() }) items else prepare(items)
+                if(rows.isEmpty()) {
+                    shared.value=emptyList()
+                    current=current.copy(preparing=false)
+                    return@launch
+                }
                 transfer=uuid()
                 manifest=rows.map { it.copy(id=uuid()) }
                 shared.value=emptyList()

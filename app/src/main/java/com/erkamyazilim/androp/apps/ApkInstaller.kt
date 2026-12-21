@@ -84,3 +84,15 @@ suspend fun Context.openRecord(row:Record) {
         startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(view,mime(row.item.name)).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))
     }
 }
+
+fun installError(message:String?)="Kurulamadı: "+message.orEmpty().let { m -> when {
+    "UPDATE_INCOMPATIBLE" in m || "SHARED_USER" in m -> "telefondaki sürümün imzası farklı"
+    "VERSION_DOWNGRADE" in m -> "telefonda daha yeni sürümü var"
+    "NO_MATCHING_ABIS" in m -> "uygulama bu telefonun işlemcisine uygun değil"
+    "OLDER_SDK" in m -> "bu telefonun Android sürümü eski"
+    "INSUFFICIENT_STORAGE" in m -> "telefonda yeterli yer yok"
+    "MISSING_SPLIT" in m -> "uygulamanın bir parçası eksik"
+    "INVALID_APK" in m || "PARSE" in m || "NOT_APK" in m -> "APK dosyası bozuk"
+    m.isBlank() -> "telefon sebep bildirmedi"
+    else -> m.take(120)
+} }

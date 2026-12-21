@@ -15,6 +15,12 @@
 
 Android 7 ve üzeri cihazlarda telefonlar arası aktarım Google Play hizmetlerindeki Nearby Connections ile çalışır.
 
+## 1.3.2
+
+- Okunamayan bir dosya artık bütün gönderimi iptal etmiyor; atlanıp bildiriliyor.
+- Hazırlık ilerlemesi (12/340) gösteriliyor.
+- Uygulama kurulamazsa gerçek sebep yazıyor.
+
 ## 1.3.1
 
 - Fotoğraf veya bildirim izni verilmediğinde karşılama ekranında takılma giderildi.

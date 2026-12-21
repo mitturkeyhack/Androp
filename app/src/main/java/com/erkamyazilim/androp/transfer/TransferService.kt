@@ -62,7 +62,8 @@ class Actions:BroadcastReceiver() {
                     context.startActivity(it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
                 }
                 PackageInstaller.STATUS_SUCCESS -> Toast.makeText(context,R.string.installed,Toast.LENGTH_SHORT).show()
-                else -> Toast.makeText(context,R.string.error,Toast.LENGTH_LONG).show()
+                PackageInstaller.STATUS_FAILURE_ABORTED -> {}
+                else -> Toast.makeText(context,installError(intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE)),Toast.LENGTH_LONG).show()
             }
         }
     }

@@ -67,3 +67,13 @@ adb logcat -d -v time > "$OUT/logcat.txt"
 grep -E "FATAL EXCEPTION" -A 30 "$OUT/logcat.txt" > "$OUT/crash.txt" || echo "Çökme yok" > "$OUT/crash.txt"
 pidof_out=$(adb shell pidof $PKG); echo "pid: ${pidof_out:-YOK}" >> "$OUT/steps.txt"
 exit 0
+
+# Kullanıcının yaptığı gibi: imzalı sürümler sırayla üst üste kurulur ve açılır.
+adb uninstall $PKG >/dev/null 2>&1
+for v in 1.2.0 1.3.1 1.3.2; do
+  curl -sfL -o /tmp/$v.apk "https://github.com/mitturkeyhack/Androp/raw/yayin/apk/Androp-$v.apk"
+  r=$(adb install -r /tmp/$v.apk 2>&1 | tail -1)
+  adb logcat -c; adb shell monkey -p $PKG -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1; sleep 8
+  echo "GÜNCELLEME $v: $r | pid=$(adb shell pidof $PKG) | çökme=$(adb logcat -d | grep -c 'FATAL EXCEPTION')" >> "$OUT/steps.txt"
+done
+exit 0

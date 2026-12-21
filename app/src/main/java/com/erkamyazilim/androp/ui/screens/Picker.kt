@@ -78,7 +78,7 @@ import java.util.Calendar
     Box(Modifier.fillMaxSize().padding(vertical=12.dp)) {
     Column(Modifier.fillMaxSize(),Arrangement.spacedBy(12.dp)) {
         EkranBasligi(t(R.string.pick),true)
-        if(s.preparing) Caption("Hazırlanıyor…")
+        if(s.preparing) Caption(repo.preparation.collectAsState().value)
         Segments(categories.map { t(it) },tab) { tab=it; query="" }
         if(tab==0) Search(query) { query=it }
         if(tab in 1..2) MediaAccess("Yalnızca izin verdiğin öğeler görünüyor") { reload++ }

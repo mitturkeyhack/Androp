@@ -8,25 +8,31 @@ import kotlinx.serialization.*
 
 const val BLOCK=4194304
 fun Androp.input(path:String)=requireNotNull(contentResolver.openInputStream(Uri.parse(path)))
-suspend fun Androp.prepare(rows:List<Item>)=withContext(Dispatchers.IO) {
-    val buf=ByteArray(65536)
-    rows.map { row ->
-        if(row.kind=="app") row else {
-            val digest=MessageDigest.getInstance("SHA-256")
-            var length=0L
-            input(row.sources.first()).use {
-                while(true) {
-                    ensureActive()
-                    val n=it.read(buf)
-                    if(n<0) break
-                    digest.update(buf,0,n)
-                    length+=n
-                }
-            }
-            row.copy(size=length,sha256=digest.digest().joinToString("") { "%02x".format(it) })
+private suspend fun digest(row:Item,buf:ByteArray,open:(String)->InputStream):Item {
+    val digest=MessageDigest.getInstance("SHA-256")
+    var length=0L
+    open(row.sources.first()).use {
+        while(true) {
+            currentCoroutineContext().ensureActive()
+            val n=it.read(buf)
+            if(n<0) break
+            digest.update(buf,0,n)
+            length+=n
         }
     }
+    return row.copy(size=length,sha256=digest.digest().joinToString("") { "%02x".format(it) })
 }
+/** Okunamayan dosyaları (silinmiş, yalnızca bulutta duran, izni kalkmış) atlar; diğerleri gönderilebilir kalır. */
+suspend fun prepareReadable(rows:List<Item>,step:(Int)->Unit={},open:(String)->InputStream):List<Item> {
+    val buf=ByteArray(65536)
+    return rows.mapIndexedNotNull { i,row ->
+        step(i+1)
+        if(row.kind=="app") row else try { digest(row,buf,open) }
+        catch(e:CancellationException) { throw e }
+        catch(_:Exception) { null }
+    }
+}
+suspend fun Androp.prepare(rows:List<Item>,step:(Int)->Unit={})=withContext(Dispatchers.IO) { prepareReadable(rows,step) { input(it) } }
 class Received(val app:Androp) {
     private val file=File(app.filesDir,"received_index.json")
     private val entries by lazy { runCatching { codec.decodeFromString<Map<String,String>>(file.readText()) }.getOrDefault(emptyMap()).toMutableMap() }

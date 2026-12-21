@@ -108,7 +108,7 @@ import androidx.lifecycle.compose.*
                 (!allowed || !cfg.started) && !demo -> Welcome((denied || cfg.started) && !allowed) { launcher.launch(permissions()) }
                 tab==5 && (home || state.stage==Stage.Pick) -> Move(repo,state)
                 state.stage==Stage.Pick && !state.connected -> Share(repo,cfg,state) {}
-                state.stage==Stage.Pick && shared.isNotEmpty() -> Page { Caption(if(state.preparing) "Hazırlanıyor…" else "Bağlanıyor…") }
+                state.stage==Stage.Pick && shared.isNotEmpty() -> Page { Caption(if(state.preparing) repo.preparation.collectAsState().value else "Bağlanıyor…") }
                 state.stage==Stage.Pick -> Picker(model,state)
                 !home -> Progress(state,repo) { tab=it }
                 tab==0 -> Share(repo,cfg,state) { tab=3 }
