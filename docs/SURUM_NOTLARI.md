@@ -1,3 +1,10 @@
+# Androp 1.2.0
+
+- Paylaş, Taşı ve QR ekranlarında kapalı Bluetooth, Wi‑Fi ve gerektiğinde konum servisleri sırayla açılabilir.
+- Görünürlük açıkken tüm sekmelerde cihaz aranır. Boş kalan aramalar yenilenir, kısa sinyal kayıplarında cihazlar 8 saniye korunur.
+- Radar ve menü tablet ve yatay telefon ekranlarına uyarlanır. Bağlantı ilerlemesi avatar üzerinde gösterilir.
+- QR tarayıcısına yuvarlatılmış kamera alanı, tarama çizgisi, fener, izin yönlendirmesi ve eşleştirme bildirimi eklendi.
+
 # Androp 1.1.0
 
 Android 7 ve üzeri cihazlarda telefonlar arası aktarım Google Play hizmetlerindeki Nearby Connections ile çalışır.

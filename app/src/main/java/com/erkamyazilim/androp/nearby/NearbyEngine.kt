@@ -1,7 +1,7 @@
 @file:Suppress("DEPRECATION","MissingPermission")
 package com.erkamyazilim.androp
 
-import android.net.Uri
+import kotlinx.coroutines.*
 import android.util.Base64
 import com.google.android.gms.nearby.Nearby
 import com.google.android.gms.nearby.connection.*
@@ -57,13 +57,55 @@ class NearbyEngine(val app:Androp,val repo:TransferRepository) {
         }
         override fun onDisconnected(id:String) { repo.lost(id) }
     }
-    private val discovery=object:EndpointDiscoveryCallback() {
+    private val losses=mutableMapOf<String,Job>()
+    private var watchdog:Job?=null
+    private var adGeneration=0
+    private var generation=0
+    private fun lostLater(id:String) {
+        losses.getOrPut(id) {
+            app.scope.launch {
+                delay(8000)
+                losses.remove(id)
+                repo.removePeer(id)
+            }
+        }
+    }
+    fun restartAdvertising() {
+        if(advertising!=null) client.stopAdvertising()
+        advertising=null
+        repo.scan()
+    }
+    private fun discovery(token:Int)=object:EndpointDiscoveryCallback() {
         override fun onEndpointFound(id:String,info:DiscoveredEndpointInfo) {
+            if(token!=generation || !discovering) return
+            losses.remove(id)?.cancel()
             peer(id,info.endpointName)?.let { repo.found(it) }
         }
-        override fun onEndpointLost(id:String) { repo.removePeer(id) }
+        override fun onEndpointLost(id:String) { if(token==generation && discovering) lostLater(id) }
     }
     fun scan(show:Boolean,find:Boolean) {
+        if(!find) {
+            watchdog?.cancel()
+            watchdog=null
+            if(discovering && repo.current.stage==Stage.Home) repo.current.peers.forEach { lostLater(it.endpoint) }
+        } else if(watchdog==null) {
+            watchdog=app.scope.launch {
+                var emptySince=android.os.SystemClock.elapsedRealtime()
+                while(isActive) {
+                    delay(1000)
+                    val now=android.os.SystemClock.elapsedRealtime()
+                    if(advertising==null && repo.config.enabled && repo.current.stage==Stage.Home) repo.scan()
+                    if(repo.current.peers.isNotEmpty()) emptySince=now
+                    else if(now-emptySince>=25000 && repo.current.stage==Stage.Home) {
+                        client.stopDiscovery()
+                        discovering=false
+                        delay(600)
+                        repo.scan()
+                        emptySince=android.os.SystemClock.elapsedRealtime()
+                    }
+                }
+            }
+        }
         if(advertising!=null && (!show || advertising!=name)) {
             client.stopAdvertising()
             advertising=null
@@ -73,14 +115,16 @@ class NearbyEngine(val app:Androp,val repo:TransferRepository) {
             discovering=false
         }
         if(show && advertising==null) {
+            val token=++adGeneration
             advertising=name
             client.startAdvertising(name,app.packageName,lifecycle,AdvertisingOptions.Builder().setStrategy(strategy).build())
-                .addOnFailureListener { advertising=null; repo.warn(R.string.radio) }
+                .addOnFailureListener { if(token==adGeneration) advertising=null }
         }
         if(find && !discovering) {
+            val token=++generation
             discovering=true
-            client.startDiscovery(app.packageName,discovery,DiscoveryOptions.Builder().setStrategy(strategy).build())
-                .addOnFailureListener { discovering=false; repo.warn(R.string.radio) }
+            client.startDiscovery(app.packageName,discovery(token),DiscoveryOptions.Builder().setStrategy(strategy).build())
+                .addOnFailureListener { if(token==generation) discovering=false }
         }
     }
     fun connect(id:String) {

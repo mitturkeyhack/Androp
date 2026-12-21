@@ -43,7 +43,7 @@ import kotlin.math.*
                     DeviceIcon(peer ?: Peer("",p.name,i%6,id),40,true)
                     Column(Modifier.weight(1f)) {
                         Line(p.name)
-                        Caption(if(peer!=null) "Şu anda yakında" else p.seen.takeIf { it>0 }?.let { android.text.format.DateUtils.getRelativeTimeSpanString(it).toString() } ?: "Son görülme bilinmiyor")
+                        Caption(if(peer!=null) "Şimdi yakında" else p.seen.takeIf { it>0 }?.let { android.text.format.DateUtils.getRelativeTimeSpanString(it).toString() } ?: "Henüz yakında görülmedi")
                         Caption("Her zaman kabul et")
                     }
                     BlueSwitch(p.auto) { on -> repo.data.change { it.copy(trusted=it.trusted+(id to p.copy(auto=on))) } }

@@ -21,6 +21,8 @@ import androidx.compose.ui.text.style.*
 import androidx.compose.ui.unit.*
 import kotlinx.coroutines.*
 import android.net.Uri
+import androidx.lifecycle.compose.LifecycleResumeEffect
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.camera.core.CameraSelector
@@ -43,55 +45,135 @@ import com.google.zxing.qrcode.decoder.ErrorCorrectionLevel
             720,720,android.graphics.Bitmap.Config.ARGB_8888).asImageBitmap()
     }
     val phase=cycle(2400)
-    Box(Modifier.size(258.dp).clip(RoundedCornerShape(24.dp)),contentAlignment=Alignment.Center) {
+    BoxWithConstraints(Modifier.padding(horizontal=24.dp).widthIn(max=280.dp).fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(24.dp)),contentAlignment=Alignment.Center) {
         Image(bitmap,"QR",Modifier.fillMaxSize())
         Box(Modifier.background(Color.White,CircleShape).padding(5.dp)) { DamlaLogo(28) }
-        Box(Modifier.offset(y=(phase*258-129).dp).fillMaxWidth().height(2.dp).background(blue.copy(alpha=.65f)))
+        Box(Modifier.offset(y=maxWidth*(phase-.5f)).fillMaxWidth().height(2.dp).background(blue.copy(alpha=.65f)))
     }
 }
-@Composable fun PairPage(repo:TransferRepository,cfg:Settings,s:State,exit:()->Unit) {
-    var scan by remember { mutableStateOf(false) }
-    var target by remember { mutableStateOf<String?>(null) }
-    LaunchedEffect(target,s.peers) {
-        s.peers.firstOrNull { it.id==target }?.let { repo.choose(it); exit() }
+@Composable fun PairPage(repo:TransferRepository,cfg:Settings,exit:(String)->Unit) {
+    var scan by rememberSaveable { mutableStateOf(false) }
+    var target by rememberSaveable { mutableStateOf<String?>(null) }
+    var name by rememberSaveable { mutableStateOf("") }
+    LaunchedEffect(target) {
+        target?.let { delay(1350); exit(it) }
     }
-    Page {
-        EkranBasligi("QR ile bağlan")
-        Segments(listOf("Kodumu göster","Kod tara"),if(scan) 1 else 0) { scan=it==1; target=null }
-        if(!scan) {
-            var left by remember { mutableIntStateOf(120) }
-            LaunchedEffect(Unit) {
+    Box(Modifier.fillMaxSize()) {
+        Page {
+            EkranBasligi("QR ile bağlan")
+            Segments(listOf("Kodumu göster","Kod tara"),if(scan) 1 else 0) { if(target==null) scan=it==1 }
+            RadioCard(repo)
+            LaunchedEffect(scan) {
                 if(!cfg.enabled) repo.data.change { it.copy(visible=System.currentTimeMillis()+120000) }
-                while(left>0) { delay(1000); left-- }
             }
-            if(left>0) {
-                Code("androp://pair?d=${cfg.id}&n=${Uri.encode(cfg.name)}&c=${cfg.color}")
-                Line(cfg.name+" (bu cihaz)")
-                Caption("Diğer telefon bu kodu Androp ile okutsun")
-                Pill("%d:%02d".format(left/60,left%60))
-            } else Caption("Kod süresi doldu")
-        } else if(target!=null) Caption("Cihaz aranıyor…") else {
-            val permission=android.Manifest.permission.CAMERA
-            var granted by remember { mutableStateOf(repo.app.checkSelfPermission(permission)==0) }
-            val launcher=rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted=it }
-            if(!granted) AnaButon("Kameraya izin ver") { launcher.launch(permission) }
-            else Scanner(repo) { value ->
-                val uri=Uri.parse(value)
-                val id=if(uri.scheme=="androp" && uri.host=="pair") uri.getQueryParameter("d") else null
-                if(id!=null && id.matches(Regex("[A-Za-z0-9]{8}")) && id!=cfg.id && target==null) {
-                    val device=TrustedDevice(uri.getQueryParameter("n").orEmpty(),auto=false)
-                    repo.data.change { it.copy(trusted=it.trusted+(id to (it.trusted[id] ?: device))) }
-                    target=id
+            if(!scan) {
+                var left by remember { mutableIntStateOf(120) }
+                LaunchedEffect(Unit) {
+                    while(left>0) { delay(1000); left-- }
                 }
+                if(left>0) {
+                    Code("androp://pair?d=${cfg.id}&n=${Uri.encode(cfg.name)}&c=${cfg.color}")
+                    Line(cfg.name+" (bu cihaz)")
+                    Caption("Diğer telefon bu kodu Androp ile okutsun")
+                    Pill("%d:%02d".format(left/60,left%60))
+                } else Caption("Kod süresi doldu")
+            } else {
+                val permission=android.Manifest.permission.CAMERA
+                var granted by remember { mutableStateOf(repo.app.checkSelfPermission(permission)==0) }
+                val ctx=LocalContext.current
+                val activity=ctx as android.app.Activity
+                val prefs=repo.app.getSharedPreferences("camera",0)
+                var blocked by remember { mutableStateOf(false) }
+                fun refresh() {
+                    granted=ctx.checkSelfPermission(permission)==0
+                    blocked=prefs.getBoolean("asked",false) && !activity.shouldShowRequestPermissionRationale(permission)
+                }
+                LifecycleResumeEffect(Unit) { refresh(); onPauseOrDispose {} }
+                val launcher=rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
+                    prefs.edit().putBoolean("asked",true).apply()
+                    refresh()
+                }
+                var camera by remember { mutableStateOf<androidx.camera.core.Camera?>(null) }
+                var torch by remember { mutableStateOf(false) }
+                Box(Modifier.widthIn(max=360.dp).fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(28.dp)).background(glass),contentAlignment=Alignment.Center) {
+                    if(!granted) Column(Modifier.padding(16.dp),Arrangement.spacedBy(12.dp),Alignment.CenterHorizontally) {
+                        Symbol(R.drawable.camera,36)
+                        Line("Kamera izni gerekli")
+                        AnaButon(if(blocked) "Ayarları aç" else "İzin ver") {
+                            if(blocked) ctx.startActivity(android.content.Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,Uri.parse("package:"+ctx.packageName)))
+                            else launcher.launch(permission)
+                        }
+                    } else {
+                        Scanner(repo,{ camera=it }) { value ->
+                            val uri=Uri.parse(value)
+                            val id=if(uri.scheme=="androp" && uri.host=="pair") uri.getQueryParameter("d") else null
+                            if(id!=null && id.matches(Regex("[A-Za-z0-9]{8}")) && id!=cfg.id && target==null) {
+                                val device=TrustedDevice(uri.getQueryParameter("n").orEmpty(),auto=false)
+                                repo.data.change { it.copy(trusted=it.trusted+(id to (it.trusted[id] ?: device))) }
+                                name=device.name.ifBlank { "Cihaz" }
+                                repo.haptic.play("paired")
+                                target=id
+                            }
+                        }
+                        Viewfinder(target!=null)
+                    }
+                }
+                Text("Diğer telefondaki kodu çerçeveye getir",fontSize=16.sp,fontWeight=FontWeight.SemiBold,color=ink,textAlign=TextAlign.Center)
+                Caption("Androp > Cihazlar > QR ile bağlan > Kodumu göster")
+                Row(horizontalArrangement=Arrangement.spacedBy(16.dp)) {
+                    IconButton({
+                        val unit=camera ?: return@IconButton
+                        torch=!torch
+                        unit.cameraControl.enableTorch(torch)
+                    },Modifier.background(if(torch) blue else glass,CircleShape),enabled=granted && camera?.cameraInfo?.hasFlashUnit()==true) {
+                        Symbol(R.drawable.flash,24,if(torch) Color.White else blue,description="Fener")
+                    }
+                    IconButton({ scan=false },Modifier.background(glass,CircleShape),enabled=target==null) {
+                        Symbol(R.drawable.qr,24,description="Kodumu göster")
+                    }
+                }
+            }
+        }
+        AnimatedVisibility(target!=null,Modifier.align(Alignment.BottomCenter).padding(bottom=20.dp),
+            enter=slideInVertically { it }+fadeIn()) {
+            Box(Modifier.background(surface,RoundedCornerShape(24.dp))) {
+                CamKart { Text("$name güvenilenlere eklendi · bağlanılıyor…",color=ink) }
             }
         }
     }
 }
-@Composable private fun Scanner(repo:TransferRepository,read:(String)->Unit) {
+
+@Composable private fun Viewfinder(success:Boolean) {
+    val tint=blue
+    val corner by animateColorAsState(if(success) Color.White else tint,tween(200))
+    val phase by rememberInfiniteTransition().animateFloat(0f,1f,infiniteRepeatable(tween(1100),RepeatMode.Reverse))
+    Canvas(Modifier.fillMaxSize().graphicsLayer { compositingStrategy=CompositingStrategy.Offscreen }) {
+        val low=size.width*.15f
+        val high=size.width-low
+        drawRect(Color.Black.copy(alpha=.45f))
+        drawRect(Color.Transparent,Offset(low,low),Size(high-low,high-low),blendMode=BlendMode.Clear)
+        val length=28.dp.toPx()
+        for(x in listOf(low,high)) for(y in listOf(low,high)) {
+            val start=Offset(x,y)
+            drawLine(corner,start,Offset(x+if(x==low) length else -length,y),4.dp.toPx(),StrokeCap.Round)
+            drawLine(corner,start,Offset(x,y+if(y==low) length else -length),4.dp.toPx(),StrokeCap.Round)
+        }
+        clipRect(low,low,high,high) {
+            val y=low+(high-low)*phase
+            val glow=24.dp.toPx()
+            drawRect(Brush.verticalGradient(listOf(tint.copy(alpha=.45f),Color.Transparent),y,y+glow),Offset(low,y),Size(high-low,glow))
+            drawLine(tint,Offset(low,y),Offset(high,y),2.dp.toPx())
+        }
+    }
+}
+@Composable private fun Scanner(repo:TransferRepository,bound:(androidx.camera.core.Camera)->Unit,read:(String)->Unit) {
     val ctx=LocalContext.current
     val lifecycle=LocalLifecycleOwner.current
-    val view=remember { PreviewView(ctx) }
-    AndroidView({ view },Modifier.size(300.dp))
+    val view=remember { PreviewView(ctx).apply {
+        implementationMode=PreviewView.ImplementationMode.COMPATIBLE
+        scaleType=PreviewView.ScaleType.FILL_CENTER
+    } }
+    AndroidView({ view },Modifier.fillMaxSize())
     DisposableEffect(lifecycle) {
         val main=ContextCompat.getMainExecutor(ctx)
         val worker=java.util.concurrent.Executors.newSingleThreadExecutor()
@@ -114,7 +196,7 @@ import com.google.zxing.qrcode.decoder.ErrorCorrectionLevel
                         main.execute { if(!closed) read(result.text) }
                     } catch(_:ReaderException) { } finally { frame.close() }
                 }
-                camera.bindToLifecycle(lifecycle,CameraSelector.DEFAULT_BACK_CAMERA,preview,analysis)
+                bound(camera.bindToLifecycle(lifecycle,CameraSelector.DEFAULT_BACK_CAMERA,preview,analysis))
             }.onFailure { repo.warn(R.string.error) }
         },main)
         onDispose { closed=true; provider?.unbindAll(); worker.shutdown() }

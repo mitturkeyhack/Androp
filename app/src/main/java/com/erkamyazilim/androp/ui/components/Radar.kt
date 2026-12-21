@@ -23,40 +23,55 @@ import kotlinx.coroutines.*
 import kotlin.math.*
 
 
-@Composable fun Radar(peers:List<Peer>,config:Settings,choose:(Peer)->Unit) {
+@Composable fun Radar(peers:List<Peer>,config:Settings,choose:(Peer)->Unit,connecting:Peer?=null) {
     val angle=cycle(4000)
     val wave=cycle(2800)
-    BoxWithConstraints(Modifier.fillMaxWidth().heightIn(max=332.dp).aspectRatio(1f),contentAlignment=Alignment.Center) {
-        val radius=minOf(maxWidth,maxHeight)/2
+    val screen=androidx.compose.ui.platform.LocalConfiguration.current
+    val limit=if(screen.screenWidthDp>screen.screenHeightDp && screen.smallestScreenWidthDp<600)
+        minOf(360.dp,screen.screenHeightDp.dp*.55f) else 360.dp
+    BoxWithConstraints(Modifier.widthIn(max=limit).fillMaxWidth().aspectRatio(1f),contentAlignment=Alignment.Center) {
+        val radius=minOf(maxWidth,maxHeight)/2-2.dp
         val blue=blue; val edge=edge; val soft=soft
-        Canvas(Modifier.size(radius*2)) {
-            val r=size.minDimension/2
-            drawCircle(Brush.radialGradient(listOf(soft,Color.Transparent)))
+        Canvas(Modifier.fillMaxSize()) {
+            val r=size.minDimension/2-2.dp.toPx()
+            drawCircle(Brush.radialGradient(listOf(soft,Color.Transparent)),r)
             drawCircle(edge,r,style=Stroke(1.dp.toPx(),pathEffect=PathEffect.dashPathEffect(floatArrayOf(6.dp.toPx(),6.dp.toPx()))))
             for(i in 1..3) drawCircle(edge,r*i/3.6f,style=Stroke(1.dp.toPx()))
             drawCircle(blue.copy(alpha=(1-wave)*.4f),r*wave,style=Stroke(2.dp.toPx()))
             val echo=(wave+.5f)%1f
             drawCircle(blue.copy(alpha=(1-echo)*.26f),r*echo,style=Stroke(1.dp.toPx()))
             rotate(angle*360) {
-                drawArc(Brush.sweepGradient(listOf(Color.Transparent,soft)), -22f,22f,true)
-                drawLine(blue.copy(alpha=.55f),center,Offset(size.width,center.y),1.dp.toPx())
+                drawArc(Brush.sweepGradient(listOf(Color.Transparent,soft)), -22f,22f,true,Offset(center.x-r,center.y-r),Size(2*r,2*r))
+                drawLine(blue.copy(alpha=.55f),center,Offset(center.x+r,center.y),1.dp.toPx())
             }
         }
-        Box(Modifier.size(76.dp).background(surface,CircleShape).border(1.dp,blue,CircleShape),contentAlignment=Alignment.Center) { DamlaLogo() }
+        // Keep the hexagon readable as its horizontal spacing shrinks.
+        val scale=minOf(1f,radius.value*.62f/108f)
+        Box(Modifier.scale(scale).size(76.dp).background(surface,CircleShape).border(1.dp,blue,CircleShape),contentAlignment=Alignment.Center) { DamlaLogo() }
         peers.take(6).forEachIndexed { i,p ->
             key(p.endpoint) {
-                val a=-PI/2+i*PI/3*(if(peers.size<=3) 2 else 1)
+                val count=minOf(6,peers.size)
+                val a=i*2*PI/count + when(count) { 4 -> PI/4; 6 -> 0.0; else -> -PI/2 }
+                val bound=maxOf(0.dp,radius-52.dp*scale)
+                val x=(radius*(cos(a).toFloat()*.62f)).coerceIn(-bound,bound)
+                val y=(radius*(sin(a).toFloat()*.62f)).coerceIn(-bound,bound)
+                val pending=p==connecting
                 val visible=remember { MutableTransitionState(false).apply { targetState=true } }
-                AnimatedVisibility(visible,Modifier.offset(radius*(cos(a).toFloat()*.74f),radius*(sin(a).toFloat()*.74f)),
+                AnimatedVisibility(visible,Modifier.offset(x,y).scale(scale),
                     enter=scaleIn(tween(480))+fadeIn(tween(400))) {
-                    Column(Modifier.width(96.dp).premiumClick { choose(p) },horizontalAlignment=Alignment.CenterHorizontally) {
-                        if(p.id in config.trusted) DeviceIcon(p,trusted=p.id in config.trusted) else Avatar(p.name,p.color)
-                        Row(Modifier.padding(top=5.dp).background(surface,CircleShape).padding(7.dp,4.dp),verticalAlignment=Alignment.CenterVertically) {
-                            Line(p.name,Modifier.weight(1f,false),12)
-                            Spacer(Modifier.width(4.dp))
-                            Row(horizontalArrangement=Arrangement.spacedBy(2.dp),verticalAlignment=Alignment.Bottom) {
-                                repeat(3) { j ->
-                                    Box(Modifier.width(3.dp).height((4+j*3).dp).background(if(j<2) blue else muted,CircleShape))
+                    Column(Modifier.width(104.dp).premiumClick { choose(p) },horizontalAlignment=Alignment.CenterHorizontally) {
+                        Box(contentAlignment=Alignment.Center) {
+                            if(p.id in config.trusted) DeviceIcon(p,trusted=true) else Avatar(p.name,p.color)
+                            if(pending) CircularProgressIndicator(Modifier.size(54.dp),color=blue,strokeWidth=2.dp)
+                        }
+                        Row(Modifier.padding(top=5.dp).heightIn(max=30.dp).background(surface,CircleShape).padding(7.dp,4.dp),verticalAlignment=Alignment.CenterVertically) {
+                            Line(if(pending) "Bağlanılıyor…" else p.name,Modifier.weight(1f,false),12)
+                            if(!pending) {
+                                Spacer(Modifier.width(4.dp))
+                                Row(horizontalArrangement=Arrangement.spacedBy(2.dp),verticalAlignment=Alignment.Bottom) {
+                                    repeat(3) { j ->
+                                        Box(Modifier.width(3.dp).height((4+j*3).dp).background(if(j<2) blue else muted,CircleShape))
+                                    }
                                 }
                             }
                         }

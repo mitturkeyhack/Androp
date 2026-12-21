@@ -11,7 +11,7 @@
     <string name="installed">Uygulama kuruldu</string>
     <string name="error">İşlem tamamlanamadı. Dosyayı, izinleri ve boş alanı kontrol et.</string>
     <string name="disconnected">Bağlantı koptu</string>
-    <string name="radio">Wi-Fi ve Bluetooth ayarlarını aç</string>
+    <string name="connection_failed">Bağlanılamadı. İki cihazda da Bluetooth ve Wi‑Fi açık mı?</string>
     <string name="large">Seçim çok büyük. Daha az öğe seç.</string>
     <string name="space">Bu cihazda yeterli boş alan yok.</string>
     <string name="rejected">Aktarım iptal edildi veya reddedildi.</string>

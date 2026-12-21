@@ -34,7 +34,7 @@ tap "Gönder"; shot 07-gonder 3
 adb shell input keyevent BACK; shot 08-geri 2
 adb shell am start -n $PKG/.MainActivity >/dev/null 2>&1; sleep 4
 tap "Cihazlar"; sleep 2
-tap "QR ile bağlan"; shot 09-qr 3; adb shell input keyevent BACK; sleep 2
+tap "QR ile bağlan"; shot 09-qr 3; adb shell pm grant $PKG android.permission.CAMERA 2>/dev/null; tap "Kod tara"; shot 09b-qr-tara 4; adb shell input keyevent BACK; sleep 2; adb shell am start -n $PKG/.MainActivity >/dev/null 2>&1; sleep 3; tap "Cihazlar"; sleep 2
 tap "Yeni telefona taşı"; shot 10-tasi 3; adb shell input keyevent BACK; sleep 2
 tap "Bilgisayara / iPhone'a gönder"; shot 11-web 3; adb shell input keyevent BACK; sleep 2
 tap "Ayarlar"; sleep 2; tap "Açık"; shot 12-acik-tema 3; tap "Koyu"; sleep 1

@@ -32,7 +32,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.lifecycle.compose.*
 
-@Composable fun Share(repo:TransferRepository,cfg:Settings,state:State,radio:Boolean,settings:()->Unit) {
+@Composable fun Share(repo:TransferRepository,cfg:Settings,state:State,settings:()->Unit) {
     val data=repo.data
     val ctx=LocalContext.current
     Page(140) {
@@ -40,8 +40,8 @@ import androidx.lifecycle.compose.*
         val ready by repo.shared.collectAsStateWithLifecycle()
         if(ready.isNotEmpty()) Pill("${ready.size} öğe gönderilmeye hazır")
         Visibility(cfg,repo)
-        if(!radio) AnaButon(t(R.string.radio)) { ctx.startActivity(Intent(SystemSettings.ACTION_SETTINGS)) }
-        Radar(state.peers,cfg,repo::choose)
+        RadioCard(repo)
+        Radar(state.peers,cfg,repo::choose,state.peer?.takeIf { !state.connected })
         if(state.peers.isEmpty() && cfg.enabled) {
             val alpha=.65f+.35f*cos(cycle(2000)*2*PI).toFloat()
             Row(Modifier.background(glass,CircleShape).padding(12.dp,7.dp),verticalAlignment=Alignment.CenterVertically) {
@@ -54,6 +54,7 @@ import androidx.lifecycle.compose.*
             AnaButon(t(R.string.send),Modifier.weight(1f),icon=R.drawable.send) { repo.warn(R.string.choose) }
             AnaButon(t(R.string.receive),Modifier.weight(1f),false,icon=R.drawable.receive) {
                 data.change { it.copy(visible=System.currentTimeMillis()+600000) }
+                repo.engine.restartAdvertising()
             }
         }
         val history by data.history.collectAsStateWithLifecycle()

@@ -73,7 +73,7 @@ private fun addresses()=NetworkInterface.getNetworkInterfaces().toList().flatMap
             LifecycleStartEffect(server) {
                 var hot:WifiManager.LocalOnlyHotspotReservation?=null
                 var stopped=false
-                fun fail() { if(!stopped) { repo.warn(R.string.radio); files=null } }
+                fun fail() { if(!stopped) { repo.warn(R.string.error); files=null } }
                 fun start(ip:InetAddress) {
                     scope.launch { try { server.serve(ip) } catch(e:Exception) { fail() } }
                 }

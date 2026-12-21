@@ -24,20 +24,20 @@ class Haptics(val app:Androp) {
             val tick=PRIMITIVE_TICK
             val id=when(event) {
                 "start" -> PRIMITIVE_CLICK
-                "done" -> PRIMITIVE_QUICK_RISE
+                "done","paired" -> PRIMITIVE_QUICK_RISE
                 "offer" -> if(vibrator.areAllPrimitivesSupported(PRIMITIVE_SLOW_RISE)) PRIMITIVE_SLOW_RISE else tick
                 else -> tick
             }
             val strength=when(event) {
-                "start","done" -> .6f
+                "start","done","paired" -> .6f
                 "progress" -> .2f
                 "file" -> .45f
                 "offer" -> .5f
                 else -> .35f
             }
-            if(vibrator.areAllPrimitivesSupported(id) && (event!="done" || vibrator.areAllPrimitivesSupported(PRIMITIVE_CLICK))) {
+            if(vibrator.areAllPrimitivesSupported(id) && (event!="done" && event!="paired" || vibrator.areAllPrimitivesSupported(PRIMITIVE_CLICK))) {
                 val effect=VibrationEffect.startComposition().addPrimitive(id,strength)
-                if(event=="done") effect.addPrimitive(PRIMITIVE_CLICK,.8f,80)
+                if(event=="done" || event=="paired") effect.addPrimitive(PRIMITIVE_CLICK,.8f,80)
                 vibrator.vibrate(effect.compose())
                 return
             }

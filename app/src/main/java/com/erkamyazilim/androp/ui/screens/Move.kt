@@ -38,10 +38,11 @@ private fun Androp.documents()=buildList {
 @Composable fun Move(repo:TransferRepository,s:State) {
     Page {
         EkranBasligi("Yeni telefona taşı")
-        if(s.peer==null) {
+        if(s.peer==null || !s.connected) {
             Pill("1/3")
             Heading("Yeni telefonu seç",22)
-            Radar(s.peers,repo.config,repo::choose)
+            RadioCard(repo)
+            Radar(s.peers,repo.config,repo::choose,s.peer)
             if(s.peers.isEmpty()) Caption("Yeni telefonda Androp'u aç ve görünür ol; burada belirecek.")
             s.peers.drop(6).forEach { p -> CamKart({ repo.choose(p) }) { Line(p.name) } }
             return@Page

@@ -43,27 +43,31 @@ import androidx.lifecycle.compose.*
     var tab by rememberSaveable { mutableIntStateOf(0) }
     var allowed by remember { mutableStateOf(ctx.granted()) }
     var denied by rememberSaveable { mutableStateOf(false) }
-    var radio by remember { mutableStateOf(true) }
+    val radio by repo.radios.state.collectAsStateWithLifecycle()
+    var missing by remember { mutableStateOf(false) }
     var resumed by remember { mutableStateOf(false) }
     val launcher=rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
         allowed=ctx.granted()
         denied=!allowed
-        if(allowed) { radio=ctx.getSystemService(BluetoothManager::class.java)?.adapter?.isEnabled==true && ctx.applicationContext.getSystemService(WifiManager::class.java)?.isWifiEnabled==true }
+        repo.radios.refresh()
         if(allowed) data.change { it.copy(started=true,visible=System.currentTimeMillis()+600000) }
     }
     LifecycleResumeEffect(Unit) {
         resumed=true
+        repo.radios.refresh()
         allowed=ctx.granted()
         if(allowed) {
-            radio=ctx.getSystemService(BluetoothManager::class.java)?.adapter?.isEnabled==true &&
-                ctx.applicationContext.getSystemService(WifiManager::class.java)?.isWifiEnabled==true
             if(denied) data.change { it.copy(started=true) }
         }
         onPauseOrDispose { resumed=false }
     }
-    LaunchedEffect(resumed,tab,allowed,radio,cfg.started,ready) {
-        repo.permitted=ready && allowed && cfg.started && radio
-        repo.radar=resumed && tab in listOf(0,2,4,5)
+    LaunchedEffect(resumed,allowed,radio,cfg.started,ready) {
+        val active=resumed && ready && allowed && cfg.started
+        if(active) {
+            if(missing && radio.ready) repo.haptic.play("select")
+            missing=!radio.ready
+        }
+        repo.permitted=active && radio.ready
         repo.scan()
     }
     LaunchedEffect(state.peers,cfg.trusted.keys,state.peer,cfg.started) {
@@ -75,6 +79,18 @@ import androidx.lifecycle.compose.*
             }) }
         }
     }
+    var target by rememberSaveable { mutableStateOf<String?>(null) }
+    LaunchedEffect(target,tab,state.stage) {
+        val id=target ?: return@LaunchedEffect
+        if(tab==0 && state.stage==Stage.Home) {
+            val peer=withTimeoutOrNull(20000) {
+                while(!repo.permitted || repo.current.peers.none { it.id==id }) delay(100)
+                repo.current.peers.first { it.id==id }
+            }
+            if(peer!=null) repo.choose(peer) else repo.warn(R.string.connection_failed)
+        }
+        target=null
+    }
     val home=state.stage==Stage.Home || state.stage==Stage.Offer
     val shared by repo.shared.collectAsStateWithLifecycle()
     LaunchedEffect(shared) { if(shared.isNotEmpty()) tab=0 }
@@ -82,27 +98,28 @@ import androidx.lifecycle.compose.*
     BackHandler(!home) { if(state.stage==Stage.Done) repo.reset() else repo.cancel() }
     Box(Modifier.fillMaxSize().background(night).systemBarsPadding()) {
         if(!ready) return@Box
-        Box(Modifier.fillMaxSize().padding(horizontal=20.dp)) {
+        Box(Modifier.align(Alignment.TopCenter).widthIn(max=560.dp).fillMaxSize().padding(horizontal=20.dp)) {
             when {
                 !allowed || !cfg.started -> Welcome((denied || cfg.started) && !allowed) { launcher.launch(permissions()) }
                 tab==5 && (home || state.stage==Stage.Pick) -> Move(repo,state)
+                state.stage==Stage.Pick && !state.connected -> Share(repo,cfg,state) {}
                 state.stage==Stage.Pick && shared.isNotEmpty() -> Page { Caption(if(state.preparing) "Hazırlanıyor…" else "Bağlanıyor…") }
                 state.stage==Stage.Pick -> Picker(model,state)
                 !home -> Progress(state,repo) { tab=it }
-                tab==0 -> Share(repo,cfg,state,radio) { tab=3 }
+                tab==0 -> Share(repo,cfg,state) { tab=3 }
                 tab==1 -> Inbox(repo)
                 tab==2 -> Devices(repo,cfg,state.peers) { tab=it }
-                tab==4 -> PairPage(repo,cfg,state) { tab=0 }
+                tab==4 -> PairPage(repo,cfg) { target=it; tab=0 }
                 tab==6 -> WebPage(repo) { tab=2 }
                 else -> Preferences(repo,cfg)
             }
         }
-        if(tab<4 && home && allowed && cfg.started) Box(Modifier.align(Alignment.BottomCenter)) {
+        if(tab<4 && home && allowed && cfg.started) Box(Modifier.align(Alignment.BottomCenter).widthIn(max=480.dp)) {
             MenuCubugu(tab,cfg.unread) { tab=it }
         }
         AndropToast(repo,Modifier.align(Alignment.TopCenter))
         if(state.stage==Stage.Offer) ModalBottomSheet(onDismissRequest={ repo.cancel() },containerColor=surface,shape=RoundedCornerShape(topStart=32.dp,topEnd=32.dp)) {
-            Offer(state,repo,cfg)
+            Box(Modifier.align(Alignment.CenterHorizontally).widthIn(max=560.dp)) { Offer(state,repo,cfg) }
         }
     }
 }

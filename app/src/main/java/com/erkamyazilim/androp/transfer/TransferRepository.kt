@@ -19,7 +19,7 @@ class TransferRepository(val app:Androp) {
     val config get()=data.settings.value
     val scope get()=app.scope
     val haptic=Haptics(app)
-    var radar=false
+    val radios=Radios(app)
     var permitted=false
     var foreground=false
     private val hashFormat=Regex("[a-f0-9]{64}")
@@ -62,7 +62,7 @@ class TransferRepository(val app:Androp) {
         val home=current.stage==Stage.Home && current.peer==null
         val retrying=current.stage==Stage.Lost && !current.connected
         engine.scan(permitted && ((home && config.enabled) || (retrying && current.incoming)),
-            permitted && ((home && radar) || (retrying && !current.incoming)))
+            permitted && ((home && config.enabled) || (retrying && !current.incoming)))
     }
     fun found(p:Peer) {
         if(current.stage==Stage.Home && current.peers.none { it.id==p.id }) haptic.play("found")
@@ -72,10 +72,10 @@ class TransferRepository(val app:Androp) {
     fun removePeer(id:String) { current=current.copy(peers=current.peers.filterNot { it.endpoint==id }) }
     fun choose(p:Peer) {
         if(current.peer!=null || !permitted) return
-        current=State(Stage.Pick,p)
+        current=State(Stage.Pick,p,peers=listOf(p)+current.peers.filterNot { it.id==p.id })
         scan()
         engine.connect(p.endpoint)
-        timeout=scope.launch { delay(20000); if(!current.connected) fail() }
+        timeout=scope.launch { delay(20000); if(!current.connected) { warn(R.string.connection_failed); reset() } }
     }
     fun allow(p:Peer,inbound:Boolean):Boolean {
         if(current.stage==Stage.Home && inbound && config.enabled && current.peer==null) {
@@ -412,7 +412,7 @@ class TransferRepository(val app:Androp) {
     fun lost(id:String) {
         if(current.peer?.endpoint!=id || current.stage==Stage.Done) return
         if(current.stage==Stage.Lost && !current.connected) return
-        if(current.stage !in listOf(Stage.Active,Stage.Lost)) { warn(R.string.disconnected); reset(); return }
+        if(current.stage !in listOf(Stage.Active,Stage.Lost)) { warn(if(current.stage==Stage.Pick && !current.connected) R.string.connection_failed else R.string.disconnected); reset(); return }
         engine.fragments.clear()
         sending?.cancel()
         active=null
