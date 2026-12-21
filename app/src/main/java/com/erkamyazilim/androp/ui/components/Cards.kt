@@ -46,7 +46,7 @@ import kotlin.math.*
 
 @Composable fun Modifier.rise(index:Int=0):Modifier {
     val entry=remember { androidx.compose.animation.core.Animatable(0f) }
-    LaunchedEffect(Unit) { entry.animateTo(1f,tween(550,index.coerceIn(0,6)*80,CubicBezierEasing(.2f,.8f,.2f,1f))) }
+    LaunchedEffect(Unit) { entry.animateTo(1f,tween(240,index.coerceIn(0,4)*20,CubicBezierEasing(.2f,.8f,.2f,1f))) }
     return graphicsLayer { alpha=entry.value; translationY=(1-entry.value)*12.dp.toPx() }
 }
 @Composable fun Line(value:String,m:Modifier=Modifier,size:Int=14,color:Color=ink) {
@@ -60,11 +60,11 @@ import kotlin.math.*
 }
 @Composable fun Group(content:@Composable ColumnScope.()->Unit) {
     val shape=RoundedCornerShape(24.dp)
-    Column(Modifier.fillMaxWidth().rise(2).clip(shape).background(glass).border(1.dp,edge,shape).padding(horizontal=14.dp),content=content)
+    Column(Modifier.fillMaxWidth().clip(shape).background(glass).border(1.dp,edge,shape).padding(horizontal=14.dp),content=content)
 }
 @OptIn(ExperimentalFoundationApi::class)
 @Composable fun Entry(index:Int=0,click:(()->Unit)?=null,longPress:(()->Unit)?=null,content:@Composable RowScope.()->Unit) {
     if(index>0) HorizontalDivider(color=edge)
     val h=feedback()
-    Row(Modifier.fillMaxWidth().rise(index).then(if(longPress!=null && click!=null) Modifier.combinedClickable(onClick={ h.play("select"); click() },onLongClick={ h.play("select"); longPress() }) else if(click!=null) Modifier.premiumClick(onClick=click) else Modifier).heightIn(min=56.dp).padding(vertical=10.dp),Arrangement.spacedBy(10.dp),Alignment.CenterVertically,content)
+    Row(Modifier.fillMaxWidth().then(if(longPress!=null && click!=null) Modifier.combinedClickable(onClick={ h.play("select"); click() },onLongClick={ h.play("select"); longPress() }) else if(click!=null) Modifier.premiumClick(onClick=click) else Modifier).heightIn(min=56.dp).padding(vertical=10.dp),Arrangement.spacedBy(10.dp),Alignment.CenterVertically,content)
 }

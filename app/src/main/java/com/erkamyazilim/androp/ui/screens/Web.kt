@@ -52,13 +52,13 @@ private fun addresses()=NetworkInterface.getNetworkInterfaces().toList().flatMap
                     Box(Modifier.size(64.dp).background(soft,RoundedCornerShape(20.dp)),contentAlignment=Alignment.Center) { Symbol(R.drawable.doc,30) }
                 }
             }
-            Line("iPhone'a ya da bilgisayara uygulama kurmadan, tarayıcıdan dosya gönder ve al.",size=15,color=muted)
+            Text("iPhone'a ya da bilgisayara uygulama kurmadan, tarayıcıdan dosya gönder ve al.",color=muted,fontSize=15.sp,lineHeight=21.sp)
             Label("NASIL ÇALIŞIR")
             Group {
                 listOf("Göndermek istediğin dosyaları seç","Diğer cihaz aynı Wi‑Fi'de olsun ya da ekranda çıkan Wi‑Fi'ye bağlansın","Ekrandaki QR kodu okutsun veya adresi tarayıcıya yazsın").forEachIndexed { i,s ->
                     Entry(i) {
                         Box(Modifier.size(28.dp).background(soft,CircleShape),contentAlignment=Alignment.Center) { Line("${i+1}",size=13,color=blue) }
-                        Line(s,Modifier.weight(1f))
+                        Text(s,Modifier.weight(1f),fontSize=14.sp,lineHeight=19.sp)
                     }
                 }
             }

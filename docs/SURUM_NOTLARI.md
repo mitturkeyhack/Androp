@@ -15,6 +15,11 @@
 
 Android 7 ve üzeri cihazlarda telefonlar arası aktarım Google Play hizmetlerindeki Nearby Connections ile çalışır.
 
+## 1.4.1
+
+- Kartlar ekrana gecikmeden, tek ve kısa bir girişle geliyor.
+- Androp Web açıklamaları yarıda kesilmiyor.
+
 ## 1.4.0
 
 - Aktarım ekranında iki cihaz arasında yeni parçacık akımı; gerçek hıza göre hızlanır, duraklatınca durulur, bağlantı kopunca turuncu ayrılır.
