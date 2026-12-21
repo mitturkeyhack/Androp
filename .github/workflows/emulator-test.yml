@@ -35,4 +35,5 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           TAG="ci-test-${{ github.run_number }}"
-          gh release create "$TAG" --prerelease --title "Emülatör testi #${{ github.run_number }}" --notes "Otomatik emülatör testi (${{ github.sha }})" ci-out/* || true
+          mkdir -p ci-out; find ci-out -type f -empty -delete; (cd ci-out && zip -qr ../ci-sonuc.zip .) || echo bos > ci-sonuc.zip
+          gh release create "$TAG" --prerelease --title "Emülatör testi #${{ github.run_number }}" --notes "Otomatik emülatör testi (${{ github.sha }})" ci-sonuc.zip

@@ -1,0 +1,98 @@
+@file:JvmName("SettingsScreenKt")
+
+package com.erkamyazilim.androp
+
+import androidx.compose.animation.*
+import androidx.compose.animation.core.*
+import androidx.compose.foundation.*
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.*
+import androidx.compose.foundation.lazy.grid.*
+import androidx.compose.foundation.shape.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.*
+import androidx.compose.ui.draw.*
+import androidx.compose.ui.geometry.*
+import androidx.compose.ui.graphics.*
+import androidx.compose.ui.graphics.drawscope.*
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.*
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.*
+import androidx.compose.ui.unit.*
+import kotlinx.coroutines.*
+import kotlin.math.*
+
+
+@Composable fun Visibility(cfg:Settings,repo:TransferRepository,compact:Boolean=false) {
+    var menu by remember { mutableStateOf(false) }
+    val modes=listOf(R.string.off,R.string.visible,R.string.always)
+    Box {
+        TextButton({ menu=true },colors=ButtonDefaults.textButtonColors(containerColor=soft)) {
+            if(!compact) Symbol(R.drawable.eye)
+            Line(if(compact && cfg.enabled && cfg.visible!=Long.MAX_VALUE) "Herkes · 10 dk" else t(modes[if(!cfg.enabled) 0 else if(cfg.visible==Long.MAX_VALUE) 2 else 1]) ,color=blue)
+            Symbol(R.drawable.down,16)
+        }
+        DropdownMenu(menu,{ menu=false },containerColor=surface) {
+            modes.forEachIndexed { i,id ->
+                DropdownMenuItem({ Text(t(id)) },{
+                    repo.data.change { it.copy(visible=when(i) { 0->0L; 1->System.currentTimeMillis()+600000; else->Long.MAX_VALUE }) }
+                    menu=false
+                })
+            }
+        }
+    }
+}
+
+@Composable fun Toggle(text:String,checked:Boolean,change:(Boolean)->Unit) {
+    Entry(1) { Text(text,Modifier.weight(1f)); BlueSwitch(checked,change) }
+}
+@Composable fun BlueSwitch(on:Boolean,change:(Boolean)->Unit) {
+    Switch(on,change,colors=SwitchDefaults.colors(checkedTrackColor=blue,checkedThumbColor=Color(0xFF061329),uncheckedTrackColor=Color(0xFF394860),uncheckedThumbColor=Color.White,uncheckedBorderColor=Color.Transparent))
+}
+@Composable fun Preferences(repo:TransferRepository,cfg:Settings) {
+    val data=repo.data
+    var edit by remember { mutableStateOf(false) }
+    if(edit) {
+        var name by remember { mutableStateOf(cfg.name) }
+        AlertDialog(onDismissRequest={ edit=false },containerColor=surface,title={ Heading("Cihaz adı",22) },
+            text={ OutlinedTextField(name,{ name=it.replace("|","").take(24) },singleLine=true,shape=RoundedCornerShape(18.dp)) },
+            confirmButton={ TextButton({ data.change { it.copy(name=name.trim()) }; edit=false },enabled=name.isNotBlank()) { Text("Kaydet",color=blue) } },
+            dismissButton={ TextButton({ edit=false }) { Text("İptal",color=muted) } })
+    }
+    Page(100) {
+        EkranBasligi("Ayarlar")
+        CamKart({ edit=true }) {
+            Symbol(R.drawable.drop,46,navy,Modifier.background(palette[cfg.color],CircleShape).padding(9.dp))
+            Column(Modifier.weight(1f),Arrangement.spacedBy(7.dp)) {
+                Row(verticalAlignment=Alignment.CenterVertically) {
+                    Line(cfg.name,Modifier.weight(1f,false),19)
+                    Symbol(R.drawable.edit,18)
+                }
+                Caption("Diğer telefonlar seni bu adla görür")
+                Row(Modifier.fillMaxWidth(),Arrangement.SpaceBetween) {
+                    palette.forEachIndexed { i,c ->
+                        Box(Modifier.size(32.dp).then(if(i==cfg.color) Modifier.border(1.dp,c,CircleShape) else Modifier).padding(3.dp).background(c,CircleShape).clickable { data.change { it.copy(color=i) } })
+                    }
+                }
+            }
+        }
+        Label("GÖRÜNÜRLÜK")
+        Group {
+            Entry { Text("Kim görebilir",Modifier.weight(1f)); Visibility(cfg,repo,true) }
+            Toggle(t(R.string.auto_accept),cfg.auto) { on -> data.change { it.copy(auto=on) } }
+        }
+        Label("AKTARIM")
+        Group {
+            Entry { Text(t(R.string.folder),Modifier.weight(1f)); Caption("Download/Androp") }
+            Toggle("Isınınca yavaşla",cfg.cool) { on -> data.change { it.copy(cool=on) } }
+        }
+        Label("GÖRÜNÜM")
+        Group {
+            Entry { Text("Tema"); Segments(listOf("Otomatik","Koyu","Açık"),1) { if(it!=1) repo.warn(R.string.soon) } }
+            Toggle(t(R.string.feedback),cfg.feedback) { on -> data.change { it.copy(feedback=on) } }
+        }
+        Caption("Androp 1.0 · Reklamsız")
+    }
+}

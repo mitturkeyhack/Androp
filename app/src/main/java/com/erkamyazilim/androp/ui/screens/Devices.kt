@@ -1,0 +1,69 @@
+package com.erkamyazilim.androp
+
+import androidx.compose.animation.*
+import androidx.compose.animation.core.*
+import androidx.compose.foundation.*
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.*
+import androidx.compose.foundation.lazy.grid.*
+import androidx.compose.foundation.shape.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.*
+import androidx.compose.ui.draw.*
+import androidx.compose.ui.geometry.*
+import androidx.compose.ui.graphics.*
+import androidx.compose.ui.graphics.drawscope.*
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.*
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.*
+import androidx.compose.ui.unit.*
+import kotlinx.coroutines.*
+import kotlin.math.*
+
+
+@Composable fun Devices(repo:TransferRepository,cfg:Settings,peers:List<Peer>,share:()->Unit) {
+    Page(100) {
+        EkranBasligi("Cihazlar",action=R.drawable.plus,description="Paylaş",click=share)
+        CamKart {
+            DeviceIcon(size=64)
+            Column(Modifier.weight(1f)) {
+                Caption("Bu cihaz")
+                Line(cfg.name,size=20)
+                Caption(if(!cfg.enabled) "Kapalı" else if(cfg.visible==Long.MAX_VALUE) "Her zaman görünür" else "Görünür · Herkese, 10 dk",blue)
+            }
+        }
+        Label("GÜVENİLEN CİHAZLAR")
+        Group {
+            if(cfg.trusted.isEmpty()) Entry { Caption("Aktarım isteğini kabul ederken güvendiğin cihazları buraya ekleyebilirsin.") }
+            cfg.trusted.entries.forEachIndexed { i,(id,p) ->
+                val peer=peers.find { it.id==id }
+                Entry(i) {
+                    DeviceIcon(peer ?: Peer("",p.name,i%6,id),40,true)
+                    Column(Modifier.weight(1f)) {
+                        Line(p.name)
+                        Caption(if(peer!=null) "Şu anda yakında" else p.seen.takeIf { it>0 }?.let { android.text.format.DateUtils.getRelativeTimeSpanString(it).toString() } ?: "Son görülme bilinmiyor")
+                        Caption("Her zaman kabul et")
+                    }
+                    BlueSwitch(p.auto) { on -> repo.data.change { it.copy(trusted=it.trusted+(id to p.copy(auto=on))) } }
+                }
+            }
+        }
+        Label("BAĞLAN")
+        Row(horizontalArrangement=Arrangement.spacedBy(10.dp)) {
+            listOf("QR ile bağlan","Yeni telefona taşı").forEachIndexed { i,name ->
+                Box(Modifier.weight(1f)) {
+                    CamKart({ repo.warn(R.string.soon) }) {
+                        Column(Modifier.heightIn(min=126.dp),Arrangement.spacedBy(6.dp)) {
+                            Symbol(if(i==0) R.drawable.qr else R.drawable.phones,26)
+                            Text(name)
+                            Caption(if(i==0) "Kodu tara" else "Verilerini aktar")
+                            Pill("Yakında")
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

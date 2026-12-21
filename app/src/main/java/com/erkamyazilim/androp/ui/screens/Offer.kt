@@ -1,0 +1,59 @@
+package com.erkamyazilim.androp
+
+import androidx.compose.animation.*
+import androidx.compose.animation.core.*
+import androidx.compose.foundation.*
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.*
+import androidx.compose.foundation.lazy.grid.*
+import androidx.compose.foundation.shape.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.*
+import androidx.compose.ui.draw.*
+import androidx.compose.ui.geometry.*
+import androidx.compose.ui.graphics.*
+import androidx.compose.ui.graphics.drawscope.*
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.*
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.*
+import androidx.compose.ui.unit.*
+import kotlinx.coroutines.*
+import kotlin.math.*
+
+@Composable fun Offer(s:State,repo:TransferRepository,cfg:Settings) {
+    var trust by remember { mutableStateOf(false) }
+    val p=s.peer ?: return
+    Column(Modifier.padding(20.dp).verticalScroll(rememberScrollState()),Arrangement.spacedBy(14.dp),Alignment.CenterHorizontally) {
+        val phase=cycle(2400)
+        Box(Modifier.scale(1f+.04f*sin(phase*2*PI).toFloat())) { DeviceIcon(p,64) }
+        Heading(p.name)
+        if(p.id in cfg.trusted) Row(verticalAlignment=Alignment.CenterVertically) {
+            Symbol(R.drawable.shield,16)
+            Pill("Güvenilen cihaz")
+        }
+        Text(stringResource(R.string.request,s.items.size))
+        Group {
+            s.items.forEachIndexed { i,row ->
+                Entry(i) {
+                    Avatar(row.name,kinds.indexOf(row.kind),40)
+                    Line(row.name,Modifier.weight(1f))
+                    Pill(if(row.kind=="app") t(if(repo.app.version(row.pkg)<0) R.string.install else R.string.upgrade) else mb(row.size))
+                }
+            }
+            Entry(1) { Line("Toplam",Modifier.weight(1f)); Line(mb(s.total)) }
+        }
+        Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+            Symbol(R.drawable.disk)
+            Caption(stringResource(R.string.free,freeSpace/1073741824.0))
+        }
+        Row(verticalAlignment=Alignment.CenterVertically) {
+            Checkbox(trust,{ trust=it },colors=CheckboxDefaults.colors(checkedColor=blue,checkmarkColor=navy)); Text(t(R.string.trust))
+        }
+        Row(horizontalArrangement=Arrangement.spacedBy(10.dp)) {
+            AnaButon(t(R.string.reject),Modifier.weight(1f),false) { repo.cancel() }
+            AnaButon(t(R.string.accept),Modifier.weight(1f)) { repo.accept(trust) }
+        }
+    }
+}

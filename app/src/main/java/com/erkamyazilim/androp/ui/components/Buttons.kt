@@ -1,0 +1,42 @@
+package com.erkamyazilim.androp
+
+import androidx.compose.animation.*
+import androidx.compose.animation.core.*
+import androidx.compose.foundation.*
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.*
+import androidx.compose.foundation.lazy.grid.*
+import androidx.compose.foundation.shape.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.*
+import androidx.compose.ui.draw.*
+import androidx.compose.ui.geometry.*
+import androidx.compose.ui.graphics.*
+import androidx.compose.ui.graphics.drawscope.*
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.*
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.*
+import androidx.compose.ui.unit.*
+import kotlinx.coroutines.*
+import kotlin.math.*
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+
+
+@Composable fun AnaButon(text:String,modifier:Modifier=Modifier,primary:Boolean=true,enabled:Boolean=true,icon:Int?=null,click:()->Unit) {
+    val shape=RoundedCornerShape(18.dp)
+    val source=remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+    val pressed by source.collectIsPressedAsState()
+    val scale by animateFloatAsState(if(pressed) .97f else 1f,label="press")
+    val glow=blue.copy(alpha=.25f)
+    Button(click,modifier.scale(scale).height(56.dp).then(if(primary && enabled) Modifier.shadow(12.dp,shape,spotColor=glow,ambientColor=glow) else Modifier.border(1.dp,edge,shape)),
+        interactionSource=source,enabled=enabled,shape=shape,colors=ButtonDefaults.buttonColors(if(primary) blue else glass,if(primary) navy else ink),
+        contentPadding=PaddingValues(horizontal=12.dp)) {
+        if(icon!=null) {
+            Icon(painterResource(icon),null,Modifier.size(21.dp))
+            Spacer(Modifier.width(8.dp))
+        }
+        Text(text,fontSize=16.sp,maxLines=1,overflow=TextOverflow.Ellipsis,color=if(!enabled) label else if(primary) navy else ink,fontWeight=FontWeight.SemiBold)
+    }
+}

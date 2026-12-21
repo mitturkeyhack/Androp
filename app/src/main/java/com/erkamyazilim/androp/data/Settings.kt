@@ -9,12 +9,12 @@ import kotlinx.coroutines.flow.*
 import kotlinx.serialization.*
 import java.io.File
 
-@Serializable data class TrustedDevice(val name:String,val auto:Boolean=true)
+@Serializable data class TrustedDevice(val name:String,val auto:Boolean=true,val seen:Long=0L)
 @Serializable data class Settings(
     val id:String=uuid().take(8), val name:String=Build.MODEL, val color:Int=0,
     val visible:Long=System.currentTimeMillis()+600000, val auto:Boolean=true,
     val feedback:Boolean=true, val trusted:Map<String,TrustedDevice> = emptyMap(),
-    val unread:Boolean=false, val started:Boolean=false
+    val unread:Boolean=false, val started:Boolean=false,val cool:Boolean=true
 ) {
     val enabled get()=visible>System.currentTimeMillis()
     val endpoint get()="${name.replace('|',' ')}|$color|$id"
