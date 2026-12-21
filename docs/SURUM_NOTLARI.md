@@ -15,8 +15,9 @@
 
 Android 7 ve üzeri cihazlarda telefonlar arası aktarım Google Play hizmetlerindeki Nearby Connections ile çalışır.
 
-## 1.4.1
+## 1.5.0
 
+- Androp Web ekranında yeni animasyon: telefondan çıkan parçacıklar tarayıcıda fotoğrafa dönüşüyor.
 - Kartlar ekrana gecikmeden, tek ve kısa bir girişle geliyor.
 - Androp Web açıklamaları yarıda kesilmiyor.
 

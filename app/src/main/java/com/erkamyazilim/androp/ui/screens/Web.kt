@@ -45,13 +45,7 @@ private fun addresses()=NetworkInterface.getNetworkInterfaces().toList().flatMap
         EkranBasligi("Androp Web")
         val rows=files
         if(rows==null) {
-            Box(Modifier.fillMaxWidth().height(150.dp).background(Brush.radialGradient(listOf(soft,Color.Transparent))),contentAlignment=Alignment.Center) {
-                Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(18.dp)) {
-                    Box(Modifier.size(64.dp).background(soft,RoundedCornerShape(20.dp)),contentAlignment=Alignment.Center) { Symbol(R.drawable.phone,30) }
-                    Symbol(R.drawable.send,22)
-                    Box(Modifier.size(64.dp).background(soft,RoundedCornerShape(20.dp)),contentAlignment=Alignment.Center) { Symbol(R.drawable.doc,30) }
-                }
-            }
+            PhotoFlow(Modifier.fillMaxWidth().height(170.dp))
             Text("iPhone'a ya da bilgisayara uygulama kurmadan, tarayıcıdan dosya gönder ve al.",color=muted,fontSize=15.sp,lineHeight=21.sp)
             Label("NASIL ÇALIŞIR")
             Group {
