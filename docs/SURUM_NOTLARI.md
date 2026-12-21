@@ -15,6 +15,12 @@
 
 Android 7 ve üzeri cihazlarda telefonlar arası aktarım Google Play hizmetlerindeki Nearby Connections ile çalışır.
 
+## 1.6.0
+
+- Radarın yerine parçacık örgüsü geldi: bulunan cihazın simgesi kıvrılarak birleşen damlalardan oluşuyor, dalgayla birlikte süzülüyor.
+- Cihaz adları örgüden kopan noktalarla yazılıyor.
+- Görünürlük kapalıyken animasyon duruyor.
+
 ## 1.5.0
 
 - Androp Web ekranında yeni animasyon: telefondan çıkan parçacıklar tarayıcıda fotoğrafa dönüşüyor.

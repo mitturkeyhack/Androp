@@ -499,13 +499,24 @@ fun TransferRepository.demo(mode:String) {
     scope.launch {
         data.ready.first { it }
         val peer=Peer("demo","Demo cihaz",0,"demo")
+        if(mode.startsWith("search")) {
+            val peers=listOf("Sadullah","SM-X520","Redmi Note 8","Huawei Y7","Galaxy A35","Sadullah'ın Galaxy Tab S10 FE").mapIndexed { i,name -> Peer("demo$i",name,i,"demo$i") }
+            state.value=when(mode) {
+                "search-3" -> State(peers=peers.take(3))
+                "search-connect" -> State(peers=peers.take(3),peer=peers[0])
+                "search-empty" -> State()
+                else -> State(peers=peers)
+            }
+            demoTab.send(0)
+            return@launch
+        }
         if(mode in listOf("active","paused","lost")) {
             state.value=State(stage=if(mode=="lost") Stage.Lost else Stage.Active,peer=peer,bytes=64000000,safe=64000000,speed=18e6,
                 paused=mode=="paused",connected=mode!="lost",items=listOf(Item("Demo uygulama",102700000,"app","demo")))
             demoTab.send(0)
             return@launch
         }
-        if(current.peer?.id=="demo") state.value=State()
+        if(current.peer?.id?.startsWith("demo")==true) state.value=State()
         if(current.stage !in listOf(Stage.Home,Stage.Done)) return@launch
         try {
             val records=withContext(Dispatchers.IO) {
