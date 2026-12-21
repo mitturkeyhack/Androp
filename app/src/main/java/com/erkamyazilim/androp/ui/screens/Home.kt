@@ -98,7 +98,9 @@ import androidx.lifecycle.compose.*
     BackHandler(!home) { if(state.stage==Stage.Done) repo.reset() else repo.cancel() }
     Box(Modifier.fillMaxSize().background(night).systemBarsPadding()) {
         if(!ready) return@Box
-        Box(Modifier.align(Alignment.TopCenter).widthIn(max=560.dp).fillMaxSize().padding(horizontal=20.dp)) {
+        val conf=androidx.compose.ui.platform.LocalConfiguration.current
+        val wide=conf.screenWidthDp>=720 && conf.screenWidthDp>conf.screenHeightDp
+        Box(Modifier.align(Alignment.TopCenter).widthIn(max=if(wide && tab==0) 980.dp else 560.dp).fillMaxSize().padding(horizontal=20.dp)) {
             when {
                 !allowed || !cfg.started -> Welcome((denied || cfg.started) && !allowed) { launcher.launch(permissions()) }
                 tab==5 && (home || state.stage==Stage.Pick) -> Move(repo,state)

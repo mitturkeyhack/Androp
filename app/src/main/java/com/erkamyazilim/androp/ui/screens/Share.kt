@@ -34,13 +34,11 @@ import androidx.lifecycle.compose.*
 
 @Composable fun Share(repo:TransferRepository,cfg:Settings,state:State,settings:()->Unit) {
     val data=repo.data
-    val ctx=LocalContext.current
-    Page(140) {
-        EkranBasligi("Androp",true,R.drawable.sliders,"Ayarlar",settings)
-        val ready by repo.shared.collectAsStateWithLifecycle()
-        if(ready.isNotEmpty()) Pill("${ready.size} öğe gönderilmeye hazır")
-        Visibility(cfg,repo)
-        RadioCard(repo)
+    val conf=androidx.compose.ui.platform.LocalConfiguration.current
+    val wide=conf.screenWidthDp>=720 && conf.screenWidthDp>conf.screenHeightDp
+    val ready by repo.shared.collectAsStateWithLifecycle()
+    val history by data.history.collectAsStateWithLifecycle()
+    val radarPart:@Composable ColumnScope.()->Unit={
         Radar(state.peers,cfg,repo::choose,state.peer?.takeIf { !state.connected })
         if(state.peers.isEmpty() && cfg.enabled) {
             val alpha=.65f+.35f*cos(cycle(2000)*2*PI).toFloat()
@@ -50,6 +48,8 @@ import androidx.lifecycle.compose.*
             }
         } else if(state.peers.isEmpty()) Caption(t(R.string.empty))
         state.peers.drop(6).forEach { p -> CamKart({ repo.choose(p) }) { Avatar(p.name,p.color); Text(p.name) } }
+    }
+    val actions:@Composable ColumnScope.()->Unit={
         Row(horizontalArrangement=Arrangement.spacedBy(10.dp)) {
             AnaButon(t(R.string.send),Modifier.weight(1f),icon=R.drawable.send) { repo.warn(R.string.choose) }
             AnaButon(t(R.string.receive),Modifier.weight(1f),false,icon=R.drawable.receive) {
@@ -57,7 +57,6 @@ import androidx.lifecycle.compose.*
                 repo.engine.restartAdvertising()
             }
         }
-        val history by data.history.collectAsStateWithLifecycle()
         Label(t(R.string.recent))
         if(history.isEmpty()) Caption("Henüz aktarım yok. Bir cihaza dokunarak başla.")
         if(history.isNotEmpty()) Group { history.take(4).forEachIndexed { i,row ->
@@ -66,5 +65,24 @@ import androidx.lifecycle.compose.*
                 Caption(mb(row.item.size))
             }
         } }
+    }
+    Page(140) {
+        EkranBasligi("Androp",true,R.drawable.sliders,"Ayarlar",settings)
+        if(ready.isNotEmpty()) Pill("${ready.size} öğe gönderilmeye hazır")
+        if(wide) {
+            Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(28.dp),verticalAlignment=Alignment.Top) {
+                Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(16.dp),horizontalAlignment=Alignment.CenterHorizontally,content=radarPart)
+                Column(Modifier.weight(1f).padding(top=8.dp),verticalArrangement=Arrangement.spacedBy(16.dp)) {
+                    Visibility(cfg,repo)
+                    RadioCard(repo)
+                    actions()
+                }
+            }
+        } else {
+            Visibility(cfg,repo)
+            RadioCard(repo)
+            radarPart()
+            actions()
+        }
     }
 }
