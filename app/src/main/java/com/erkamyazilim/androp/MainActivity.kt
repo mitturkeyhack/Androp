@@ -39,7 +39,7 @@ class MainActivity:ComponentActivity() {
     private fun receiveShare(intent:Intent) {
         if(BuildConfig.DEBUG) {
             val demo=intent.getStringExtra("androp_demo")
-            if(demo=="done" || demo=="inbox") { model.repo.demo(demo); return }
+            if(demo!=null) { model.repo.demo(demo); return }
         }
         val uris=when(intent.action) {
             Intent.ACTION_SEND -> listOfNotNull(intent.getParcelableExtra<Uri>(Intent.EXTRA_STREAM))

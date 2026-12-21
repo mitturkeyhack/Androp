@@ -31,7 +31,7 @@ import kotlin.math.*
             Stage.Lost -> Lost(s,p,repo)
             else -> Page {
                 EkranBasligi(t(if(s.stage==Stage.Waiting) R.string.wait_accept else R.string.active),true)
-                Connection(p,s.incoming)
+                Connection(p,s.incoming,s.speed,s.paused)
                 IlerlemeHalkasi(s)
                 Stats(s)
                 if(s.hot) Pill("Telefon ısındı, hız düşürüldü")
@@ -59,22 +59,20 @@ import kotlin.math.*
         }
     }
 }
-@Composable fun Connection(p:Peer,incoming:Boolean,lost:Boolean=false) {
-    val phase=cycle(1600)
-    Row(Modifier.fillMaxWidth().padding(vertical=12.dp),verticalAlignment=Alignment.CenterVertically) {
-        repeat(2) { i ->
-            val local=(i==0)!=incoming
-            Column(Modifier.weight(1f),Arrangement.spacedBy(10.dp),Alignment.CenterHorizontally) {
-                DeviceIcon(if(local) null else p)
-                Line(if(local) "Bu cihaz" else p.name,size=13)
-            }
-            if(i==0) Box(Modifier.weight(1f).padding(bottom=26.dp),contentAlignment=Alignment.Center) {
-        val blue=blue
-                Canvas(Modifier.fillMaxWidth().height(32.dp)) {
-                    drawLine(blue,Offset(0f,center.y),Offset(size.width,center.y),1.8.dp.toPx(),pathEffect=PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(),5.dp.toPx())))
-                    drawCircle(if(lost) Color(0xFFFFB27A) else blue,4.dp.toPx(),Offset(size.width*if(lost) .8f else phase,center.y))
+@Composable fun Connection(p:Peer,incoming:Boolean,speed:Double=0.0,paused:Boolean=false,lost:Boolean=false) {
+    val flow=rememberFlow(flowTempo(speed),paused,lost)
+    Box(Modifier.fillMaxWidth().padding(vertical=12.dp)) {
+        ParticleFlow(flow,Modifier.fillMaxWidth().height(48.dp))
+        Row(Modifier.fillMaxWidth()) {
+            repeat(2) { i ->
+                val local=(i==0)!=incoming
+                Column(Modifier.weight(1f),Arrangement.spacedBy(10.dp),Alignment.CenterHorizontally) {
+                    Box(Modifier.graphicsLayer { val s=if(i==1) 1+flow.pulse*.045f else 1f; scaleX=s; scaleY=s }) {
+                        DeviceIcon(if(local) null else p,ring=if(lost) lostColor else blue)
+                    }
+                    Line(if(local) "Bu cihaz" else p.name,size=13)
                 }
-                if(lost) Symbol(R.drawable.warn,24,Color(0xFFFFB27A),Modifier.background(night).padding(6.dp))
+                if(i==0) Spacer(Modifier.weight(1f))
             }
         }
     }

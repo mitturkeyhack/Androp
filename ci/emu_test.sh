@@ -58,6 +58,10 @@ tap "Yeni telefona taşı"; shot 10-tasi 3; adb shell input keyevent BACK; sleep
 tap "Bilgisayara / iPhone'a gönder"; shot 11-web 3; adb shell input keyevent BACK; sleep 2
 tap "Ayarlar"; sleep 2; tap "Açık"; shot 12-acik-tema 3; tap "Koyu"; sleep 1
 tap "Paylaş"; shot 13-paylas-son 3
+for m in active paused lost; do adb shell am start -n $PKG/.MainActivity --es androp_demo $m >/dev/null 2>&1; shot 13-akis-$m 4; done
+adb shell am start -n $PKG/.MainActivity --es androp_demo active >/dev/null 2>&1; sleep 2
+adb shell screenrecord --time-limit 5 /sdcard/akis.mp4; adb pull /sdcard/akis.mp4 "$OUT/akis.mp4" >/dev/null 2>&1
+adb shell dumpsys gfxinfo $PKG | grep -E "Total frames|Janky frames|percentile" | head -8 > "$OUT/akis-kare.txt"
 adb shell am start -n $PKG/.MainActivity --es androp_demo done >/dev/null 2>&1; shot 14-tamamlandi 5
 tap "Alınanları sil"; shot 15-silme-sayfasi 3; tap "Vazgeç"; sleep 2
 adb shell am start -n $PKG/.MainActivity --es androp_demo inbox >/dev/null 2>&1; shot 16-gelen-dolu 5
@@ -69,7 +73,7 @@ pidof_out=$(adb shell pidof $PKG); echo "pid: ${pidof_out:-YOK}" >> "$OUT/steps.
 
 # Kullanıcının yaptığı gibi: imzalı sürümler sırayla üst üste kurulur ve açılır.
 adb uninstall $PKG >/dev/null 2>&1
-for v in 1.2.0 1.3.1 1.3.3; do
+for v in 1.2.0 1.3.3 1.4.0; do
   curl -sfL -o /tmp/$v.apk "https://github.com/mitturkeyhack/Androp/raw/yayin/apk/Androp-$v.apk"
   r=$(adb install -r /tmp/$v.apk 2>&1 | tail -1)
   adb logcat -c; adb shell monkey -p $PKG -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1; sleep 8

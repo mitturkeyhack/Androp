@@ -498,8 +498,15 @@ fun TransferRepository.demo(mode:String) {
     if(!BuildConfig.DEBUG) return
     scope.launch {
         data.ready.first { it }
-        if(current.stage !in listOf(Stage.Home,Stage.Done)) return@launch
         val peer=Peer("demo","Demo cihaz",0,"demo")
+        if(mode in listOf("active","paused","lost")) {
+            state.value=State(stage=if(mode=="lost") Stage.Lost else Stage.Active,peer=peer,bytes=64000000,safe=64000000,speed=18e6,
+                paused=mode=="paused",connected=mode!="lost",items=listOf(Item("Demo uygulama",102700000,"app","demo")))
+            demoTab.send(0)
+            return@launch
+        }
+        if(current.peer?.id=="demo") state.value=State()
+        if(current.stage !in listOf(Stage.Home,Stage.Done)) return@launch
         try {
             val records=withContext(Dispatchers.IO) {
                 val png=java.io.ByteArrayOutputStream().apply {

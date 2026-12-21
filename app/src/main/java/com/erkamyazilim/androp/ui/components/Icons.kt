@@ -36,10 +36,10 @@ import kotlin.math.*
         }
     }
 }
-@Composable fun DeviceIcon(peer:Peer?=null,size:Int=48,trusted:Boolean=false) {
+@Composable fun DeviceIcon(peer:Peer?=null,size:Int=48,trusted:Boolean=false,ring:Color=blue) {
     val blue=blue
     Box(Modifier.size(size.dp).drawBehind {
-        drawCircle(blue,radius=this.size.width/2+3.dp.toPx(),style=Stroke(1.5.dp.toPx()))
+        drawCircle(ring,radius=this.size.width/2+3.dp.toPx(),style=Stroke(1.5.dp.toPx()))
     }.background(soft,CircleShape),contentAlignment=Alignment.Center) {
         if(peer==null) Symbol(R.drawable.phone,size/2) else Avatar(peer.name,peer.color,size)
         if(trusted) Symbol(R.drawable.shield,12,navy,Modifier.align(Alignment.BottomEnd).background(blue,CircleShape).padding(2.dp))

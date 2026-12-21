@@ -28,7 +28,7 @@ import kotlin.math.*
     val fraction=s.safe.toFloat()/s.total.coerceAtLeast(1)
     Page {
         EkranBasligi("Aktarım duraklatıldı",true)
-        Connection(p,s.incoming,true)
+        Connection(p,s.incoming,lost=true)
         Row(horizontalArrangement=Arrangement.spacedBy(8.dp),verticalAlignment=Alignment.CenterVertically) {
             CircularProgressIndicator(Modifier.size(18.dp),color=blue,strokeWidth=2.dp)
             Caption(stringResource(R.string.retrying,s.attempt.coerceAtLeast(1)),blue)
