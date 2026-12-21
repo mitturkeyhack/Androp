@@ -23,12 +23,14 @@ class Haptics(val app:Androp) {
         if(sdk>=30) {
             val tick=PRIMITIVE_TICK
             val id=when(event) {
+                "delete" -> if(sdk>=31 && vibrator.areAllPrimitivesSupported(PRIMITIVE_THUD)) PRIMITIVE_THUD else PRIMITIVE_CLICK
                 "start" -> PRIMITIVE_CLICK
                 "done","paired" -> PRIMITIVE_QUICK_RISE
                 "offer" -> if(vibrator.areAllPrimitivesSupported(PRIMITIVE_SLOW_RISE)) PRIMITIVE_SLOW_RISE else tick
                 else -> tick
             }
             val strength=when(event) {
+                "delete" -> if(id==PRIMITIVE_CLICK) .7f else .6f
                 "start","done","paired" -> .6f
                 "progress" -> .2f
                 "file" -> .45f
@@ -42,6 +44,7 @@ class Haptics(val app:Androp) {
                 return
             }
         }
+        if(event=="delete") { vibrator.vibrate(15); return }
         if(view?.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)==true) return
         if(sdk>=26) vibrator.vibrate(VibrationEffect.createOneShot(8,45)) else vibrator.vibrate(8)
     }

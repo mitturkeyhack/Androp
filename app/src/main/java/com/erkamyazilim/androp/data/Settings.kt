@@ -19,7 +19,9 @@ import java.io.File
     val enabled get()=visible>System.currentTimeMillis()
     val endpoint get()="${name.replace('|',' ')}|$color|$id"
 }
-@Serializable data class Record(val item:Item,val paths:List<String>,val from:String,val time:Long=System.currentTimeMillis())
+@Serializable data class Record(val item:Item,val paths:List<String>,val from:String,val time:Long=System.currentTimeMillis(),
+    val direction:String=if(paths.isEmpty()) "sent" else "received",
+    val sources:List<String> = emptyList(), val deleted:Boolean=false)
 private val Context.store by preferencesDataStore("androp")
 class Data(val context:Context,val scope:CoroutineScope) {
     private val key=stringPreferencesKey("settings")
@@ -43,7 +45,10 @@ class Data(val context:Context,val scope:CoroutineScope) {
         scope.launch { context.store.edit { it[key]=codec.encodeToString(next) } }
     }
     private val writer=Dispatchers.IO.limitedParallelism(1)
-    fun remove(row:Record) { persist(history.value-row) }
+    fun markDeleted(rows:List<Record>) {
+        val targets=rows.map { it.locations }.toSet()
+        persist(history.value.map { if(it.locations in targets) it.copy(deleted=true) else it })
+    }
     fun record(row:Record) {
         if(row.paths.isNotEmpty()) change { it.copy(unread=true) }
         persist(listOf(row)+history.value)

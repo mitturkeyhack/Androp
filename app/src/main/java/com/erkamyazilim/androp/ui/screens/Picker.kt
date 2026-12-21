@@ -58,6 +58,7 @@ import java.util.Calendar
     val scope=rememberCoroutineScope()
     val launcher=rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { paths ->
         scope.launch {
+            paths.forEach { uri -> runCatching { ctx.contentResolver.takePersistableUriPermission(uri,3) }.recoverCatching { ctx.contentResolver.takePersistableUriPermission(uri,1) } }
             val extra=withContext(Dispatchers.IO) { paths.mapNotNull { runCatching { ctx.document(it) }.getOrNull() } }
             extra.filter { it !in docs }.forEach { docs.add(it); chosen.add(it) }
         }

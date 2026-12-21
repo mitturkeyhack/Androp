@@ -35,7 +35,7 @@ val title @Composable get()=body.copy(fontFamily=manrope,fontWeight=FontWeight.E
             }
         }
     }
-    CompositionLocalProvider(LocalLight provides light) {
+    CompositionLocalProvider(LocalLight provides light,LocalAndropColors provides destructive(light)) {
     MaterialTheme(colorScheme=(if(light) lightColorScheme() else darkColorScheme()).copy(primary=blue,onPrimary=navy,background=night,surface=surface,onSurface=ink),
         typography=Typography(bodyLarge=body,bodyMedium=body,labelLarge=body.copy(fontWeight=FontWeight.SemiBold))) {
         ProvideTextStyle(body,content)
@@ -43,3 +43,10 @@ val title @Composable get()=body.copy(fontFamily=manrope,fontWeight=FontWeight.E
     }
 }
 fun mb(bytes:Long)="%.1f MB".format(bytes/1048576.0)
+
+data class AndropColors(val danger:Color,val dangerSoft:Color,val dangerEdge:Color)
+private fun destructive(light:Boolean):AndropColors {
+    val red=if(light) Color(0xFFD93F3F) else Color(0xFFFF6B6B)
+    return AndropColors(red,red.copy(alpha=if(light) .08f else .12f),red.copy(alpha=.22f))
+}
+val LocalAndropColors=staticCompositionLocalOf { destructive(false) }

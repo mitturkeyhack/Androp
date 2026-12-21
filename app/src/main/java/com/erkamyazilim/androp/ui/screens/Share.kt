@@ -37,7 +37,10 @@ import androidx.lifecycle.compose.*
     val conf=androidx.compose.ui.platform.LocalConfiguration.current
     val wide=conf.screenWidthDp>=720 && conf.screenWidthDp>conf.screenHeightDp
     val ready by repo.shared.collectAsStateWithLifecycle()
-    val history by data.history.collectAsStateWithLifecycle()
+    val records by data.history.collectAsStateWithLifecycle()
+    val history=repo.files.visible(records).take(4)
+    val ctx=LocalContext.current
+    val scope=rememberCoroutineScope()
     val radarPart:@Composable ColumnScope.()->Unit={
         Radar(state.peers,cfg,repo::choose,state.peer?.takeIf { !state.connected })
         if(state.peers.isEmpty() && cfg.enabled) {
@@ -59,15 +62,14 @@ import androidx.lifecycle.compose.*
         }
         Label(t(R.string.recent))
         if(history.isEmpty()) Caption("Henüz aktarım yok. Bir cihaza dokunarak başla.")
-        if(history.isNotEmpty()) Group { history.take(4).forEachIndexed { i,row ->
-            Entry(i) { Symbol(if(row.paths.isEmpty()) R.drawable.send else R.drawable.receive,m=Modifier.background(soft,CircleShape).padding(10.dp))
-                Column(Modifier.weight(1f)) { Line(row.item.name); Line(row.from+" · "+if(android.text.format.DateUtils.isToday(row.time)) "Bugün" else "Daha önce",size=13,color=muted) }
-                Caption(mb(row.item.size))
+        if(history.isNotEmpty()) Group { history.forEachIndexed { i,row ->
+            HistoryRow(repo,row,i) {
+                scope.launch { runCatching { ctx.openRecord(row.copy(paths=row.locations)) }.onFailure { repo.warn(R.string.error) } }
             }
         } }
     }
     Page(140) {
-        EkranBasligi("Androp",true,R.drawable.sliders,"Ayarlar",settings)
+        if(repo.files.selected.isNotEmpty()) SelectionTitle(repo.files,history) else EkranBasligi("Androp",true,R.drawable.sliders,"Ayarlar",settings)
         if(ready.isNotEmpty()) Pill("${ready.size} öğe gönderilmeye hazır")
         if(wide) {
             Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(28.dp),verticalAlignment=Alignment.Top) {

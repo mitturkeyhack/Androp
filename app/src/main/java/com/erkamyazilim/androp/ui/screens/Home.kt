@@ -1,4 +1,5 @@
 package com.erkamyazilim.androp
+import kotlinx.coroutines.flow.receiveAsFlow
 
 import androidx.compose.animation.*
 import androidx.compose.animation.core.*
@@ -41,6 +42,8 @@ import androidx.lifecycle.compose.*
     val cfg by data.settings.collectAsStateWithLifecycle()
     val state by model.state.collectAsStateWithLifecycle()
     var tab by rememberSaveable { mutableIntStateOf(0) }
+    var demo by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(repo) { repo.demoTab.receiveAsFlow().collect { tab=it; demo=BuildConfig.DEBUG } }
     var allowed by remember { mutableStateOf(ctx.granted()) }
     var denied by rememberSaveable { mutableStateOf(false) }
     val radio by repo.radios.state.collectAsStateWithLifecycle()
@@ -102,7 +105,7 @@ import androidx.lifecycle.compose.*
         val wide=conf.screenWidthDp>=720 && conf.screenWidthDp>conf.screenHeightDp
         Box(Modifier.align(Alignment.TopCenter).widthIn(max=if(wide && tab==0) 980.dp else 560.dp).fillMaxSize().padding(horizontal=20.dp)) {
             when {
-                !allowed || !cfg.started -> Welcome((denied || cfg.started) && !allowed) { launcher.launch(permissions()) }
+                (!allowed || !cfg.started) && !demo -> Welcome((denied || cfg.started) && !allowed) { launcher.launch(permissions()) }
                 tab==5 && (home || state.stage==Stage.Pick) -> Move(repo,state)
                 state.stage==Stage.Pick && !state.connected -> Share(repo,cfg,state) {}
                 state.stage==Stage.Pick && shared.isNotEmpty() -> Page { Caption(if(state.preparing) "Hazırlanıyor…" else "Bağlanıyor…") }
@@ -116,9 +119,12 @@ import androidx.lifecycle.compose.*
                 else -> Preferences(repo,cfg)
             }
         }
-        if(tab<4 && home && allowed && cfg.started) Box(Modifier.align(Alignment.BottomCenter).widthIn(max=480.dp)) {
+        if(tab<4 && home && (allowed && cfg.started || demo)) Box(Modifier.align(Alignment.BottomCenter).widthIn(max=480.dp)) {
+            if(repo.files.selected.isEmpty() && repo.files.pending.isEmpty())
             MenuCubugu(tab,cfg.unread) { tab=it }
         }
+        FileBar(repo,Modifier.align(Alignment.BottomCenter))
+        LaunchedEffect(tab,state.stage) { repo.files.selected=emptySet() }
         AndropToast(repo,Modifier.align(Alignment.TopCenter))
         if(state.stage==Stage.Offer) ModalBottomSheet(onDismissRequest={ repo.cancel() },containerColor=surface,shape=RoundedCornerShape(topStart=32.dp,topEnd=32.dp)) {
             Box(Modifier.align(Alignment.CenterHorizontally).widthIn(max=560.dp)) { Offer(state,repo,cfg) }
@@ -132,6 +138,9 @@ import androidx.lifecycle.compose.*
 
 @Composable fun AndropToast(repo:TransferRepository,m:Modifier) {
     var id by remember { mutableIntStateOf(0) }
+    var message by remember { mutableStateOf("") }
+    LaunchedEffect(Unit) { repo.files.notices.collect { message=it; delay(2300); message="" } }
+    if(message.isNotEmpty()) Text(message,m.padding(top=12.dp).background(surface,CircleShape).padding(16.dp),color=ink)
     var visible by remember { mutableStateOf(false) }
     LaunchedEffect(repo) {
         repo.messages.collect { next ->

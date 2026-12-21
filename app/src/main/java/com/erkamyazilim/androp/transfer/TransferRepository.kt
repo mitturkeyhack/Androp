@@ -19,6 +19,8 @@ class TransferRepository(val app:Androp) {
     val config get()=data.settings.value
     val scope get()=app.scope
     val haptic=Haptics(app)
+    val files=FileActions(this)
+    val demoTab=kotlinx.coroutines.channels.Channel<Int>(kotlinx.coroutines.channels.Channel.CONFLATED)
     val radios=Radios(app)
     var permitted=false
     var foreground=false
@@ -386,7 +388,9 @@ class TransferRepository(val app:Androp) {
         position+=size
         if(endPart) { part++; position=0 }
         if(part==row.parts.size) {
-            data.record(Record(row,paths.toList(),current.peer!!.name))
+            data.record(Record(row,paths.toList(),current.peer!!.name,
+                direction=if(current.incoming) "received" else "sent",
+                sources=if(current.incoming) emptyList() else row.sources))
             saved.add(row.id)
             paths.clear()
             index++
@@ -470,5 +474,35 @@ class TransferRepository(val app:Androp) {
         app.stopService(Intent(app,TransferService::class.java))
         if(id!=null) engine.client.disconnectFromEndpoint(id)
         scan()
+    }
+}
+
+fun TransferRepository.demo(mode:String) {
+    if(!BuildConfig.DEBUG) return
+    scope.launch {
+        data.ready.first { it }
+        if(current.stage !in listOf(Stage.Home,Stage.Done)) return@launch
+        val peer=Peer("demo","Demo cihaz",0,"demo")
+        try {
+            val records=withContext(Dispatchers.IO) {
+                val png=java.io.ByteArrayOutputStream().apply {
+                    val bitmap=android.graphics.Bitmap.createBitmap(64,64,android.graphics.Bitmap.Config.ARGB_8888)
+                    bitmap.eraseColor(0xff4da3ff.toInt())
+                    bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG,100,this)
+                }.toByteArray()
+                listOf("Demo.txt" to "Androp".toByteArray(),"Demo.png" to png,"Demo.pdf" to "%PDF-1.4\n%%EOF".toByteArray()).map { (name,bytes) ->
+                    val path=app.createPart(name)
+                    try {
+                        app.contentResolver.openOutputStream(Uri.parse(path))!!.use { it.write(bytes) }
+                        Record(Item(name,bytes.size.toLong(),if(name.endsWith(".png")) "image" else "file"),listOf(app.publish(path,name)),peer.name)
+                    } catch(e:Exception) { app.erase(path); throw e }
+                }
+            }
+            records.forEach(data::record)
+            if(current.stage !in listOf(Stage.Home,Stage.Done)) return@launch
+            files.sheet=emptyList()
+            state.value=if(mode=="done") State(stage=Stage.Done,peer=peer,items=records.map { it.item },incoming=true,seconds=1,bytes=records.sumOf { it.item.size }) else State()
+            demoTab.send(if(mode=="done") 0 else 1)
+        } catch(_:Exception) { warn(R.string.error) }
     }
 }

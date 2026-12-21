@@ -1,3 +1,9 @@
+# Androp 1.3.0
+
+- Tamamlandı ekranında aktarılan dosyalar ve atlanan kopyalar listelenir.
+- Gelen kutusunda alınan ve gönderilen dosyalar ayrı sekmelerde görünür. Son aktarımlarda ve gelen kutusunda uzun basarak birden fazla dosya paylaşabilir veya silebilirsiniz.
+- Sola kaydırarak silme ve Androp’un kaydettiği dosyalarda beş saniye içinde geri alma eklendi. Gönderilen uygulamalar silinmez.
+
 # Androp 1.2.0
 
 - Paylaş, Taşı ve QR ekranlarında kapalı Bluetooth, Wi‑Fi ve gerektiğinde konum servisleri sırayla açılabilir.

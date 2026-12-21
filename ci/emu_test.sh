@@ -10,6 +10,20 @@ adb install -r "$APK" > "$OUT/install.txt" 2>&1
 for p in BLUETOOTH_SCAN BLUETOOTH_ADVERTISE BLUETOOTH_CONNECT NEARBY_WIFI_DEVICES POST_NOTIFICATIONS READ_MEDIA_IMAGES READ_MEDIA_VIDEO ACCESS_FINE_LOCATION ACCESS_COARSE_LOCATION; do adb shell pm grant $PKG android.permission.$p 2>/dev/null; done
 adb logcat -c
 shot(){ sleep "${2:-3}"; adb exec-out screencap -p > "$OUT/$1.png"; adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1; adb pull /sdcard/ui.xml "$OUT/$1.xml" >/dev/null 2>&1; }
+hold(){ # metni içeren ilk öğeye uzun bas
+  adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1; adb pull /sdcard/ui.xml /tmp/ui.xml >/dev/null 2>&1
+  c=$(python3 - "$1" <<'PY'
+import sys,re
+t=open('/tmp/ui.xml',encoding='utf-8').read(); w=sys.argv[1]
+for m in re.finditer(r'<node [^>]*>',t):
+    n=m.group(0); tx=re.search(r'text="([^"]*)"',n)
+    if tx and w in tx.group(1):
+        b=re.search(r'bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"',n)
+        if b: x1,y1,x2,y2=map(int,b.groups()); print((x1+x2)//2,(y1+y2)//2); break
+PY
+)
+  if [ -n "$c" ]; then adb shell input swipe $c $c 900; echo "hold '$1' -> $c" >> "$OUT/steps.txt"; else echo "BULUNAMADI(hold) '$1'" >> "$OUT/steps.txt"; fi
+}
 dismiss(){ for w in "Close app" "Wait" "Uygulamayı kapat" "Bekle"; do _tap "$w" quiet; done; }
 tap(){ dismiss; _tap "$1"; }
 _tap(){ # metne göre dokun
@@ -39,6 +53,10 @@ tap "Yeni telefona taşı"; shot 10-tasi 3; adb shell input keyevent BACK; sleep
 tap "Bilgisayara / iPhone'a gönder"; shot 11-web 3; adb shell input keyevent BACK; sleep 2
 tap "Ayarlar"; sleep 2; tap "Açık"; shot 12-acik-tema 3; tap "Koyu"; sleep 1
 tap "Paylaş"; shot 13-paylas-son 3
+adb shell am start -n $PKG/.MainActivity --es androp_demo done >/dev/null 2>&1; shot 14-tamamlandi 5
+tap "Alınanları sil"; shot 15-silme-sayfasi 3; tap "Vazgeç"; sleep 2
+adb shell am start -n $PKG/.MainActivity --es androp_demo inbox >/dev/null 2>&1; shot 16-gelen-dolu 5
+hold "Demo"; shot 17-secim-modu 3
 adb shell dumpsys activity activities | grep -i "mResumedActivity" > "$OUT/resumed.txt" 2>&1
 adb logcat -d -v time > "$OUT/logcat.txt"
 grep -E "FATAL EXCEPTION" -A 30 "$OUT/logcat.txt" > "$OUT/crash.txt" || echo "Çökme yok" > "$OUT/crash.txt"
