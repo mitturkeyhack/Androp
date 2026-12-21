@@ -1,0 +1,71 @@
+package com.erkamyazilim.androp
+
+import kotlinx.serialization.*
+import kotlinx.serialization.json.Json
+import java.util.UUID
+
+val codec = Json { ignoreUnknownKeys = true; encodeDefaults = false }
+fun uuid() = UUID.randomUUID().toString()
+val kinds = listOf("app","image","video","file")
+
+@Serializable
+data class Item(
+    val name:String, val size:Long, val kind:String, val id:String = uuid(),
+    val pkg:String="", val versionCode:Long=0, val versionName:String="",
+    val apkParts:List<String> = emptyList(),
+    @Transient val sources:List<String> = emptyList()
+) {
+    val parts get() = apkParts.ifEmpty { listOf(name) }
+}
+
+@Serializable
+data class Message(
+    val type:String, val transferId:String="", val name:String="", val color:Int=0,
+    val deviceId:String="", val packages:List<String> = emptyList(),
+    val pkg:Map<String,Long> = emptyMap(), val items:List<Item> = emptyList(),
+    val total:Long=0, val payloadId:Long=0, val itemId:String="", val partName:String="",
+    val completed:List<String> = emptyList()
+)
+
+data class Peer(val endpoint:String,val name:String,val color:Int,val id:String)
+enum class Stage { Home, Pick, Waiting, Offer, Active, Lost, Done }
+data class State(
+    val stage:Stage=Stage.Home, val peer:Peer?=null, val peers:List<Peer> = emptyList(),
+    val items:List<Item> = emptyList(), val versions:Map<String,Long> = emptyMap(),
+    val incoming:Boolean=false, val bytes:Long=0, val safe:Long=0, val speed:Double=0.0,
+    val seconds:Long=0, val attempt:Int=0, val connected:Boolean=false
+) {
+    val total get()=items.sumOf { it.size }
+    val progress get()=if(stage==Stage.Done) 1f else (bytes.toFloat()/total.coerceAtLeast(1)).coerceIn(0f,1f)
+}
+
+// Nearby BYTES is limited to 32 KiB. Small messages stay plain JSON.
+// Large manifests use numbered envelopes so delivery order is immaterial.
+@Serializable
+data class Chunk(val type:String,val id:String,val index:Int,val count:Int,val data:String)
+
+class Fragments {
+    private var id=""
+    private var parts=arrayOfNulls<ByteArray>(0)
+    private var received=0
+    fun clear() {
+        parts=arrayOfNulls(0)
+        id=""
+        received=0
+    }
+    fun add(chunk:Chunk,bytes:ByteArray):ByteArray? {
+        require(chunk.count in 1..512 && chunk.index in 0 until chunk.count && bytes.size<=22000)
+        if(parts.isEmpty()) {
+            id=chunk.id
+            parts=arrayOfNulls(chunk.count)
+        }
+        require(id==chunk.id && parts.size==chunk.count)
+        if(parts[chunk.index]==null) received++
+        parts[chunk.index]=bytes
+        if(received!=parts.size) return null
+        val stream=java.io.ByteArrayOutputStream()
+        parts.forEach { stream.write(requireNotNull(it)) }
+        clear()
+        return stream.toByteArray()
+    }
+}

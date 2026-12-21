@@ -1,0 +1,78 @@
+@file:Suppress("DEPRECATION")
+package com.erkamyazilim.androp
+
+import android.app.*
+import android.content.*
+import android.content.pm.PackageInstaller
+import android.media.MediaScannerConnection
+import android.net.Uri
+import android.os.*
+import android.provider.MediaStore
+import android.webkit.MimeTypeMap
+import androidx.core.content.FileProvider
+import java.io.File
+import kotlinx.coroutines.*
+
+fun mime(name:String)=MimeTypeMap.getSingleton().getMimeTypeFromExtension(name.substringAfterLast('.').lowercase()) ?: "application/octet-stream"
+val freeSpace get()=StatFs(Environment.getExternalStorageDirectory().path).availableBytes
+
+fun Context.savePart(uri:Uri,part:String):String {
+    val name=File(part).name.replace(Regex("[^\\p{L}0-9._ -]"),"_").takeLast(100)
+    require(name.isNotBlank() && name!="." && name!="..")
+    val resolver=contentResolver
+    val target=if(sdk>=29) {
+        resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI,ContentValues().apply {
+            put("_display_name",name)
+            put("mime_type",mime(name))
+            put("relative_path","Download/Androp/")
+            put("is_pending",1)
+        })!!
+    } else {
+        val dir=File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS),"Androp")
+        dir.mkdirs()
+        var file=File(dir,name)
+        if(file.exists()) file=File(dir,uuid()+"-"+name)
+        Uri.fromFile(file)
+    }
+    try {
+        resolver.openInputStream(uri)!!.use { input ->
+            resolver.openOutputStream(target)!!.use { input.copyTo(it) }
+        }
+        if(sdk>=29) resolver.update(target,ContentValues().apply { put("is_pending",0) },null,null)
+        else MediaScannerConnection.scanFile(this,arrayOf(target.path!!),null,null)
+    } catch(e:Exception) {
+        if(sdk>=29) resolver.delete(target,null,null) else File(target.path!!).delete()
+        throw e
+    }
+    runCatching { if(uri.scheme=="file") File(uri.path!!).delete() else resolver.delete(uri,null,null) }
+    return target.toString()
+}
+
+suspend fun Context.openRecord(row:Record) {
+    if(row.item.kind=="app" || row.item.name.endsWith(".apk",true)) {
+        if(sdk>=26 && !packageManager.canRequestPackageInstalls()) {
+            startActivity(Intent(android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,Uri.parse("package:$packageName")))
+            return
+        }
+        withContext(Dispatchers.IO) {
+            val installer=packageManager.packageInstaller
+            val id=installer.createSession(PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL))
+            installer.openSession(id).use { session ->
+                try {
+                    row.paths.forEachIndexed { i,path ->
+                        contentResolver.openInputStream(Uri.parse(path))!!.use { input ->
+                            session.openWrite("part$i.apk",0,-1).use { input.copyTo(it); session.fsync(it) }
+                        }
+                    }
+                    val result=PendingIntent.getBroadcast(this@openRecord,id,Intent(this@openRecord,Actions::class.java).setAction("install"),
+                        PendingIntent.FLAG_UPDATE_CURRENT or (if(sdk>=31) PendingIntent.FLAG_MUTABLE else 0))
+                    session.commit(result.intentSender)
+                } catch(e:Exception) { session.abandon(); throw e }
+            }
+        }
+    } else {
+        val uri=Uri.parse(row.paths.first())
+        val view=if(uri.scheme=="file") FileProvider.getUriForFile(this,"$packageName.files",File(uri.path!!)) else uri
+        startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(view,mime(row.item.name)).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))
+    }
+}

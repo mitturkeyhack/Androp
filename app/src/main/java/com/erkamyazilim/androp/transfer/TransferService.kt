@@ -1,0 +1,110 @@
+@file:Suppress("DEPRECATION","MissingPermission")
+package com.erkamyazilim.androp
+
+import android.app.*
+import android.content.*
+import android.content.pm.PackageInstaller
+import android.os.IBinder
+import android.service.quicksettings.*
+import android.widget.Toast
+import androidx.core.app.NotificationCompat
+import kotlinx.coroutines.*
+import kotlinx.coroutines.flow.*
+
+class Androp:Application() {
+    val scope=CoroutineScope(SupervisorJob()+Dispatchers.Main.immediate)
+    val data by lazy { Data(this,scope) }
+    val repo by lazy { TransferRepository(this) }
+    override fun onCreate() {
+        super.onCreate()
+        if(sdk>=26) {
+            manager.createNotificationChannel(NotificationChannel("transfer",getString(R.string.active),NotificationManager.IMPORTANCE_LOW))
+            manager.createNotificationChannel(NotificationChannel("offer",getString(R.string.incoming),NotificationManager.IMPORTANCE_HIGH).apply {
+                enableVibration(false)
+                setSound(null,null)
+            })
+        }
+        scope.launch {
+            data.ready.first { it }
+            data.settings.collectLatest {
+                if(repo.permitted) repo.scan()
+                if(it.enabled && it.visible!=Long.MAX_VALUE) {
+                    delay((it.visible-System.currentTimeMillis()).coerceAtLeast(1))
+                    data.change { old -> old.copy(visible=0) }
+                }
+            }
+        }
+    }
+}
+val Context.manager get()=getSystemService(NotificationManager::class.java)!!
+private fun Context.action(name:String)=PendingIntent.getBroadcast(this,0,
+    Intent(this,Actions::class.java).setAction(name),PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+fun Context.notice(channel:String)=NotificationCompat.Builder(this,channel)
+    .setSmallIcon(R.drawable.drop).setContentIntent(PendingIntent.getActivity(this,0,
+        Intent(this,MainActivity::class.java),PendingIntent.FLAG_IMMUTABLE)).setOnlyAlertOnce(true)
+fun Context.notifyOffer(s:State) {
+    manager.notify(2,notice("offer").setContentTitle(s.peer?.name)
+        .setContentText(getString(R.string.request,s.items.size)+" · "+mb(s.total))
+        .setPriority(NotificationCompat.PRIORITY_HIGH).setOngoing(true)
+        .addAction(0,getString(R.string.reject),action("reject"))
+        .addAction(0,getString(R.string.accept),action("accept")).build())
+}
+fun Context.clearOffer()=manager.cancel(2)
+class Actions:BroadcastReceiver() {
+    override fun onReceive(context:Context,intent:Intent) {
+        val repo=(context.applicationContext as Androp).repo
+        when(intent.action) {
+            "accept" -> repo.accept(false)
+            "reject","cancel" -> repo.cancel()
+            "install" -> when(intent.getIntExtra(PackageInstaller.EXTRA_STATUS,-1)) {
+                PackageInstaller.STATUS_PENDING_USER_ACTION -> intent.getParcelableExtra<Intent>(Intent.EXTRA_INTENT)?.let {
+                    context.startActivity(it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                }
+                PackageInstaller.STATUS_SUCCESS -> Toast.makeText(context,R.string.installed,Toast.LENGTH_SHORT).show()
+                else -> Toast.makeText(context,R.string.error,Toast.LENGTH_LONG).show()
+            }
+        }
+    }
+}
+class TransferService:Service() {
+    private val scope=CoroutineScope(SupervisorJob()+Dispatchers.Main.immediate)
+    override fun onBind(intent:Intent):IBinder?=null
+    override fun onCreate() {
+        super.onCreate()
+        scope.launch {
+            (application as Androp).repo.state.collect { s ->
+                val pct=(s.progress*100).toInt()
+                startForeground(1,notice("transfer")
+                    .setContentTitle(getString(if(s.stage==Stage.Lost) R.string.disconnected else R.string.active)+" · "+s.peer?.name)
+                    .setContentText("$pct% · "+mb(s.bytes)+" / "+mb(s.total)+" · "+mb(s.speed.toLong())+"/s")
+                    .setProgress(100,pct,false).setOngoing(true)
+                    .addAction(0,getString(R.string.cancel),action("cancel")).build())
+            }
+        }
+    }
+    override fun onStartCommand(intent:Intent?,flags:Int,startId:Int)=START_NOT_STICKY
+    override fun onDestroy() { scope.cancel(); super.onDestroy() }
+}
+class VisibilityTile:TileService() {
+    private val app get()=application as Androp
+    private var job:Job?=null
+    override fun onStartListening() {
+        job=app.scope.launch {
+            app.data.ready.first { it }
+            app.data.settings.collect {
+                qsTile?.apply { state=if(it.enabled && it.started) Tile.STATE_ACTIVE else Tile.STATE_INACTIVE; updateTile() }
+            }
+        }
+    }
+    override fun onStopListening() { job?.cancel() }
+    override fun onClick() {
+        if(!app.granted() || !app.data.settings.value.started) {
+            val intent=Intent(this,MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            if(sdk>=34) startActivityAndCollapse(PendingIntent.getActivity(this,0,intent,PendingIntent.FLAG_IMMUTABLE))
+            else startActivityAndCollapse(intent)
+        } else {
+            app.repo.permitted=true
+            app.data.change { it.copy(visible=if(it.enabled) 0 else System.currentTimeMillis()+600000) }
+        }
+    }
+}

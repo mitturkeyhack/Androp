@@ -1,0 +1,34 @@
+#!/usr/bin/env bash
+# Androp emülatör testi: kur, izin ver, aç, ekranları gez, görüntü + log topla.
+set -u
+APK="$1"; PKG=com.erkamyazilim.androp; OUT=ci-out; mkdir -p "$OUT"
+adb wait-for-device; adb shell settings put global window_animation_scale 1
+adb install -r "$APK" > "$OUT/install.txt" 2>&1
+for p in BLUETOOTH_SCAN BLUETOOTH_ADVERTISE BLUETOOTH_CONNECT NEARBY_WIFI_DEVICES POST_NOTIFICATIONS READ_MEDIA_IMAGES READ_MEDIA_VIDEO ACCESS_FINE_LOCATION ACCESS_COARSE_LOCATION; do adb shell pm grant $PKG android.permission.$p 2>/dev/null; done
+adb logcat -c
+shot(){ sleep "${2:-3}"; adb exec-out screencap -p > "$OUT/$1.png"; adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1; adb pull /sdcard/ui.xml "$OUT/$1.xml" >/dev/null 2>&1; }
+tap(){ # metne göre dokun
+  adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1; adb pull /sdcard/ui.xml /tmp/ui.xml >/dev/null 2>&1
+  c=$(python3 - "$1" <<'PY'
+import sys,re
+t=open('/tmp/ui.xml',encoding='utf-8').read(); w=sys.argv[1]
+for m in re.finditer(r'<node [^>]*>',t):
+    n=m.group(0)
+    if f'text="{w}"' in n or f'content-desc="{w}"' in n:
+        b=re.search(r'bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"',n)
+        if b: x1,y1,x2,y2=map(int,b.groups()); print((x1+x2)//2,(y1+y2)//2); break
+PY
+)
+  if [ -n "$c" ]; then adb shell input tap $c; echo "tap '$1' -> $c" >> "$OUT/steps.txt"; else echo "BULUNAMADI '$1'" >> "$OUT/steps.txt"; fi
+}
+adb shell am start -W -n $PKG/.MainActivity > "$OUT/start.txt" 2>&1
+shot 01-acilis 6
+tap "İzin ver ve başla"; shot 02-sonra-izin 4
+for t in "Gelen:03-gelen" "Cihazlar:04-cihazlar" "Ayarlar:05-ayarlar" "Paylaş:06-paylas"; do tap "${t%%:*}"; shot "${t##*:}" 3; done
+tap "Gönder"; shot 07-gonder 3
+adb shell input keyevent BACK; shot 08-geri 2
+adb shell dumpsys activity activities | grep -i "mResumedActivity" > "$OUT/resumed.txt" 2>&1
+adb logcat -d -v time > "$OUT/logcat.txt"
+grep -E "FATAL EXCEPTION|AndroidRuntime" -A 25 "$OUT/logcat.txt" > "$OUT/crash.txt" || echo "Çökme yok" > "$OUT/crash.txt"
+pidof_out=$(adb shell pidof $PKG); echo "pid: ${pidof_out:-YOK}" >> "$OUT/steps.txt"
+exit 0
