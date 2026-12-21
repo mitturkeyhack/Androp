@@ -32,6 +32,7 @@ tap "İzin ver ve başla"; shot 02-sonra-izin 4
 for t in "Gelen:03-gelen" "Cihazlar:04-cihazlar" "Ayarlar:05-ayarlar" "Paylaş:06-paylas"; do tap "${t%%:*}"; shot "${t##*:}" 3; done
 tap "Gönder"; shot 07-gonder 3
 adb shell input keyevent BACK; shot 08-geri 2
+adb shell am start -n $PKG/.MainActivity >/dev/null 2>&1; sleep 4
 tap "Cihazlar"; sleep 2
 tap "QR ile bağlan"; shot 09-qr 3; adb shell input keyevent BACK; sleep 2
 tap "Yeni telefona taşı"; shot 10-tasi 3; adb shell input keyevent BACK; sleep 2
