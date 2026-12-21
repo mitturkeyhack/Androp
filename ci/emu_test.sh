@@ -66,7 +66,6 @@ adb shell dumpsys activity activities | grep -i "mResumedActivity" > "$OUT/resum
 adb logcat -d -v time > "$OUT/logcat.txt"
 grep -E "FATAL EXCEPTION" -A 30 "$OUT/logcat.txt" > "$OUT/crash.txt" || echo "Çökme yok" > "$OUT/crash.txt"
 pidof_out=$(adb shell pidof $PKG); echo "pid: ${pidof_out:-YOK}" >> "$OUT/steps.txt"
-exit 0
 
 # Kullanıcının yaptığı gibi: imzalı sürümler sırayla üst üste kurulur ve açılır.
 adb uninstall $PKG >/dev/null 2>&1
