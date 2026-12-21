@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<title>Androp · Aktarım sürüyor</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=Manrope:wght@800&amp;display=swap">
+<style>
+body{margin:0}x-dc{display:block}x-dc *{box-sizing:border-box;flex-shrink:0}button,input{font:inherit;color:inherit;padding:0}button{font-weight:600;cursor:pointer}input::placeholder{color:#93A4BD}svg{display:block}
+button{transition:transform .15s}button:active{transform:scale(.97)}
+@keyframes rise{from{opacity:0;translate:0 12px}}
+.rise{animation:rise 550ms cubic-bezier(.2,.8,.2,1) both}
+@keyframes progress{from{stroke-dashoffset:70}}
+@keyframes glow{0%,100%{background-size:100% 100%}50%{background-size:82% 82%}}
+@keyframes flow{0%{left:0;opacity:0}15%,85%{opacity:1}100%{left:calc(100% - 10px);opacity:0}}
+@keyframes grow{from{transform:scaleX(0)}}
+@keyframes stripe{from{left:-3px}to{left:100%}}
+.progress{stroke-dasharray:70 100;animation:progress 1.2s cubic-bezier(.2,.8,.2,1) both}
+@media (prefers-reduced-motion:no-preference){.glow{background-position:center!important;background-repeat:no-repeat!important;background-size:100% 100%;animation:glow 4s ease-in-out infinite}}
+.dot{animation:flow 1.6s linear infinite}.fill{position:relative;overflow:hidden;transform-origin:left center;animation:grow 1.2s cubic-bezier(.2,.8,.2,1) .24s both}
+.stripe{position:absolute;inset:0 auto 0 100%;width:2px;background:rgba(234,243,255,.48);animation:stripe 2.6s linear 1.44s infinite}
+.d100{animation-delay:100ms}.d240{animation-delay:240ms}
+@media (prefers-reduced-motion: reduce){*{animation:none!important;transition:none!important}}
+</style>
+</helmet>
+<div style="width:390px;height:844px;box-sizing:border-box;overflow:hidden;background:#060B16;color:#EAF3FF;font:15px/1.4 Inter,sans-serif;font-variant-numeric:tabular-nums;position:relative;display:flex;flex-direction:column;padding:24px 20px;justify-content:space-between;">
+<div style="display:flex;align-items:center;gap:12px;height:44px"><div style="display:grid;place-items:center;color:#4DA3FF"><svg width="32" height="32" viewBox="0 0 40 40" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 2C17 7 6 15 6 24a14 14 0 0 0 28 0C34 15 23 7 20 2Z M13 23a7.2 7.2 0 0 1 12-5l2 2m0-5v5h-5 M27 25a7.2 7.2 0 0 1-12 5l-2-2m0 5v-5h5"/></svg></div>
+<div style="font:800 23px/1.2 Manrope,sans-serif;letter-spacing:-.04em">Aktarım sürüyor</div>
+</div>
+<div style="display:flex;align-items:center;gap:12px;"><div style="display:grid;place-items:center;gap:8px;width:96px"><div style="display:grid;place-items:center;background:rgba(160,200,255,.05);border:1px solid rgba(160,200,255,.10);border-radius:24px;width:48px;height:48px;border-radius:50%;background:#0E1626;font:800 18px Manrope,sans-serif;"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 2h10q2 0 2 2v16q0 2-2 2H7q-2 0-2-2V4q0-2 2-2M11 18h2"/></svg></div>
+<div style="color:#93A4BD;font-size:13px;line-height:20px">Bu cihaz</div>
+</div>
+<div style="display:grid;place-items:center;position:relative;flex:1;margin-bottom:28px"><div style="border-top:2px dotted #93A4BD;width:100%"></div>
+<div class="dot" style="position:absolute;width:10px;height:10px;background:#4DA3FF;border-radius:50%;box-shadow:0 0 0 5px #060B16"></div>
+<div style="position:absolute;right:-5px;color:#93A4BD"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></div>
+</div>
+<div style="display:grid;place-items:center;gap:8px;width:96px"><div style="display:grid;place-items:center;background:rgba(160,200,255,.05);border:1px solid rgba(160,200,255,.10);border-radius:24px;width:48px;height:48px;border-radius:50%;background:#0E1626;font:800 18px Manrope,sans-serif;outline:2px solid #4DA3FF;outline-offset:3px;color:#4DA3FF;">G</div>
+<div style="color:#93A4BD;font-size:13px;line-height:20px">Galaxy A35</div>
+</div>
+</div>
+<div class="glow" style="display:grid;place-items:center;background:radial-gradient(circle,rgba(77,163,255,.14),transparent 70%);height:232px;position:relative"><svg width="224" height="224" viewBox="0 0 224 224" fill="none" stroke-width="8" aria-hidden="true"><circle cx="112" cy="112" r="102" stroke="white" opacity=".08"/><circle class="progress" cx="112" cy="112" r="102" stroke="#4DA3FF" pathLength="100" stroke-dasharray="70 30" stroke-linecap="round" transform="rotate(-90 112 112)"/></svg><div style="position:absolute;text-align:center"><div style="font:800 60px/1.1 Manrope,sans-serif;letter-spacing:-.04em">%70</div>
+<div style="color:#8395AF;font-size:11px;letter-spacing:1.4px;font-weight:600;line-height:16px">GÖNDERİLİYOR</div>
+</div>
+</div>
+<div class="rise d100" style="background:rgba(160,200,255,.05);border:1px solid rgba(160,200,255,.10);border-radius:24px;display:grid;grid-template-columns:1fr 1fr 1.2fr;padding:16px 0"><div style="display:flex;flex-direction:column;text-align:center;gap:6px;"><div style="color:#8395AF;font-size:11px;letter-spacing:1.4px;font-weight:600;line-height:16px">HIZ</div>
+<div style="font-size:18px;font-weight:600;letter-spacing:-.04em">32 MB/s</div>
+</div>
+<div style="display:flex;flex-direction:column;text-align:center;gap:6px;border-left:1px solid rgba(160,200,255,.10)"><div style="color:#8395AF;font-size:11px;letter-spacing:1.4px;font-weight:600;line-height:16px">KALAN</div>
+<div style="font-size:18px;font-weight:600;letter-spacing:-.04em">5 sn</div>
+</div>
+<div style="display:flex;flex-direction:column;text-align:center;gap:6px;border-left:1px solid rgba(160,200,255,.10)"><div style="color:#8395AF;font-size:11px;letter-spacing:1.4px;font-weight:600;line-height:16px">AKTARILAN</div>
+<div style="font-size:18px;font-weight:600;letter-spacing:-.04em">336/480 MB</div>
+</div>
+</div>
+<div class="rise d100" style="display:flex;align-items:center;justify-content:center;gap:6px;height:28px;font-size:12px;white-space:nowrap;color:#4DA3FF;background:rgba(77,163,255,.14);border-radius:10px"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12l5 5L17 6M11 15l2 2L23 6"/></svg>Onda zaten olan 2 dosya atlandı · 96 MB tasarruf</div>
+<div class="rise d240" style="background:rgba(160,200,255,.05);border:1px solid rgba(160,200,255,.10);border-radius:24px;padding:6px 16px"><div style="display:flex;align-items:center;gap:12px;height:58px;font-size:14px;font-weight:600"><div style="display:grid;place-items:center;width:40px;height:40px;border-radius:14px;font:800 21px Manrope,sans-serif;color:#04101F;background:#B9D6FF">K</div>
+<div style="flex:1;display:grid;gap:8px"><div style="display:flex;align-items:center;gap:12px;justify-content:space-between">Kale<div style="color:#93A4BD;font-size:13px;line-height:20px">128 MB</div>
+</div>
+<div style="background:#0E1626;border-radius:999px"><div style="height:4px;width:100%;background:#4DA3FF;border-radius:999px"></div>
+</div>
+</div>
+<div style="display:grid;place-items:center;color:#4DA3FF"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12l5 5L20 7"/></svg></div>
+</div>
+<div style="display:flex;align-items:center;gap:12px;height:58px;font-size:14px;font-weight:600"><div style="display:grid;place-items:center;width:40px;height:40px;border-radius:14px;font:800 21px Manrope,sans-serif;color:#04101F;background:#E0C5FF">N</div>
+<div style="flex:1;display:grid;gap:8px"><div style="display:flex;align-items:center;gap:12px;justify-content:space-between">Nağme<div style="color:#93A4BD;font-size:13px;line-height:20px">64 MB</div>
+</div>
+<div style="background:#0E1626;border-radius:999px"><div style="height:4px;width:100%;background:#4DA3FF;border-radius:999px"></div>
+</div>
+</div>
+<div style="display:grid;place-items:center;color:#4DA3FF"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12l5 5L20 7"/></svg></div>
+</div>
+<div style="display:flex;align-items:center;gap:12px;height:58px;font-size:14px;font-weight:600"><div style="display:grid;place-items:center;width:40px;height:40px;border-radius:14px;font:800 21px Manrope,sans-serif;color:#04101F;background:#FFD3AB">P</div>
+<div style="flex:1;display:grid;gap:8px"><div style="display:flex;align-items:center;gap:12px;justify-content:space-between">Peyk<div style="color:#93A4BD;font-size:13px;line-height:20px">144 / 288 MB</div>
+</div>
+<div style="background:#0E1626;border-radius:999px"><div class="fill" style="height:4px;width:50%;background:#4DA3FF;border-radius:999px"><span class="stripe"></span></div>
+</div>
+</div>
+<div style="display:grid;place-items:center;color:#4DA3FF">%50</div>
+</div>
+</div>
+<div style="display:flex;align-items:center;gap:12px;"><button  style="display:flex;align-items:center;gap:12px;justify-content:center;height:56px;border-radius:18px;background:rgba(160,200,255,.05);border:1px solid rgba(160,200,255,.10);border-radius:24px;border-radius:18px;flex:2"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 5v14M16 5v14"/></svg>Duraklat</button>
+<button  style="display:flex;align-items:center;gap:12px;justify-content:center;height:56px;border-radius:18px;background:rgba(160,200,255,.05);border:1px solid rgba(160,200,255,.10);border-radius:24px;border-radius:18px;flex:1;border:none;background:none;color:#93A4BD">İptal</button>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>class Component extends DCLogic { renderVals() { return {}; } }</script>
+</body>
+</html>

@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<title>Androp · QR ile bağlan</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=Manrope:wght@800&amp;display=swap">
+<style>
+body{margin:0}x-dc{display:block}x-dc *{box-sizing:border-box;flex-shrink:0}button,input{font:inherit;color:inherit;padding:0}button{font-weight:600;cursor:pointer}input::placeholder{color:#93A4BD}svg{display:block}
+button{transition:transform .15s}button:active{transform:scale(.97)}
+@keyframes rise{from{opacity:0;translate:0 12px}}
+.rise{animation:rise 550ms cubic-bezier(.2,.8,.2,1) both}
+@keyframes pop{from{opacity:0;transform:scale(.8)}}
+.pop{animation:pop 500ms cubic-bezier(.2,.8,.2,1) both}
+.b{animation-delay:90ms}.c{animation-delay:180ms}.e{animation-delay:270ms}.f{animation-delay:360ms}.g{animation-delay:450ms}
+@keyframes scan{0%,100%{opacity:0}12%,88%{opacity:.85}100%{transform:translateY(258px)}}
+.scan{animation:scan 2.4s ease-in-out infinite}
+@media (prefers-reduced-motion: reduce){*{animation:none!important;transition:none!important}}
+</style>
+</helmet>
+<div style="width:390px;height:844px;box-sizing:border-box;overflow:hidden;background:#060B16;color:#EAF3FF;font:15px/1.4 Inter,sans-serif;font-variant-numeric:tabular-nums;position:relative;display:flex;flex-direction:column;padding:28px 24px;justify-content:space-between">
+<div class="rise"><div style="display:flex;align-items:center;gap:12px;"><button aria-label="Geri" style="border:none;background:transparent;border-radius:18px;height:44px;display:grid;place-items:center;width:44px;background:rgba(160,200,255,.05);border:1px solid rgba(160,200,255,.10);border-radius:24px;"><svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></button><div style="font:800 24px/1.2 Manrope,sans-serif;letter-spacing:-.04em">QR ile bağlan</div>
+</div>
+</div>
+<div class="rise b"><div style="display:flex;align-items:center;gap:12px;background:rgba(160,200,255,.05);border:1px solid rgba(160,200,255,.10);border-radius:24px;padding:5px;gap:0;border-radius:999px"><button style="border:none;background:transparent;border-radius:18px;height:44px;display:grid;place-items:center;flex:1;border-radius:999px;background:#4DA3FF;color:#04101F">Kodumu göster</button><button style="border:none;background:transparent;border-radius:18px;height:44px;display:grid;place-items:center;flex:1;color:#93A4BD">Kod tara</button></div>
+</div>
+<div class="rise c"><div style="display:grid;place-items:center;margin:auto;position:relative;overflow:hidden;width:260px;height:260px;border-radius:28px;background:#EAF3FF"><svg aria-hidden="true" width="210" height="210" viewBox="0 0 21 21"><path fill="#060B16" d="M0 0h1v1h-1zM1 0h1v1h-1zM2 0h1v1h-1zM3 0h1v1h-1zM4 0h1v1h-1zM5 0h1v1h-1zM6 0h1v1h-1zM12 0h1v1h-1zM14 0h1v1h-1zM15 0h1v1h-1zM16 0h1v1h-1zM17 0h1v1h-1zM18 0h1v1h-1zM19 0h1v1h-1zM20 0h1v1h-1zM0 1h1v1h-1zM6 1h1v1h-1zM14 1h1v1h-1zM20 1h1v1h-1zM0 2h1v1h-1zM2 2h1v1h-1zM3 2h1v1h-1zM4 2h1v1h-1zM6 2h1v1h-1zM8 2h1v1h-1zM9 2h1v1h-1zM14 2h1v1h-1zM16 2h1v1h-1zM17 2h1v1h-1zM18 2h1v1h-1zM20 2h1v1h-1zM0 3h1v1h-1zM2 3h1v1h-1zM3 3h1v1h-1zM4 3h1v1h-1zM6 3h1v1h-1zM8 3h1v1h-1zM10 3h1v1h-1zM12 3h1v1h-1zM14 3h1v1h-1zM16 3h1v1h-1zM17 3h1v1h-1zM18 3h1v1h-1zM20 3h1v1h-1zM0 4h1v1h-1zM2 4h1v1h-1zM3 4h1v1h-1zM4 4h1v1h-1zM6 4h1v1h-1zM8 4h1v1h-1zM10 4h1v1h-1zM11 4h1v1h-1zM12 4h1v1h-1zM14 4h1v1h-1zM16 4h1v1h-1zM17 4h1v1h-1zM18 4h1v1h-1zM20 4h1v1h-1zM0 5h1v1h-1zM6 5h1v1h-1zM8 5h1v1h-1zM9 5h1v1h-1zM10 5h1v1h-1zM12 5h1v1h-1zM14 5h1v1h-1zM20 5h1v1h-1zM0 6h1v1h-1zM1 6h1v1h-1zM2 6h1v1h-1zM3 6h1v1h-1zM4 6h1v1h-1zM5 6h1v1h-1zM6 6h1v1h-1zM8 6h1v1h-1zM9 6h1v1h-1zM14 6h1v1h-1zM15 6h1v1h-1zM16 6h1v1h-1zM17 6h1v1h-1zM18 6h1v1h-1zM19 6h1v1h-1zM20 6h1v1h-1zM9 7h1v1h-1zM10 7h1v1h-1zM11 7h1v1h-1zM12 7h1v1h-1zM13 8h1v1h-1zM14 8h1v1h-1zM16 8h1v1h-1zM18 8h1v1h-1zM20 8h1v1h-1zM2 9h1v1h-1zM4 9h1v1h-1zM6 9h1v1h-1zM7 9h1v1h-1zM15 9h1v1h-1zM16 9h1v1h-1zM18 9h1v1h-1zM20 9h1v1h-1zM0 10h1v1h-1zM1 10h1v1h-1zM2 10h1v1h-1zM3 10h1v1h-1zM7 10h1v1h-1zM14 10h1v1h-1zM16 10h1v1h-1zM18 10h1v1h-1zM20 10h1v1h-1zM0 11h1v1h-1zM3 11h1v1h-1zM6 11h1v1h-1zM14 11h1v1h-1zM16 11h1v1h-1zM17 11h1v1h-1zM18 11h1v1h-1zM20 11h1v1h-1zM0 12h1v1h-1zM2 12h1v1h-1zM3 12h1v1h-1zM5 12h1v1h-1zM13 12h1v1h-1zM16 12h1v1h-1zM10 13h1v1h-1zM11 13h1v1h-1zM12 13h1v1h-1zM13 13h1v1h-1zM14 13h1v1h-1zM17 13h1v1h-1zM19 13h1v1h-1zM20 13h1v1h-1zM0 14h1v1h-1zM1 14h1v1h-1zM2 14h1v1h-1zM3 14h1v1h-1zM4 14h1v1h-1zM5 14h1v1h-1zM6 14h1v1h-1zM8 14h1v1h-1zM12 14h1v1h-1zM14 14h1v1h-1zM15 14h1v1h-1zM17 14h1v1h-1zM19 14h1v1h-1zM20 14h1v1h-1zM0 15h1v1h-1zM6 15h1v1h-1zM9 15h1v1h-1zM10 15h1v1h-1zM12 15h1v1h-1zM13 15h1v1h-1zM15 15h1v1h-1zM19 15h1v1h-1zM20 15h1v1h-1zM0 16h1v1h-1zM2 16h1v1h-1zM3 16h1v1h-1zM4 16h1v1h-1zM6 16h1v1h-1zM8 16h1v1h-1zM10 16h1v1h-1zM11 16h1v1h-1zM12 16h1v1h-1zM14 16h1v1h-1zM15 16h1v1h-1zM17 16h1v1h-1zM18 16h1v1h-1zM19 16h1v1h-1zM0 17h1v1h-1zM2 17h1v1h-1zM3 17h1v1h-1zM4 17h1v1h-1zM6 17h1v1h-1zM9 17h1v1h-1zM10 17h1v1h-1zM11 17h1v1h-1zM13 17h1v1h-1zM15 17h1v1h-1zM16 17h1v1h-1zM18 17h1v1h-1zM19 17h1v1h-1zM20 17h1v1h-1zM0 18h1v1h-1zM2 18h1v1h-1zM3 18h1v1h-1zM4 18h1v1h-1zM6 18h1v1h-1zM8 18h1v1h-1zM9 18h1v1h-1zM10 18h1v1h-1zM12 18h1v1h-1zM13 18h1v1h-1zM14 18h1v1h-1zM15 18h1v1h-1zM17 18h1v1h-1zM18 18h1v1h-1zM19 18h1v1h-1zM20 18h1v1h-1zM0 19h1v1h-1zM6 19h1v1h-1zM8 19h1v1h-1zM9 19h1v1h-1zM10 19h1v1h-1zM11 19h1v1h-1zM15 19h1v1h-1zM16 19h1v1h-1zM17 19h1v1h-1zM19 19h1v1h-1zM20 19h1v1h-1zM0 20h1v1h-1zM1 20h1v1h-1zM2 20h1v1h-1zM3 20h1v1h-1zM4 20h1v1h-1zM5 20h1v1h-1zM6 20h1v1h-1zM9 20h1v1h-1zM10 20h1v1h-1zM12 20h1v1h-1zM15 20h1v1h-1zM16 20h1v1h-1zM18 20h1v1h-1z"/></svg><div style="display:grid;place-items:center;position:absolute;width:44px;height:44px;background:#4DA3FF;color:#04101F;border-radius:12px"><svg width="32" height="32" viewBox="0 0 40 40" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 2C17 7 6 15 6 24a14 14 0 0 0 28 0C34 15 23 7 20 2Z M13 23a7.2 7.2 0 0 1 12-5l2 2m0-5v5h-5 M27 25a7.2 7.2 0 0 1-12 5l-2-2m0 5v-5h5"/></svg></div>
+<div class="scan" style="position:absolute;top:0;width:100%;height:2px;background:#4DA3FF"></div>
+</div>
+<div style="text-align:center;margin-top:26px"><div style="font:800 21px/1.2 Manrope,sans-serif;letter-spacing:-.04em">Galaxy A35 (bu cihaz)</div>
+<div style="color:#93A4BD;margin-top:8px">Diğer telefon bu kodu Androp ile okutsun</div>
+</div>
+</div>
+<div class="rise e"><div style="display:flex;align-items:center;gap:12px;background:rgba(160,200,255,.05);border:1px solid rgba(160,200,255,.10);border-radius:24px;padding:18px"><svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#4DA3FF" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 10h14v11H5zM8 10V7a4 4 0 0 1 8 0v3M12 14v3"/></svg><div style="flex:1;font-size:14px;line-height:22px">Bağlantı uçtan uca şifrelenir · Kod 2 dk geçerli</div>
+<div style="background:rgba(77,163,255,.14);color:#4DA3FF;padding:6px 10px;border-radius:999px;font-weight:600">1:42</div>
+</div>
+</div>
+<div class="rise f"><button style="border:none;background:transparent;border-radius:18px;height:44px;display:grid;place-items:center;width:100%;color:#4DA3FF">Bağlanamıyor musun? Yardım</button></div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>class Component extends DCLogic { renderVals() { return {}; } }</script>
+</body>
+</html>

@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<title>Androp · Aktarım tamamlandı</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=Manrope:wght@800&amp;display=swap">
+<style>
+body{margin:0}x-dc{display:block}x-dc *{box-sizing:border-box;flex-shrink:0}button,input{font:inherit;color:inherit;padding:0}button{font-weight:600;cursor:pointer}input::placeholder{color:#93A4BD}svg{display:block}
+button{transition:transform .15s}button:active{transform:scale(.97)}
+@keyframes rise{from{opacity:0;translate:0 12px}}
+.rise{animation:rise 550ms cubic-bezier(.2,.8,.2,1) both}
+@keyframes orbit{to{transform:rotate(360deg)}}
+@keyframes draw{from{stroke-dashoffset:1;opacity:0}5%{opacity:1}}
+.trace{display:none;position:absolute}.orbit,.ring{position:relative}
+@media (prefers-reduced-motion:no-preference){.orbit,.ring{border-color:transparent!important}.trace{display:block}.orbit::before{content:"";position:absolute;inset:-1px;border:1px dashed rgba(160,200,255,.17);border-radius:50%;animation:orbit 20s linear infinite}}
+.draw{stroke-dasharray:1;animation:draw 600ms cubic-bezier(.2,.8,.2,1) both}.drop{animation-delay:420ms}.check{animation-delay:850ms;animation-duration:450ms}
+.d1200{animation-delay:1200ms}.d1300{animation-delay:1300ms}.d1400{animation-delay:1400ms}.d1500{animation-delay:1500ms}.d1600{animation-delay:1600ms}
+@media (prefers-reduced-motion: reduce){*{animation:none!important;transition:none!important}}
+</style>
+</helmet>
+<div style="width:390px;height:844px;box-sizing:border-box;overflow:hidden;background:#060B16;color:#EAF3FF;font:15px/1.4 Inter,sans-serif;font-variant-numeric:tabular-nums;position:relative;display:flex;flex-direction:column;padding:24px 20px;justify-content:space-between;">
+<div style="display:flex;align-items:center;gap:12px;gap:8px"><div style="display:grid;place-items:center;color:#4DA3FF"><svg width="34" height="34" viewBox="0 0 40 40" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 2C17 7 6 15 6 24a14 14 0 0 0 28 0C34 15 23 7 20 2Z M13 23a7.2 7.2 0 0 1 12-5l2 2m0-5v5h-5 M27 25a7.2 7.2 0 0 1-12 5l-2-2m0 5v-5h5"/></svg></div>
+<div style="font:800 25px/1.2 Manrope,sans-serif;letter-spacing:-.04em">Androp</div>
+</div>
+<div style="display:flex;flex-direction:column;text-align:center;gap:12px"><div style="display:grid;place-items:center;height:240px"><div class="orbit" style="display:grid;place-items:center;width:200px;height:200px;border:1px dashed rgba(160,200,255,.17);border-radius:50%"><div class="ring" style="display:grid;place-items:center;width:164px;height:164px;border:1px solid #4DA3FF;border-radius:50%"><svg class="trace" width="164" height="164" aria-hidden="true"><circle class="draw" cx="82" cy="82" r="81.5" pathLength="1" fill="none" stroke="#4DA3FF" transform="rotate(-90 82 82)"/></svg><div style="display:grid;place-items:center;color:#4DA3FF"><svg width="108" height="108" viewBox="0 0 40 40" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path class="draw drop" pathLength="1" d="M20 2C17 7 6 15 6 24a14 14 0 0 0 28 0C34 15 23 7 20 2Z"/><path class="draw check" pathLength="1" d="M13 24l5 5 9-10"/></svg></div>
+</div>
+</div>
+</div>
+<div class="rise d1200" style="font:800 38px/1.2 Manrope,sans-serif;letter-spacing:-.04em">Tamamlandı</div>
+<div class="rise d1300" style="color:#93A4BD">Galaxy A35 · 3 uygulama · 480 MB</div>
+<span class="rise d1300" style="align-self:center;display:inline-flex;align-items:center;gap:5px;white-space:nowrap;font-size:11px;font-weight:600;line-height:16px;padding:2px 8px;border-radius:999px;color:#4DA3FF;background:rgba(77,163,255,.14)">2 kopya atlandı</span>
+</div>
+<div class="rise d1400" style="background:rgba(160,200,255,.05);border:1px solid rgba(160,200,255,.10);border-radius:24px;display:grid;grid-template-columns:1fr 1fr 1.2fr;padding:16px 0"><div style="display:flex;flex-direction:column;text-align:center;gap:6px;"><div style="color:#8395AF;font-size:11px;letter-spacing:1.4px;font-weight:600;line-height:16px">SÜRE</div>
+<div style="font-size:18px;font-weight:600;letter-spacing:-.04em">15 sn</div>
+</div>
+<div style="display:flex;flex-direction:column;text-align:center;gap:6px;border-left:1px solid rgba(160,200,255,.10)"><div style="color:#8395AF;font-size:11px;letter-spacing:1.4px;font-weight:600;line-height:16px">ORT. HIZ</div>
+<div style="font-size:18px;font-weight:600;letter-spacing:-.04em">32 MB/s</div>
+</div>
+<div style="display:flex;flex-direction:column;text-align:center;gap:6px;border-left:1px solid rgba(160,200,255,.10)"><div style="color:#8395AF;font-size:11px;letter-spacing:1.4px;font-weight:600;line-height:16px">TOPLAM</div>
+<div style="font-size:18px;font-weight:600;letter-spacing:-.04em">480 MB</div>
+</div>
+</div>
+<div style="display:flex;flex-direction:column;gap:12px"><button class="rise d1500"  style="display:flex;align-items:center;gap:12px;justify-content:center;height:56px;border-radius:18px;background:#4DA3FF;color:#04101F;box-shadow:0 8px 24px rgba(77,163,255,.25);border:none;">Yeni aktarım</button>
+<button class="rise d1600"  style="display:flex;align-items:center;gap:12px;justify-content:center;height:56px;border-radius:18px;background:rgba(160,200,255,.05);border:1px solid rgba(160,200,255,.10);border-radius:24px;border-radius:18px;">Bitti</button>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>class Component extends DCLogic { renderVals() { return {}; } }</script>
+</body>
+</html>
