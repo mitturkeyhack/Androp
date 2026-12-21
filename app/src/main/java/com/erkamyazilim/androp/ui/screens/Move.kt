@@ -47,7 +47,8 @@ private fun Androp.documents()=buildList {
             s.peers.drop(6).forEach { p -> CamKart({ repo.choose(p) }) { Line(p.name) } }
             return@Page
         }
-        val groups by produceState<List<List<Item>>?>(null,s.peer.id) {
+        var reload by remember { mutableIntStateOf(0) }
+        val groups by produceState<List<List<Item>>?>(null,s.peer.id,reload) {
             value=withContext(Dispatchers.IO) {
                 with(repo.app) { listOf(apps(),media("image")+media("video"),documents()) }
             }
@@ -61,6 +62,7 @@ private fun Androp.documents()=buildList {
         val items=remember(selected,rows) { rows.filterIndexed { i,_ -> i in selected }.flatten() }
         if(!summary) {
             Heading("Neleri taşıyalım?",22)
+            MediaAccess("Yalnızca izin verdiğin fotoğraflar taşınır") { reload++ }
             listOf("Uygulamalar","Fotoğraflar ve videolar","Belgeler").forEachIndexed { i,name ->
                 CamKart({ selected=if(i in selected) selected-i else selected+i },i in selected) {
                     Symbol(kindIcons[if(i==2) 3 else i])

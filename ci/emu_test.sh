@@ -7,7 +7,7 @@ until [ "$(adb shell getprop sys.boot_completed | tr -d '\r')" = "1" ]; do sleep
 sleep 25; adb shell input keyevent KEYCODE_HOME; sleep 5
 adb shell settings put global window_animation_scale 1
 adb install -r "$APK" > "$OUT/install.txt" 2>&1
-for p in BLUETOOTH_SCAN BLUETOOTH_ADVERTISE BLUETOOTH_CONNECT NEARBY_WIFI_DEVICES POST_NOTIFICATIONS READ_MEDIA_IMAGES READ_MEDIA_VIDEO ACCESS_FINE_LOCATION ACCESS_COARSE_LOCATION; do adb shell pm grant $PKG android.permission.$p 2>/dev/null; done
+for p in BLUETOOTH_SCAN BLUETOOTH_ADVERTISE BLUETOOTH_CONNECT NEARBY_WIFI_DEVICES ACCESS_FINE_LOCATION ACCESS_COARSE_LOCATION; do adb shell pm grant $PKG android.permission.$p 2>/dev/null; done
 adb logcat -c
 shot(){ sleep "${2:-3}"; adb exec-out screencap -p > "$OUT/$1.png"; adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1; adb pull /sdcard/ui.xml "$OUT/$1.xml" >/dev/null 2>&1; }
 hold(){ # metni içeren ilk öğeye uzun bas
@@ -42,10 +42,12 @@ PY
 }
 adb shell am start -W -n $PKG/.MainActivity > "$OUT/start.txt" 2>&1
 sleep 6; dismiss; shot 01-acilis 2
-sleep 3; tap "İzin ver ve başla"; sleep 5
-adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1; adb pull /sdcard/ui.xml /tmp/ui.xml >/dev/null 2>&1
-if grep -q "İzin ver ve başla" /tmp/ui.xml; then echo "izin ekranı hâlâ açık, tekrar" >> "$OUT/steps.txt"; tap "İzin ver ve başla"; sleep 5; fi
-shot 02-sonra-izin 2
+# Fotoğraf ve bildirim izni bilerek reddedilir: uygulama yine de açılmalı.
+sleep 3; tap "İzin ver ve başla"; shot 01b-izin-penceresi 3
+for n in 1 2 3; do for w in "Don’t allow" "Don't allow"; do _tap "$w" quiet; done; sleep 2; done
+shot 02-sonra-izin 3
+if grep -q 'text="Gelen"' "$OUT/02-sonra-izin.xml"; then echo "GEÇTİ: izin reddinde uygulama açıldı"; else echo "KALDI: izin ekranında takıldı"; fi >> "$OUT/steps.txt"
+for p in POST_NOTIFICATIONS READ_MEDIA_IMAGES READ_MEDIA_VIDEO; do adb shell pm grant $PKG android.permission.$p 2>/dev/null; done
 for t in "Gelen:03-gelen" "Cihazlar:04-cihazlar" "Ayarlar:05-ayarlar" "Paylaş:06-paylas"; do tap "${t%%:*}"; shot "${t##*:}" 3; done
 tap "Gönder"; shot 07-gonder 3
 adb shell input keyevent BACK; shot 08-geri 2

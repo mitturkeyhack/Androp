@@ -13,13 +13,14 @@ import androidx.lifecycle.AndroidViewModel
 import coil.*
 import coil.decode.VideoFrameDecoder
 
-fun permissions()=buildList {
+// Bağlanmak ve kaydetmek için şart olanlar. Fotoğraf ve bildirim izni reddedilse de uygulama çalışır.
+private fun required()=buildList {
     if(sdk>=31) addAll(listOf(BLUETOOTH_CONNECT,BLUETOOTH_SCAN,BLUETOOTH_ADVERTISE))
-    if(sdk>=33) addAll(listOf(NEARBY_WIFI_DEVICES,READ_MEDIA_IMAGES,READ_MEDIA_VIDEO,POST_NOTIFICATIONS))
-    else addAll(listOf(ACCESS_COARSE_LOCATION,ACCESS_FINE_LOCATION,READ_EXTERNAL_STORAGE))
+    if(sdk>=33) add(NEARBY_WIFI_DEVICES) else addAll(listOf(ACCESS_COARSE_LOCATION,ACCESS_FINE_LOCATION))
     if(sdk<=28) add(WRITE_EXTERNAL_STORAGE)
-}.toTypedArray()
-fun Context.granted()=permissions().all { checkSelfPermission(it)==0 }
+}
+fun permissions()=(required()+mediaPermissions()+if(sdk>=33) listOf(POST_NOTIFICATIONS) else emptyList()).toTypedArray()
+fun Context.granted()=required().all { checkSelfPermission(it)==0 }
 class Model(app:Application):AndroidViewModel(app) {
     val repo=(app as Androp).repo
     val state=repo.state

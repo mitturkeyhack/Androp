@@ -63,7 +63,8 @@ import java.util.Calendar
             extra.filter { it !in docs }.forEach { docs.add(it); chosen.add(it) }
         }
     }
-    val rows by produceState(emptyList<Item>(),tab) {
+    var reload by remember { mutableIntStateOf(0) }
+    val rows by produceState(emptyList<Item>(),tab,reload) {
         val kind=kinds[tab]
         value=emptyList()
         if(kind!="file") {
@@ -80,6 +81,7 @@ import java.util.Calendar
         if(s.preparing) Caption("Hazırlanıyor…")
         Segments(categories.map { t(it) },tab) { tab=it; query="" }
         if(tab==0) Search(query) { query=it }
+        if(tab in 1..2) MediaAccess("Yalnızca izin verdiğin öğeler görünüyor") { reload++ }
         if(tab==3) AnaButon(t(R.string.browse)) { launcher.launch(arrayOf("*/*")) }
         if(tab in 1..2) LazyVerticalGrid(GridCells.Fixed(3),Modifier.weight(1f),contentPadding=PaddingValues(bottom=100.dp),
             horizontalArrangement=Arrangement.spacedBy(4.dp),verticalArrangement=Arrangement.spacedBy(4.dp)) {

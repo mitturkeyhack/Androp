@@ -15,6 +15,11 @@
 
 Android 7 ve üzeri cihazlarda telefonlar arası aktarım Google Play hizmetlerindeki Nearby Connections ile çalışır.
 
+## 1.3.1
+
+- Fotoğraf veya bildirim izni verilmediğinde karşılama ekranında takılma giderildi.
+- Android 14+ sınırlı fotoğraf erişimi desteklendi; Seç ve Taşı ekranlarında eksik izin gösteriliyor.
+
 ## Yenilikler
 
 - Dosyalar 4 MiB parçalarla aktarılır. Ekrandan veya bildirimden duraklatma, devam ve bağlantı koptuğunda onaylanan konumdan yeniden başlama eklendi.
