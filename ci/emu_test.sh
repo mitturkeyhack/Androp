@@ -42,7 +42,10 @@ PY
 }
 adb shell am start -W -n $PKG/.MainActivity > "$OUT/start.txt" 2>&1
 sleep 6; dismiss; shot 01-acilis 2
-tap "İzin ver ve başla"; shot 02-sonra-izin 4
+sleep 3; tap "İzin ver ve başla"; sleep 5
+adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1; adb pull /sdcard/ui.xml /tmp/ui.xml >/dev/null 2>&1
+if grep -q "İzin ver ve başla" /tmp/ui.xml; then echo "izin ekranı hâlâ açık, tekrar" >> "$OUT/steps.txt"; tap "İzin ver ve başla"; sleep 5; fi
+shot 02-sonra-izin 2
 for t in "Gelen:03-gelen" "Cihazlar:04-cihazlar" "Ayarlar:05-ayarlar" "Paylaş:06-paylas"; do tap "${t%%:*}"; shot "${t##*:}" 3; done
 tap "Gönder"; shot 07-gonder 3
 adb shell input keyevent BACK; shot 08-geri 2
