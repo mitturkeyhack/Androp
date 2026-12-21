@@ -30,7 +30,7 @@ import kotlin.math.*
     val modes=listOf(R.string.off,R.string.visible,R.string.always)
     Box {
         TextButton({ menu=true },colors=ButtonDefaults.textButtonColors(containerColor=soft)) {
-            if(!compact) Symbol(R.drawable.eye)
+            if(!compact) { Symbol(R.drawable.eye); Spacer(Modifier.width(8.dp)) }
             Line(if(compact && cfg.enabled && cfg.visible!=Long.MAX_VALUE) "Herkes · 10 dk" else t(modes[if(!cfg.enabled) 0 else if(cfg.visible==Long.MAX_VALUE) 2 else 1]) ,color=blue)
             Symbol(R.drawable.down,16)
         }
@@ -61,7 +61,7 @@ import kotlin.math.*
             confirmButton={ TextButton({ data.change { it.copy(name=name.trim()) }; edit=false },enabled=name.isNotBlank()) { Text("Kaydet",color=blue) } },
             dismissButton={ TextButton({ edit=false }) { Text("İptal",color=muted) } })
     }
-    Page(100) {
+    Page(140) {
         EkranBasligi("Ayarlar")
         CamKart({ edit=true }) {
             Symbol(R.drawable.drop,46,navy,Modifier.background(palette[cfg.color],CircleShape).padding(9.dp))

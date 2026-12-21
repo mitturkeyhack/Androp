@@ -24,7 +24,7 @@ import kotlin.math.*
 
 
 @Composable fun Devices(repo:TransferRepository,cfg:Settings,peers:List<Peer>,share:()->Unit) {
-    Page(100) {
+    Page(140) {
         EkranBasligi("Cihazlar",action=R.drawable.plus,description="Paylaş",click=share)
         CamKart {
             DeviceIcon(size=64)

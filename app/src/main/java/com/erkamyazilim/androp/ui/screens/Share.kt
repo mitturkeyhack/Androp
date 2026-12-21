@@ -35,7 +35,7 @@ import androidx.lifecycle.compose.*
 @Composable fun Share(repo:TransferRepository,cfg:Settings,state:State,radio:Boolean,settings:()->Unit) {
     val data=repo.data
     val ctx=LocalContext.current
-    Page(100) {
+    Page(140) {
         EkranBasligi("Androp",true,R.drawable.sliders,"Ayarlar",settings)
         Visibility(cfg,repo)
         if(!radio) AnaButon(t(R.string.radio)) { ctx.startActivity(Intent(SystemSettings.ACTION_SETTINGS)) }
@@ -51,6 +51,7 @@ import androidx.lifecycle.compose.*
         }
         val history by data.history.collectAsStateWithLifecycle()
         Label(t(R.string.recent))
+        if(history.isEmpty()) Caption("Henüz aktarım yok. Bir cihaza dokunarak başla.")
         if(history.isNotEmpty()) Group { history.take(4).forEachIndexed { i,row ->
             Entry(i) { Symbol(if(row.paths.isEmpty()) R.drawable.send else R.drawable.receive,m=Modifier.background(soft,CircleShape).padding(10.dp))
                 Column(Modifier.weight(1f)) { Line(row.item.name); Line(row.from+" · "+if(android.text.format.DateUtils.isToday(row.time)) "Bugün" else "Daha önce",size=13,color=muted) }

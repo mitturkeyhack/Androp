@@ -95,7 +95,7 @@ import androidx.lifecycle.compose.*
         if(home && allowed && cfg.started) Box(Modifier.align(Alignment.BottomCenter)) {
             MenuCubugu(tab,cfg.unread) { tab=it }
         }
-        SnackbarHost(snack,Modifier.align(Alignment.BottomCenter).padding(bottom=96.dp))
+        SnackbarHost(snack,Modifier.align(Alignment.BottomCenter).padding(bottom=112.dp)) { d -> Snackbar(d,shape=RoundedCornerShape(18.dp),containerColor=Color(0xFF16233A),contentColor=Color(0xFFEAF3FF),actionColor=Color(0xFF4DA3FF)) }
         if(state.stage==Stage.Offer) ModalBottomSheet(onDismissRequest={ repo.cancel() },containerColor=Color(0xFF121A2B),shape=RoundedCornerShape(topStart=32.dp,topEnd=32.dp)) {
             Offer(state,repo,cfg)
         }
