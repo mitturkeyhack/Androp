@@ -45,9 +45,26 @@ private fun addresses()=NetworkInterface.getNetworkInterfaces().toList().flatMap
         EkranBasligi("Androp Web")
         val rows=files
         if(rows==null) {
-            Caption("Yalnızca güvendiğin ağlarda kullan. HTTP trafiği şifrelenmez.")
-            AnaButon("Dosya seç") { picker.launch(arrayOf("*/*")) }
-            AnaButon("Yalnızca yükleme",primary=false) { files=emptyList() }
+            Box(Modifier.fillMaxWidth().height(150.dp).background(Brush.radialGradient(listOf(soft,Color.Transparent))),contentAlignment=Alignment.Center) {
+                Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(18.dp)) {
+                    Box(Modifier.size(64.dp).background(soft,RoundedCornerShape(20.dp)),contentAlignment=Alignment.Center) { Symbol(R.drawable.phone,30) }
+                    Symbol(R.drawable.send,22)
+                    Box(Modifier.size(64.dp).background(soft,RoundedCornerShape(20.dp)),contentAlignment=Alignment.Center) { Symbol(R.drawable.doc,30) }
+                }
+            }
+            Line("iPhone'a ya da bilgisayara uygulama kurmadan, tarayıcıdan dosya gönder ve al.",size=15,color=muted)
+            Label("NASIL ÇALIŞIR")
+            Group {
+                listOf("Göndermek istediğin dosyaları seç","Diğer cihaz aynı Wi‑Fi'de olsun ya da ekranda çıkan Wi‑Fi'ye bağlansın","Ekrandaki QR kodu okutsun veya adresi tarayıcıya yazsın").forEachIndexed { i,s ->
+                    Entry(i) {
+                        Box(Modifier.size(28.dp).background(soft,CircleShape),contentAlignment=Alignment.Center) { Line("${i+1}",size=13,color=blue) }
+                        Line(s,Modifier.weight(1f))
+                    }
+                }
+            }
+            Caption("Bağlantı tek kullanımlık şifreyle korunur. Yalnızca güvendiğin ağlarda kullan.")
+            AnaButon("Dosya seç",Modifier.fillMaxWidth()) { picker.launch(arrayOf("*/*")) }
+            AnaButon("Sadece telefona yükleme al",Modifier.fillMaxWidth(),primary=false) { files=emptyList() }
         } else {
             val server=remember { WebServer(app,rows) }
             val address by server.address.collectAsState()

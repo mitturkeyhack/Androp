@@ -42,6 +42,7 @@ private fun Androp.documents()=buildList {
             Pill("1/3")
             Heading("Yeni telefonu seç",22)
             Radar(s.peers,repo.config,repo::choose)
+            if(s.peers.isEmpty()) Caption("Yeni telefonda Androp'u aç ve görünür ol; burada belirecek.")
             s.peers.drop(6).forEach { p -> CamKart({ repo.choose(p) }) { Line(p.name) } }
             return@Page
         }
