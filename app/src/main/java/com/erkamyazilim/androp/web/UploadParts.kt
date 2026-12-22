@@ -21,7 +21,7 @@ class UploadParts<T:Any> {
     fun fill(key:String,at:Long,total:Long,input:InputStream,create:()->T,open:(T,Long)->OutputStream,drop:(T)->Unit):T {
         if(key in closing) throw StalePart()
         var part=parts[key]
-        if(at==0L && part!=null) { synchronized(part) { part!!.turn++ }; parts.remove(key,part); drop(part.target); part=null }
+        // Tarayıcı kopan isteği kendiliğinden baştan yineleyebilir; inen kısım silinmez, konumu yeniden sorması istenir.
         if(part==null) {
             if(at!=0L) throw StalePart()
             part=Part(create())

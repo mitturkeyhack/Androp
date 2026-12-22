@@ -35,7 +35,7 @@ class TransferRepository(val app:Androp) {
     private val received=Received(app)
     private val checkpoints=Checkpoints(app)
     private var reader=BlockReader { app.input(it) }
-    private val limit=blockLimit()
+    internal var limit=blockLimit()
     private var theirs=0
     private var block=BLOCK
     private var sentAt=0L

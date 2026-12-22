@@ -89,6 +89,17 @@ suspend fun Androp.selfTest():String {
         b.connected("uç-a"); a.connected("uç-b"); wait("bitiş") { a.current.stage==Stage.Done && b.current.stage==Stage.Done }
         check(same("s-kopan.bin")); "$safe bayttan sürdü"
     }
+    step("hız") {
+        val full=b.limit; val times=ArrayList<String>()
+        try { for((n,cap) in listOf(BLOCK,full,BLOCK,full).withIndex()) {
+            b.limit=cap
+            val row=withContext(Dispatchers.IO) { prepare(listOf(make("s-hiz$n.bin",120_000_000))) }
+            join(row); wait("teklif") { b.current.stage==Stage.Offer }
+            val t=SystemClock.elapsedRealtime(); b.accept(false); wait("bitiş") { b.current.stage==Stage.Done }
+            times+="${cap/1048576} MB parça ${SystemClock.elapsedRealtime()-t} ms"
+        } } finally { b.limit=full }
+        times.joinToString(", ")
+    }
     step("yer bitmesi") {
         val row=withContext(Dispatchers.IO) { make("s-dolu.bin",80_000_000) }
         join(listOf(row)); wait("teklif") { b.current.stage==Stage.Offer }; b.accept(false)

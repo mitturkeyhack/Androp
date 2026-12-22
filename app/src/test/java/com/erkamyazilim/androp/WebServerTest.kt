@@ -192,7 +192,7 @@ class WebServerTest {
         val at=have()["have"]!!.jsonPrimitive.long
         assertEquals(1_200_000L,at)
         fun rest(from:Int)=call("/api/up?name=film.mp4",cookie,all.copyOfRange(from,all.size),mapOf("X-Androp" to "1","X-File" to "k9","X-Offset" to "$from"))
-        assertEquals(409,rest(500).code)
+        assertEquals(409,rest(500).code); assertEquals(409,call("/api/up?name=film.mp4",cookie,all,mapOf("X-Androp" to "1","X-File" to "k9")).code)
         assertEquals(200,rest(at.toInt()).code)
         assertArrayEquals(all,host.got["film.mp4"]); assertEquals("true",have()["done"]!!.jsonPrimitive.content); assertEquals(0,host.dropped)
         assertEquals(409,call("/api/up?name=b",cookie,byteArrayOf(1),mapOf("X-Androp" to "1","X-File" to "yok","X-Offset" to "5")).code)
@@ -237,7 +237,14 @@ class WebServerTest {
                 override fun open(item:WebItem,from:Long)=pics[item.source.toInt()].inputStream().also { it.skip(from) }
                 override fun thumb(item:WebItem)=pics[item.source.toInt()].readBytes()
                 override fun free()=10_000_000_000L
-                override fun receive(name:String,size:Long,input:InputStream,from:String,time:Long,key:String,at:Long):String { File(dir,"gelen-$mode-$name").outputStream().use { o -> val b=ByteArray(65536); while(true) { val n=input.read(b); if(n<0) break; o.write(b,0,n) } }; return name }
+                val parts=UploadParts<File>()
+                override fun have(key:String)=parts.have(key)
+                override fun settled(key:String)=parts.settled(key)
+                override fun receive(name:String,size:Long,input:InputStream,from:String,time:Long,key:String,at:Long):String {
+                    File(dir,"kayit.txt").appendText("$name $at $size $time\n")
+                    parts.fill(key,at,size,input,{ File(dir,"gelen-$mode-$name").apply { writeBytes(ByteArray(0)) } },{ f,n -> FileOutputStream(f,true).also { it.channel.truncate(n) } }) { it.delete() }
+                    return name
+                }
             }
             val s=WebServer(fake,port); s.say("Tarif burada: https://androp.app/tarif"); s.listen(InetAddress.getByName("127.0.0.1"))
             Thread { while(true) { Thread.sleep(1500); s.clients.value.filter { it.access==Access.pending }.forEach { s.answer(it.token,true) } } }.apply { isDaemon=true; start() }
