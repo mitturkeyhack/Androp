@@ -1,10 +1,11 @@
 {
- "code": 17,
- "name": "1.9.1",
- "size": 11425964,
- "sha256": "2951043772342e4379abe85912b3892ba9ba5827f41e43ef5721319581e6b61a",
+ "code": 18,
+ "name": "2.0.0",
+ "size": 11516072,
+ "sha256": "f742dd769796b1bdebc5325e8579790c78c87b9a2bfc27190c58853cb3b0d92b",
  "notes": [
-  "Yeni sürüm çıkınca Androp haber veriyor",
-  "Yarım kalan güncelleme kaldığı yerden iniyor"
+  "Yeni açılış: parçacıklar toparlanıp logoyu ve Androp yazısını örüyor, titreşimle birlikte",
+  "Uygulama kapalıyken de görün: güvendiğin cihazların isteği bildirime geliyor",
+  "İngilizce eklendi"
  ]
 }
