@@ -81,27 +81,28 @@ suspend fun Context.openRecord(row:Record) {
             startActivity(Intent(android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,Uri.parse("package:$packageName")))
             return
         }
-        withContext(Dispatchers.IO) {
-            val installer=packageManager.packageInstaller
-            val id=installer.createSession(PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL))
-            installer.openSession(id).use { session ->
-                try {
-                    row.paths.forEachIndexed { i,path ->
-                        contentResolver.openInputStream(Uri.parse(path))!!.use { input ->
-                            session.openWrite("part$i.apk",0,-1).use { input.copyTo(it); session.fsync(it) }
-                        }
-                    }
-                    val result=PendingIntent.getBroadcast(this@openRecord,id,Intent(this@openRecord,Actions::class.java).setAction("install"),
-                        PendingIntent.FLAG_UPDATE_CURRENT or (if(sdk>=31) PendingIntent.FLAG_MUTABLE else 0))
-                    session.commit(result.intentSender)
-                } catch(e:Exception) { session.abandon(); throw e }
-            }
-        }
+        installApks(row.paths)
     } else {
         val uri=Uri.parse(row.paths.first())
         val view=if(uri.scheme=="file") FileProvider.getUriForFile(this,"$packageName.files",File(uri.path!!)) else uri
         startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(view,mime(row.item.name)).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))
     }
+}
+suspend fun Context.installApks(paths:List<String>)=withContext(Dispatchers.IO) {
+            val installer=packageManager.packageInstaller
+            val id=installer.createSession(PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL))
+            installer.openSession(id).use { session ->
+                try {
+                    paths.forEachIndexed { i,path ->
+                        contentResolver.openInputStream(Uri.parse(path))!!.use { input ->
+                            session.openWrite("part$i.apk",0,-1).use { input.copyTo(it); session.fsync(it) }
+                        }
+                    }
+                    val result=PendingIntent.getBroadcast(this@installApks,id,Intent(this@installApks,Actions::class.java).setAction("install"),
+                        PendingIntent.FLAG_UPDATE_CURRENT or (if(sdk>=31) PendingIntent.FLAG_MUTABLE else 0))
+                    session.commit(result.intentSender)
+                } catch(e:Exception) { session.abandon(); throw e }
+            }
 }
 
 fun installError(message:String?)="Kurulamadı: "+message.orEmpty().let { m -> when {

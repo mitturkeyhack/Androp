@@ -101,6 +101,8 @@ for m in note note-done folder folder-offer group group-end; do demo $m; shot 42
 demo search-6; sleep 3; tap "Birden çok kişiye gönder"; sleep 1; for n in "Sadullah" "SM-X520" "Huawei Y7"; do tap "$n"; done; shot 43-kisi-sec 2; tap "3 kişiye gönder"; shot 44-dosya-sec 4; tap "Dosya"; shot 45-dosya-klasor-metin 2; adb shell input keyevent BACK; sleep 1
 demo store; sleep 3; echo "KLASÖR içerik: $(adb shell cat /sdcard/Android/data/$PKG/files/klasor.txt | tr '\r\n' ' |')" >> "$OUT/steps.txt"; echo "KLASÖR düzen: $(adb shell find /sdcard/Download/Androp -type f | sort | tr '\r\n' '  ')" >> "$OUT/steps.txt"
 demo self; for n in $(seq 60); do sleep 5; adb shell cat /sdcard/Android/data/$PKG/files/sinama.txt 2>/dev/null | grep -q BİTTİ && break; done; adb shell cat /sdcard/Android/data/$PKG/files/sinama.txt | tr -d '\r' | sed 's/^/MOTOR /' >> "$OUT/steps.txt"
+( adb shell screenrecord --time-limit 14 /sdcard/guncelle.mp4 ) & sleep 1; demo update-offer; shot 50-guncelle 3; demo update-half; shot 51-doluyor 3; demo update-ready; shot 52-kur 3; wait; adb pull /sdcard/guncelle.mp4 "$OUT/guncelle.mp4" >/dev/null 2>&1; demo update-close; sleep 1
+tap "Ayarlar"; adb shell input swipe 500 1700 500 500 300; shot 53-ayarlar-surum 2; tap "Paylaş"
 demo search-empty; sleep 1; tap "Cihazlar"; shot 46-cihazlar-hatirlanan 3
 demo web-move; shot 25-eski-yeni 4; tap "Devam et"; shot 26-neleri 5; adb shell input keyevent BACK; sleep 1
 tap "Yeni telefonum"; tap "Android"; tap "Devam et"; shot 27-yeni-android 3
@@ -127,10 +129,20 @@ pidof_out=$(adb shell pidof $PKG); echo "pid: ${pidof_out:-YOK}" >> "$OUT/steps.
 
 # Kullanıcının yaptığı gibi: imzalı sürümler sırayla üst üste kurulur ve açılır.
 adb uninstall $PKG >/dev/null 2>&1
-for v in 1.2.0 1.8.1 1.9.0; do
+for v in 1.2.0 1.9.0 1.9.1; do
   curl -sfL -o /tmp/$v.apk "https://github.com/mitturkeyhack/Androp/raw/yayin/apk/Androp-$v.apk"
   r=$(adb install -r /tmp/$v.apk 2>&1 | tail -1)
   adb logcat -c; adb shell monkey -p $PKG -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1; sleep 8
   echo "GÜNCELLEME $v: $r | pid=$(adb shell pidof $PKG) | çökme=$(adb logcat -d | grep -c 'FATAL EXCEPTION')" >> "$OUT/steps.txt"
 done
+# Uygulama kendini günceller mi: eski kodlu imzalı sürüm, deneme duyurusundan yenisini indirip kurar.
+adb uninstall $PKG >/dev/null 2>&1
+curl -sfL -o /tmp/deneme.apk "https://raw.githubusercontent.com/mitturkeyhack/Androp/yayin/deneme/Androp-deneme.apk" && adb install -r -g /tmp/deneme.apk >/dev/null 2>&1
+adb shell appops set $PKG REQUEST_INSTALL_PACKAGES allow; adb logcat -c
+kod(){ adb shell dumpsys package $PKG | grep -m1 -o 'versionCode=[0-9]*'; }
+once=$(kod); adb shell am start -W -n $PKG/.MainActivity >/dev/null 2>&1; sleep 5; tap "İzin ver ve başla"; sleep 10; shot 60-kendini-guncelle 1
+tap "İndir"; sleep 1; shot 61-iniyor 0; for n in $(seq 12); do sleep 4; _tap "Kur" quiet; sleep 4; adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1; adb shell cat /sdcard/ui.xml | grep -q 'text="Update"' && break; done
+shot 62-sistem-onayi 1; tap "Update"; for n in $(seq 15); do sleep 3; [ "$(kod)" != "$once" ] && break; done
+adb shell monkey -p $PKG -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1; sleep 8; shot 63-guncellendi 1
+echo "KENDİNİ GÜNCELLEME: $once -> $(kod) | pid=$(adb shell pidof $PKG) | çökme=$(adb logcat -d | grep -c 'FATAL EXCEPTION')" >> "$OUT/steps.txt"
 exit 0

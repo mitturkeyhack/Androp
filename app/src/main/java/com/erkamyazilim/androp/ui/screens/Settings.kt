@@ -96,6 +96,20 @@ import kotlin.math.*
             Entry { Text("Tema"); Segments(listOf("Otomatik","Koyu","Açık"),cfg.theme) { mode -> data.change { it.copy(theme=mode) } } }
             Toggle(t(R.string.feedback),cfg.feedback) { on -> data.change { it.copy(feedback=on) } }
         }
+        Label("SÜRÜM")
+        val update by repo.app.updater.state.collectAsState()
+        Group {
+            Entry(click={ repo.app.updater.check(true) }) {
+                Text("Güncelleme",Modifier.weight(1f))
+                Caption(when {
+                    update.checking -> "Bakılıyor…"
+                    update.phase==Fetch.loading -> "İndiriliyor · %${(update.progress*100).toInt()}"
+                    update.phase==Fetch.ready -> "${update.release?.name} kurulmaya hazır"
+                    update.phase==Fetch.offer -> "${update.release?.name} hazır"
+                    else -> "Denetle"
+                },if(update.phase==Fetch.none) muted else blue)
+            }
+        }
         Caption("Androp ${BuildConfig.VERSION_NAME} · Reklamsız")
     }
 }

@@ -13,6 +13,7 @@ android {
         minSdk = 24
         targetSdk = 35
         versionCode = providers.gradleProperty("versionCode").orNull?.toInt() ?: 1
+        buildConfigField("String","FEED","\"${providers.gradleProperty("updateFeed").orNull ?: "surum.json"}\"")
         versionName = providers.gradleProperty("versionName").orNull ?: "1.0.0"
     }
     val keys = listOf("KEYSTORE","KEYSTORE_PASSWORD","KEY_ALIAS","KEY_PASSWORD").map { System.getenv("ANDROP_$it") }

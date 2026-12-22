@@ -135,6 +135,10 @@ import androidx.lifecycle.compose.*
         LaunchedEffect(tab,state.stage) { repo.files.selected=emptySet() }
         AndropToast(repo,Modifier.align(Alignment.TopCenter))
         WebApproval(repo.app.web)
+        // Aktarımın, onayın ya da paylaşımın üstüne binmesin; yalnızca ana sekmelerde açılır.
+        val calm=tab<4 && state.stage==Stage.Home && crowd==null && people.isEmpty() && shared.isEmpty() && reading==null && (allowed && cfg.started || demo)
+        LaunchedEffect(resumed,calm) { if(resumed && calm && !demo) { delay(1500); repo.app.updater.check() } }
+        if(calm) UpdateSheet(repo.app.updater)
         reading?.let { NoteSheet(it) { repo.reading.value=null } }
         if(state.stage==Stage.Offer) ModalBottomSheet(onDismissRequest={ repo.cancel() },containerColor=surface,shape=RoundedCornerShape(topStart=32.dp,topEnd=32.dp)) {
             Box(Modifier.align(Alignment.CenterHorizontally).widthIn(max=560.dp)) { Offer(state,repo,cfg) }

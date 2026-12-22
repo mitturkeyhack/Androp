@@ -16,6 +16,7 @@ class Androp:Application() {
     val data by lazy { Data(this,scope) }
     val repo by lazy { TransferRepository(this) }
     val web by lazy { WebShare(this) }
+    val updater by lazy { Updater(this) }
     override fun onCreate() {
         super.onCreate()
         if(sdk>=26) {

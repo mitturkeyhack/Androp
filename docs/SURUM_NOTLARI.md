@@ -15,6 +15,11 @@
 
 Android 7 ve üzeri cihazlarda telefonlar arası aktarım Google Play hizmetlerindeki Nearby Connections ile çalışır.
 
+## 1.9.1
+
+- Yeni sürüm çıkınca Androp haber veriyor; indirdikçe damla doluyor, bitince Kur düğmesi geliyor.
+- Yarım kalan güncelleme kaldığı yerden iniyor. Ayarlar'dan elle de denetlenebiliyor.
+
 ## 1.9.0
 
 - Hafıza dolunca aktarım silinmiyor; yer açıp devam edilince kaldığı yerden sürüyor. Beklenmeyen hatalarda da inen kısım üç gün saklanıyor.
