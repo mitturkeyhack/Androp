@@ -2,10 +2,15 @@
  "code": 18,
  "name": "2.0.0",
  "size": 11516072,
- "sha256": "f742dd769796b1bdebc5325e8579790c78c87b9a2bfc27190c58853cb3b0d92b",
+ "sha256": "4cae4ab8b159afaa5bb49668df9a83d8ba6b5a21675c6073f27576c0c7ec18a8",
  "notes": [
-  "Yeni açılış: parçacıklar toparlanıp logoyu ve Androp yazısını örüyor, titreşimle birlikte",
+  "Yeni açılış ve suyun birleşmesini hissettiren titreşimler",
   "Uygulama kapalıyken de görün: güvendiğin cihazların isteği bildirime geliyor",
   "İngilizce eklendi"
+ ],
+ "en": [
+  "A new opening you can feel, drop by drop.",
+  "Reachable even when the app is closed.",
+  "Androp now speaks English."
  ]
 }

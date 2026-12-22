@@ -1,5 +1,5 @@
 **Androp 2.0.0**
-- Yeni açılış: parçacıklar toparlanıp logoyu ve Androp yazısını örüyor, titreşimle birlikte.
+- Yeni açılış ve suyun birleşmesini hissettiren titreşimler.
 - Uygulama kapalıyken de görün: güvendiğin cihazların isteği bildirime geliyor.
 - İngilizce eklendi; dil telefonun diline göre seçiliyor.
 - Sık gönderdiğin cihazlar telefonun paylaş menüsünde doğrudan çıkıyor.
