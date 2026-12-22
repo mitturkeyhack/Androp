@@ -26,6 +26,7 @@ fun Settings.admits(id:String)=waiting() && (back==BACK_ALL || trusted[id]?.key?
 class StandbyService:Service() {
     private val scope=CoroutineScope(SupervisorJob()+Dispatchers.Main.immediate)
     private val app get()=application as Androp
+    private var busy=false
     override fun onBind(intent:Intent):IBinder?=null
     override fun onCreate() {
         super.onCreate()
@@ -40,10 +41,10 @@ class StandbyService:Service() {
             launch { repo.radios.state.collect { repo.scan() } }
             // Telefon uykudan çıkınca ya da yayın durduysa yeniden dener.
             launch { while(true) { delay(60000); repo.radios.refresh(); repo.scan() } }
-            var busy=false
+            launch { app.data.settings.map { it.back }.distinctUntilChanged().collect { if(!busy) startForeground(4,quiet()) } }
             repo.state.collectLatest { s ->
                 val moving=s.stage==Stage.Active || s.stage==Stage.Lost
-                if(moving) { busy=true; startForeground(4,transferNotice(repo,s)) } else if(busy) { busy=false; startForeground(4,quiet()) }
+                if(moving) { busy=true; startForeground(4,transferNotice(repo,s)) } else if(busy) { busy=false; startForeground(4,quiet()); app.syncStandby() }
                 if(s.stage==Stage.Done && s.incoming && !repo.foreground) {
                     manager.notify(3,notice("offer").setContentTitle(if(s.items.size==1) s.items[0].name else L("${s.items.size} dosya geldi","${s.items.size} files received"))
                         .setContentText(L("${s.peer?.name} gönderdi","From ${s.peer?.name}")).setAutoCancel(true).build())
@@ -58,6 +59,7 @@ class StandbyService:Service() {
         .setContentText(if(app.data.settings.value.back==BACK_ALL) L("Yakındaki herkes sana gönderebilir","Anyone nearby can send to you") else L("Güvendiğin cihazlar sana gönderebilir","Devices you trust can send to you"))
         .setPriority(NotificationCompat.PRIORITY_MIN).setSilent(true).setShowWhen(false).setOngoing(true)
         .addAction(0,L("Kapat","Turn off"),action("standby-off")).build()
+    override fun onConfigurationChanged(newConfig:android.content.res.Configuration) { super.onConfigurationChanged(newConfig); readLanguage(newConfig); if(!busy) startForeground(4,quiet()) }
     override fun onStartCommand(intent:Intent?,flags:Int,startId:Int)=START_STICKY
     override fun onDestroy() {
         app.standby=false; scope.cancel()
@@ -70,7 +72,8 @@ fun Androp.syncStandby() {
     val want=data.ready.value && data.settings.value.waiting() && granted()
     val intent=Intent(this,StandbyService::class.java)
     if(want && !standby) runCatching { ContextCompat.startForegroundService(this,intent) }
-    else if(!want && standby) stopService(intent)
+    // Süren aktarım bu hizmetin altındaysa bitmesi beklenir.
+    else if(!want && standby && repo.current.stage !in listOf(Stage.Active,Stage.Lost)) stopService(intent)
 }
 /** Telefon yeniden başlayınca ya da uygulama güncellenince dinlemeyi geri açar. */
 class Wake:BroadcastReceiver() {

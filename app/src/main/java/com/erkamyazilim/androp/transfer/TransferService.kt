@@ -19,13 +19,8 @@ class Androp:Application() {
     val updater by lazy { Updater(this) }
     /** Uygulama kapalıyken görünür tutan hizmet çalışıyor mu? */
     var standby=false
-    override fun onConfigurationChanged(newConfig:android.content.res.Configuration) {
-        super.onConfigurationChanged(newConfig)
-        readLanguage(newConfig)
-    }
-    override fun onCreate() {
-        super.onCreate()
-        readLanguage(resources.configuration)
+    /** Kanal adları dil değişince yenilenir. */
+    private fun channels() {
         if(sdk>=26) {
             manager.createNotificationChannel(NotificationChannel("standby",L("Uygulama kapalıyken görün","Reachable when closed"),NotificationManager.IMPORTANCE_MIN).apply { setShowBadge(false) })
             manager.createNotificationChannel(NotificationChannel("transfer",getString(R.string.active),NotificationManager.IMPORTANCE_LOW))
@@ -34,6 +29,16 @@ class Androp:Application() {
                 setSound(null,null)
             })
         }
+    }
+    override fun onConfigurationChanged(newConfig:android.content.res.Configuration) {
+        super.onConfigurationChanged(newConfig)
+        readLanguage(newConfig)
+        channels()
+    }
+    override fun onCreate() {
+        super.onCreate()
+        readLanguage(resources.configuration)
+        channels()
         scope.launch { data.ready.first { it }; data.settings.map { it.waiting() }.distinctUntilChanged().collect { syncStandby() } }
         scope.launch {
             data.ready.first { it }

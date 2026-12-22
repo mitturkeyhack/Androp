@@ -17,10 +17,14 @@ Android 7 ve üzeri cihazlarda telefonlar arası aktarım Google Play hizmetleri
 
 ## 2.0.0
 
-- Yeni açılış: parçacıklar toparlanıp logoyu ve Androp yazısını örüyor, titreşimle birlikte.
+- Yeni açılış ve suyun birleşmesini hissettiren titreşimler.
 - Uygulama kapalıyken de görün: güvendiğin cihazların isteği bildirime geliyor.
 - İngilizce eklendi; dil telefonun diline göre seçiliyor.
 - Sık gönderdiğin cihazlar telefonun paylaş menüsünde doğrudan çıkıyor.
+> - A new opening you can feel, drop by drop.
+> - Reachable even when the app is closed.
+> - Androp now speaks English.
+
 - İlk kez açanlar için üç sahneli tanıtım, ad ve renk seçimi. Ayarlar'dan yeniden izlenebiliyor.
 
 ## 1.9.1

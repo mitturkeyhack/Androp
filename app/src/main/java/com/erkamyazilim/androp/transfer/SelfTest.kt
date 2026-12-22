@@ -122,8 +122,9 @@ suspend fun Androp.selfTest():String {
         "sahte kimlik soruldu, gerçek cihaz tanındı"
     }
     step("uygulama kapalıyken") {
-        suspend fun offer(code:Byte):Stage { val row=withContext(Dispatchers.IO) { make("s-arka$code.bin",2000) }; join(listOf(row),code); delay(1500); return b.current.stage }
-        b.permitted=false; b.foreground=false
+        var app0=false
+        suspend fun offer(code:Byte):Stage { val row=withContext(Dispatchers.IO) { make("s-arka$code.bin",2000) }; a.reset(); b.reset(); delay(100); link(code); a.shared.value=listOf(row); a.state.value=State(Stage.Pick,Peer("uç-b","B",0,me)); if(!b.allow(Peer("uç-a","A",0,me),true)) return Stage.Home; b.connected("uç-a"); a.connected("uç-b"); delay(1500); return b.current.stage }
+        b.permitted=false; b.foreground=false; app0=standby; standby=true
         val key=newKey(); data.change { it.copy(back=BACK_TRUSTED,auto=true,trusted=mapOf(me to TrustedDevice("A",key=key)),keys=mapOf(me to newKey())) }
         check(offer(6)==Stage.Home) { "taklitçi ${b.current.stage}" }
         data.change { it.copy(keys=mapOf(me to key)) }
@@ -132,7 +133,7 @@ suspend fun Androp.selfTest():String {
         check(offer(8)==Stage.Offer) { "elle onay ${b.current.stage}" }
         val asked=manager.activeNotifications.any { it.id==2 }
         b.accept(false); wait("bitiş") { b.current.stage==Stage.Done || b.current.stage==Stage.Home }
-        b.permitted=true; b.foreground=true
+        b.permitted=true; b.foreground=true; standby=app0
         "taklitçi sessizce geri çevrildi, güvenilen alındı, bildirim=$asked"
     }
     a.reset(); b.reset(); a.engine.loop=null; b.engine.loop=null

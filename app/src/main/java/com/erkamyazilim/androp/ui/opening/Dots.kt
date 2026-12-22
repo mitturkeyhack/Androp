@@ -40,11 +40,11 @@ fun logoGrains(shape:LogoShape,size:Float,arrows:Boolean)=grains { c ->
     c.drawPath(shape.drop.asAndroidPath(),p); if(arrows) c.drawPath(shape.arrows.asAndroidPath(),p)
 }!!
 
-/** Noktaları saydamlık, renk ve boya göre kümeleyip tek seferde çizer; 960 ayrı çizim yerine ~30. */
+/** Noktaları saydamlık, renk ve boya göre kümeler; aynı boyayla art arda çizilen daireleri ekran kartı tek işte toplar. */
 class Grains {
     private val store=Array(5*2*3) { FloatArray(GRAINS*2) }
     private val counts=IntArray(30)
-    private val paint=Paint(Paint.ANTI_ALIAS_FLAG).apply { strokeCap=Paint.Cap.ROUND; style=Paint.Style.STROKE }
+    private val paint=Paint(Paint.ANTI_ALIAS_FLAG).apply { style=Paint.Style.FILL }
     /** [place] konumu [out] dizisine yazar: x, y, yarıçap, saydamlık. */
     fun draw(scope:DrawScope,t:Float,color:Color,place:(i:Int,u:Float,a:Float,k:Float,out:FloatArray)->Unit) {
         counts.fill(0)
@@ -62,8 +62,9 @@ class Grains {
             for(slot in 0 until 30) if(counts[slot]>0) {
                 val alpha=(slot/6+.75f)/5
                 paint.color=(if(slot/3%2==1) Color(0xFFBDEAFF) else color).copy(alpha=alpha.coerceAtMost(1f)).toArgb()
-                paint.strokeWidth=1.7f+slot%3*.55f
-                c.nativeCanvas.drawPoints(store[slot],0,counts[slot],paint)
+                // drawPoints bazı ekran sürücülerini çökertiyor; daireler aynı boyayla zaten tek seferde toplanıyor.
+                val r=(1.7f+slot%3*.55f)/2; val row=store[slot]
+                for(n in 0 until counts[slot] step 2) c.nativeCanvas.drawCircle(row[n],row[n+1],r,paint)
             }
         }
     }

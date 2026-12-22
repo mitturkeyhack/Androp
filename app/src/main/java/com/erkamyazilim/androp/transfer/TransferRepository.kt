@@ -72,6 +72,10 @@ class TransferRepository(val app:Androp) {
         }
     },app.scope)
     private var ending=""
+    /** Uygulama kapalıyken yalnızca kanıtlı cihaza açılan bağlantı: kanıt gelmeden hiçbir soru yanıtlanmaz. */
+    private var gated=false
+    /** Kopan aktarım kanıtlı başladıysa yeniden bağlanan da kanıt göstermelidir. */
+    private var proofNeeded=false
     private fun removePeerId(id:String) { if(current.peer==null) current=current.copy(peers=current.peers.filterNot { it.id==id }) }
     val estimate=MutableStateFlow<List<String>?>(null)
     val preparation=MutableStateFlow("")
@@ -133,6 +137,7 @@ class TransferRepository(val app:Androp) {
     }
     fun allow(p:Peer,inbound:Boolean):Boolean {
         if(current.stage==Stage.Home && inbound && current.peer==null && !group.active && (permitted && config.enabled || app.standby && config.admits(p.id))) {
+            gated=!(permitted && config.enabled) && config.back!=BACK_ALL
             current=State(peer=p,incoming=true)
             scan()
             return true
@@ -187,6 +192,7 @@ class TransferRepository(val app:Androp) {
     }
     fun receive(m:Message) {
         val peer=current.peer ?: return
+        if(m.type!="hello" && current.incoming && !current.verified && (gated || proofNeeded && current.stage==Stage.Lost)) { if(current.stage==Stage.Lost) reset(true) else cancel(); return }
         when(m.type) {
             "hello" -> if(m.deviceId!=peer.id) reset() else {
                 theirs=m.block
@@ -214,8 +220,6 @@ class TransferRepository(val app:Androp) {
                 timeout?.cancel()
                 transfer=m.transferId
                 manifest=m.items
-                // Güvenilen bir cihazın kimliğini kopyalayan, uygulama kapalıyken ekrana bildirim bile düşüremez.
-                if(!(permitted && config.enabled) && config.back!=BACK_ALL && !current.verified) { cancel(); return }
                 if(manifest.any { it.note.isNotEmpty() && (it.kind!="file" || it.size>NOTE_LIMIT || it.note.length>200) }) return fail()
                 sending=scope.launch {
                     val skip=withContext(Dispatchers.IO) { manifest.filter(received::has) }
@@ -225,7 +229,12 @@ class TransferRepository(val app:Androp) {
                     if(config.auto && current.verified && config.trusted[peer.id]?.auto==true) accept(false)
                     else {
                         haptic.play("offer")
-                        if(!foreground) app.notifyOffer(current)
+                        if(!foreground) {
+                            // Bildirim gösterilemiyorsa istek görünmez kalır; gönderen boşuna beklemesin.
+                            if(!androidx.core.app.NotificationManagerCompat.from(app).areNotificationsEnabled()) { cancel(); return@launch }
+                            app.notifyOffer(current)
+                        }
+                        timeout=scope.launch { delay(180000); if(current.stage==Stage.Offer) cancel() }
                     }
                 }
             }
@@ -276,6 +285,7 @@ class TransferRepository(val app:Androp) {
         val key=if(trust) newKey() else ""
         if(trust) data.change { it.copy(trusted=it.trusted+(p.id to TrustedDevice(p.name,key=key))) }
         app.clearOffer()
+        timeout?.cancel()
         engine.send(Message("accept",transfer,paused=current.paused,completed=saved.toList(),skip=current.skipped.map { it.id },key=key))
         begin()
     }
@@ -514,7 +524,8 @@ class TransferRepository(val app:Androp) {
         freshReader()
         // Uygulama arkadayken de yeniden bağlanabilsin; bildirim zaten açık.
         if(!permitted && !foreground) permitted=radios.state.value.ready
-        current=current.copy(stage=Stage.Lost,connected=false,bytes=current.safe,attempt=0)
+        proofNeeded=current.verified
+        current=current.copy(stage=Stage.Lost,connected=false,verified=false,bytes=current.safe,attempt=0)
         engine.client.disconnectFromEndpoint(id)
         haptic.play("error")
         scan()
@@ -546,6 +557,7 @@ class TransferRepository(val app:Androp) {
         freshReader()
         theirs=0
         block=BLOCK
+        gated=false; proofNeeded=false
         val id=current.peer?.endpoint
         // Çoklu gönderimde sıradaki kişiler hâlâ yakında; listeyi koru ki yeniden aranmasınlar.
         current=State(peers=if(group.active) current.peers.filterNot { it.endpoint==id } else emptyList())

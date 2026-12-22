@@ -29,6 +29,7 @@ class Model(app:Application):AndroidViewModel(app) {
 class MainActivity:ComponentActivity() {
     private val model by viewModels<Model>()
     private val app get()=application as Androp
+    private var loading:Job?=null
     override fun onCreate(savedInstanceState:Bundle?) {
         super.onCreate(savedInstanceState)
         readLanguage(resources.configuration)
@@ -41,7 +42,12 @@ class MainActivity:ComponentActivity() {
     override fun onNewIntent(intent:Intent) { super.onNewIntent(intent); receiveShare(intent) }
     @Suppress("DEPRECATION")
     private fun receiveShare(intent:Intent) {
-        app.repo.aim.value=intent.getStringExtra("android.intent.extra.shortcut.ID")?.takeIf { it.startsWith("peer-") }?.removePrefix("peer-")
+        // Hedef, içerikle birlikte ve ondan sonra yazılır: eski dosya yeni kişiye gitmesin.
+        val aim=intent.getStringExtra("android.intent.extra.shortcut.ID")?.takeIf { it.startsWith("peer-") }?.removePrefix("peer-")
+        fun share(load:()->List<Item>) {
+            loading?.cancel(); app.repo.aim.value=null; app.repo.shared.value=emptyList()
+            loading=app.scope.launch { val rows=withContext(Dispatchers.IO) { load() }; app.repo.shared.value=rows; if(rows.isNotEmpty()) app.repo.aim.value=aim }
+        }
         if(BuildConfig.DEBUG) {
             val demo=intent.getStringExtra("androp_demo")
             if(demo!=null) { model.repo.demo(demo); return }
@@ -49,7 +55,7 @@ class MainActivity:ComponentActivity() {
         // Tarayıcıdan ya da başka uygulamadan paylaşılan bağlantı ve yazılar.
         val words=intent.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString()?.trim().orEmpty()
         if(intent.action==Intent.ACTION_SEND && words.isNotEmpty() && !intent.hasExtra(Intent.EXTRA_STREAM)) {
-            model.repo.scope.launch { model.repo.shared.value=listOf(withContext(Dispatchers.IO) { app.noteItem(words) }) }
+            share { listOf(app.noteItem(words)) }
             return
         }
         val uris=when(intent.action) {
@@ -57,12 +63,7 @@ class MainActivity:ComponentActivity() {
             Intent.ACTION_SEND_MULTIPLE -> intent.getParcelableArrayListExtra<Uri>(Intent.EXTRA_STREAM).orEmpty()
             else -> return
         }
-        val repo=model.repo
-        repo.scope.launch {
-            repo.shared.value=withContext(Dispatchers.IO) {
-                uris.filter { it.scheme=="content" && it.authority!="$packageName.files" }.mapNotNull { runCatching { document(it) }.getOrNull() }
-            }
-        }
+        share { uris.filter { it.scheme=="content" && it.authority!="$packageName.files" }.mapNotNull { runCatching { document(it) }.getOrNull() } }
     }
     override fun onResume() {
         super.onResume()
@@ -70,9 +71,12 @@ class MainActivity:ComponentActivity() {
         model.repo.haptic.view=window.decorView
         app.syncStandby()
         app.manager.cancel(3)
+        app.clearOffer()
     }
     override fun onPause() {
         model.repo.foreground=false
+        // İstek ekrandayken çıkılırsa bildirimde kalsın.
+        if(!isChangingConfigurations && model.repo.current.stage==Stage.Offer) app.notifyOffer(model.repo.current)
         if(!model.repo.group.active && model.repo.current.stage!=Stage.Lost) model.repo.permitted=false
         model.repo.scan()
         model.repo.haptic.view=null

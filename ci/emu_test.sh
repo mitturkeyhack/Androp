@@ -43,10 +43,11 @@ PY
 )
   if [ -n "$c" ]; then adb shell input tap $c; echo "tap '$1' -> $c" >> "$OUT/steps.txt"; sleep 1; elif [ "${2:-}" != quiet ]; then echo "BULUNAMADI '$1'" >> "$OUT/steps.txt"; fi
 }
-( adb shell screenrecord --time-limit 60 /sdcard/acilis.mp4 ) & sleep 1
+( adb shell screenrecord --time-limit 45 /sdcard/acilis.mp4 ) & sleep 1
 adb shell am start -W -n $PKG/.MainActivity > "$OUT/start.txt" 2>&1
-sleep 5; dismiss; shot 01-acilis 1; orta; shot 01-iphone 2; orta; shot 01-kilitli 3; shot 01-kabul 2; orta; sleep 2
-shot 01-ad 1; adb shell input text Sadullah; sleep 2; shot 01-ad-yazili 1; adb shell input keyevent 66; shot 01-damlalar 5; sleep 5; shot 01-hazirsin 1; wait
+canli(){ adb shell echo ok 2>/dev/null | grep -q ok || { echo "KALDI: emülatör öldü ($1)" | tee -a "$OUT/steps.txt"; exit 1; }; }
+sleep 5; canli splash; shot 01-acilis 1; canli sahne1; orta; shot 01-iphone 2; orta; shot 01-kilitli 3; shot 01-kabul 2; orta; sleep 2; canli sahneler
+shot 01-ad 1; adb shell input text Sadullah; sleep 2; shot 01-ad-yazili 1; adb shell input keyevent 66; shot 01-damlalar 5; sleep 5; shot 01-hazirsin 1; canli damla; wait
 adb pull /sdcard/acilis.mp4 "$OUT/acilis.mp4" >/dev/null 2>&1
 # Fotoğraf ve bildirim izni bilerek reddedilir: uygulama yine de açılmalı.
 orta; shot 01b-izin-penceresi 3

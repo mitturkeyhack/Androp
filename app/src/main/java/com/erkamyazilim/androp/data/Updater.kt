@@ -10,7 +10,9 @@ import kotlinx.coroutines.flow.*
 import kotlinx.serialization.Serializable
 
 /** Yayın dalındaki duyuru. Yalnızca testi geçen sürüm buraya yazılır. */
-@Serializable data class Release(val code:Int=0,val name:String="",val size:Long=0,val sha256:String="",val notes:List<String> = emptyList())
+@Serializable data class Release(val code:Int=0,val name:String="",val size:Long=0,val sha256:String="",val notes:List<String> = emptyList(),
+    /** Yeniliklerin İngilizcesi. */
+    val en:List<String> = emptyList()) { val news get()=if(turkish || en.isEmpty()) notes else en }
 
 /** Duyuru bozuk ya da yarım geldiyse null. */
 fun announced(text:String):Release? = runCatching { codec.decodeFromString(Release.serializer(),text) }.getOrNull()?.takeIf {

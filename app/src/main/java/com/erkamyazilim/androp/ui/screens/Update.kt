@@ -65,7 +65,7 @@ fun waterLine(p:Float)=39.5f-39.5f*p.coerceIn(0f,1f)
             Heading(L("Yeni sürüm hazır","Update ready"),22)
             Caption("Androp ${r.name} · ${megabytes(r.size)}"+if(s.phase==Fetch.offer && updater.metered) L(" · mobil verinle iner"," · Uses mobile data") else "")
             FillingDrop(s.progress,s.phase==Fetch.ready,Modifier.padding(vertical=8.dp))
-            r.notes.take(3).forEach { Text(it.take(90),Modifier.fillMaxWidth(),color=muted,fontSize=14.sp,lineHeight=19.sp,textAlign=TextAlign.Center) }
+            r.news.take(3).forEach { Text(it.take(90),Modifier.fillMaxWidth(),color=muted,fontSize=14.sp,lineHeight=19.sp,textAlign=TextAlign.Center) }
             if(s.error.isNotEmpty()) Text(s.error,Modifier.fillMaxWidth(),color=ink,fontSize=14.sp,lineHeight=19.sp,textAlign=TextAlign.Center)
             Spacer(Modifier.height(4.dp))
             when(s.phase) {

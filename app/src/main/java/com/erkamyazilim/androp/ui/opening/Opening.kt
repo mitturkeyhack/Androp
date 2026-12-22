@@ -10,6 +10,7 @@ import androidx.compose.foundation.shape.*
 import androidx.compose.foundation.text.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.*
 import androidx.compose.ui.draw.*
 import androidx.compose.ui.focus.*
@@ -117,23 +118,24 @@ private fun DrawScope.splash(k:Kit,t:Float,spot:Offset?,spotSize:Float) {
     val k=kit(); val ctx=LocalContext.current; val focus=LocalFocusManager.current
     val still=remember { android.provider.Settings.Global.getFloat(ctx.contentResolver,"animator_duration_scale",1f)==0f }
     // 0 toparlanma, 1 sahneler, 2 ad, 3 hazır
-    var stage by remember { mutableIntStateOf(if(still) 1 else 0) }
-    var t by remember { mutableFloatStateOf(if(still) 2f else 0f) }
+    // Telefon döndürülünce kaldığı yerden sürer.
+    var stage by rememberSaveable { mutableIntStateOf(if(still) 1 else 0) }
+    var dest by rememberSaveable { mutableIntStateOf(0) }
+    var t by remember { mutableFloatStateOf(when(stage) { 0->0f; 1->2f; 2->1f; else->12f }) }
     var clock by remember { mutableFloatStateOf(0f) }
-    var page by remember { mutableFloatStateOf(0f) }
-    var dest by remember { mutableIntStateOf(0) }
+    var page by remember { mutableFloatStateOf(dest.toFloat()) }
     var from by remember { mutableFloatStateOf(0f) }
     var move by remember { mutableFloatStateOf(1f) }
     var local by remember { mutableFloatStateOf(0f) }
-    var name by remember { mutableStateOf("") }
-    var color by remember { mutableIntStateOf(tone.coerceIn(0,5)) }
+    var name by rememberSaveable { mutableStateOf("") }
+    var color by rememberSaveable { mutableIntStateOf(tone.coerceIn(0,5)) }
     var old by remember { mutableStateOf<FloatArray?>(null) }
     var letters by remember { mutableStateOf<FloatArray?>(null) }
     var written by remember { mutableFloatStateOf(0f) }
     val tones=palette
     LaunchedEffect(name) { val next=withContext(Dispatchers.Default) { wordGrains(name.trim(),k.face,57f) }; if(next!=null || letters!=null) { old=letters; letters=next; written=0f } }
     fun page(n:Int) { if(n in 0..2 && n!=dest) { haptics.beat(10,.38f); from=page; dest=n; move=0f } }
-    fun naming() { haptics.beat(10,.38f); stage=2; t=0f }
+    fun naming() { haptics.beat(10,.38f); stage=2; t=if(still) 1f else 0f }
     fun forward() {
         when(stage) {
             0 -> if(t<1.7f) t=1.7f
