@@ -15,6 +15,7 @@ class Androp:Application() {
     val scope=CoroutineScope(SupervisorJob()+Dispatchers.Main.immediate)
     val data by lazy { Data(this,scope) }
     val repo by lazy { TransferRepository(this) }
+    val web by lazy { WebShare(this) }
     override fun onCreate() {
         super.onCreate()
         if(sdk>=26) {
@@ -54,6 +55,7 @@ class Actions:BroadcastReceiver() {
     override fun onReceive(context:Context,intent:Intent) {
         val repo=(context.applicationContext as Androp).repo
         when(intent.action) {
+            "web-stop" -> repo.app.web.stop()
             "toggle" -> repo.pause()
             "accept" -> repo.accept(false)
             "reject","cancel" -> repo.cancel()

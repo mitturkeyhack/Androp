@@ -73,7 +73,8 @@ class TransferRepository(val app:Androp) {
     fun warn(id:Int) { messages.tryEmit(id) }
     fun fail() { haptic.play("error"); warn(R.string.error); cancel() }
     fun scan() {
-        val home=current.stage==Stage.Home && current.peer==null
+        // Androp Web açıkken arama durur: ikisi aynı Wi‑Fi radyosunu paylaşır.
+        val home=current.stage==Stage.Home && current.peer==null && !app.web.running
         val retrying=current.stage==Stage.Lost && !current.connected
         engine.scan(permitted && ((home && config.enabled) || (retrying && current.incoming)),
             permitted && ((home && config.enabled) || (retrying && !current.incoming)))
@@ -499,6 +500,17 @@ fun TransferRepository.demo(mode:String) {
     scope.launch {
         data.ready.first { it }
         val peer=Peer("demo","Demo cihaz",0,"demo")
+        if(mode.startsWith("web")) {
+            val rows=withContext(Dispatchers.IO) { app.webMedia("photo") }
+            when(mode) {
+                "web-stop" -> app.web.stop()
+                "web-move" -> { app.web.stop(); demoTab.send(5) }
+                "web-to" -> { app.web.start("to",rows,listOf(Item("WhatsApp",1,"app",pkg="com.whatsapp"),Item("Spotify",1,"app",pkg="com.spotify.music"))); demoTab.send(5) }
+                "web-from" -> { app.web.start("from",emptyList()); demoTab.send(5) }
+                else -> { app.web.start("web",rows); demoTab.send(6) }
+            }
+            return@launch
+        }
         if(mode.startsWith("search")) {
             val peers=listOf("Sadullah","SM-X520","Redmi Note 8","Huawei Y7","Galaxy A35","Sadullah'ın Galaxy Tab S10 FE").mapIndexed { i,name -> Peer("demo$i",name,i,"demo$i") }
             state.value=when(mode) {

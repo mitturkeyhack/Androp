@@ -1,0 +1,715 @@
+<!doctype html>
+<html lang="tr">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Androp Web</title>
+<style>
+:root{color-scheme:dark;--blue:#4DA3FF;--ink:#EAF3FF;--mut:#93A4BD;--glass:rgba(160,200,255,.05);--line:rgba(160,200,255,.10);background:#060B16;color:var(--ink);font:15px/1.45 system-ui}
+*{box-sizing:border-box;min-width:0}
+[hidden],:empty.notice{display:none!important}
+body{margin:auto;max-width:1000px;padding:max(18px,env(safe-area-inset-top)) max(16px,env(safe-area-inset-right)) max(32px,env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left));overflow-wrap:anywhere}
+header,.row,.actions,.brand,.badge,button,a,.icon{display:flex;align-items:center;gap:10px}
+header{justify-content:space-between;border-bottom:1px solid var(--line);padding-bottom:18px;margin-bottom:24px}
+.brand{font-size:24px;font-weight:730;letter-spacing:-1px;gap:6px}
+.badge,button,a,.icon{background:var(--glass);border:1px solid var(--line);border-radius:99px;justify-content:center}
+.badge{padding:7px 12px;font-size:13px;gap:8px;color:var(--mut)}
+.badge:before{content:'';width:7px;height:7px;border-radius:50%;background:currentColor;flex:none}
+.online:before{color:#57deb5;box-shadow:0 0 10px #57deb555}
+.online{color:var(--ink)}
+button,a,summary{font:600 14px/1.35 system-ui;color:var(--blue);min-height:44px;cursor:pointer;text-decoration:none;padding:10px 15px;text-align:center;-webkit-tap-highlight-color:transparent}
+button:disabled{opacity:.48;cursor:default}
+button:active,a:active{filter:brightness(.83)}
+:focus-visible{outline:3px solid #aed6ff;outline-offset:-3px}
+@media(hover:hover){button:enabled:hover,a:hover{border-color:var(--blue);filter:brightness(1.1)}}
+.primary{background:var(--blue);color:#04101F;min-height:48px;font-weight:700}
+.wide{width:100%}
+svg{flex:none}
+.icon{width:44px;height:44px;border-radius:15px;background:#4da3ff16;color:var(--blue);flex:none}
+h1,h2,h3,p{margin:0}
+h1{font-size:clamp(22px,4vw,30px);letter-spacing:-.8px;line-height:1.2}
+h2{font-size:20px;letter-spacing:-.45px}
+p,small,ol{color:var(--mut);font-size:14px;font-weight:400}
+small{display:block;font-size:13px;margin-top:2px}
+.stack,.columns,.grid{display:grid;gap:16px}
+.columns{align-items:start}.stack{grid-template-columns:minmax(0,1fr)}
+.card{padding:20px;border-radius:24px;background:#0E1626;border:1px solid var(--line);box-shadow:0 12px 35px #0001}
+.center{text-align:center}
+#gate{margin:clamp(32px,12vh,132px) auto 0;max-width:440px;padding:24px 16px 36px;background:radial-gradient(ellipse at top,#122643,transparent 70%),#0E1626}
+#code{font-size:54px;letter-spacing:.19em;padding-left:.19em;color:var(--blue);line-height:1.2;font-variant-numeric:tabular-nums}
+canvas{display:block;width:100%;max-width:320px;margin:auto;height:auto}
+#intro{margin-bottom:22px}
+#intro canvas{max-width:270px}
+.grow,.actions>*{flex:1}
+.row>a,.row>button{flex:none;max-width:55%}
+.line{padding:9px 0;border-top:1px solid var(--line);font-size:14px}
+summary{text-align:left;padding:12px 0}
+ol{padding-left:22px;margin:4px 0}
+li+li{margin-top:7px}
+.grid{grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+.gallery{max-height:330px;overflow:auto;scrollbar-width:thin;scrollbar-color:#324967 transparent;border-radius:14px}
+.tile{position:relative;background:var(--glass);border-radius:13px;overflow:hidden}
+.open{width:100%;aspect-ratio:1;position:relative;border:0;background:none;color:inherit;flex-direction:column;padding:5px;border-radius:12px}
+.open span{max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:12px}
+.tile img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;background:#101e33}
+.select{position:absolute;right:0;top:0;width:44px;height:44px;padding:0;background:none;border:0}
+.select:after{content:'';width:20px;height:20px;border-radius:50%;border:2px solid #fff;background:#06132966;box-shadow:0 1px 5px #0006}
+.select[aria-pressed=true]:after{content:'✓';background:var(--blue);color:#04101F}
+.tile.chosen{box-shadow:inset 0 0 0 3px var(--blue)}
+.chosen img{padding:3px;background:var(--blue);border-radius:13px}
+.list{grid-template-columns:1fr}
+.list .open{aspect-ratio:auto;flex-direction:row;justify-content:flex-start;padding:8px 46px 8px 10px;height:56px}
+.grid:not(.list) .loaded span{display:none}.list img{position:static;order:-1;width:40px;height:40px;border-radius:9px}
+.list .select{top:6px}
+.switch{padding:0;width:44px}
+.choice{border-radius:18px;text-align:left;justify-content:flex-start;color:var(--ink);padding:14px;font-size:16px}
+#drop{border-radius:20px;border:1.5px dashed #4da3ff77;background:#4da3ff09;flex-direction:column;padding:34px 12px;color:var(--ink);font-size:16px}
+#drop.over{background:#4da3ff30}
+#drop small,.good{color:var(--blue)}
+.notice,.bad{color:#ffb6ab}
+#lost{position:sticky;top:env(safe-area-inset-top);z-index:3;background:#442530;text-align:center;border-radius:18px;padding:12px;margin-bottom:12px}
+progress{width:100%;height:8px;border:0;border-radius:9px;overflow:hidden;appearance:none;background:#22314a}
+progress::-webkit-progress-bar{background:#22314a}
+progress::-webkit-progress-value{background:var(--blue)}
+#files{max-height:290px;overflow:auto}
+#viewer{position:fixed;inset:0;z-index:5;background:#060b16;display:flex;flex-direction:column;gap:12px;padding:max(16px,env(safe-area-inset-top)) 16px max(16px,env(safe-area-inset-bottom))}
+#full{object-fit:contain;min-height:0;flex:1;width:100%}
+#filename{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#save{align-self:center;min-width:160px}
+@media(min-width:560px){.grid:not(.list){grid-template-columns:repeat(4,minmax(0,1fr))}.gallery{max-height:368px}}
+@media(min-width:800px){.columns{grid-template-columns:1fr 1fr;gap:20px}body{padding:28px 20px}#intro{display:flex;align-items:center;justify-content:space-between;text-align:left}#intro canvas{margin:0;order:1}.card{padding:24px}#intro{margin-bottom:12px}
+#send.split{grid-template-columns:1fr 1fr;align-items:start}
+#send.split #queue{border-left:1px solid var(--line);padding-left:22px}}
+@media(max-width:400px){.card{padding:14px}.row,.actions{gap:7px}button,a{padding:9px 11px;font-size:13px}.icon{width:38px;height:38px}h2{font-size:18px}.brand{font-size:21px}}
+</style>
+<header>
+<div class="brand"><svg width="36" height="36" viewBox="0 0 40 40" aria-hidden="true"><path fill="#4DA3FF" d="M20 2C17 7 6 15 6 24a14 14 0 0 0 28 0C34 15 23 7 20 2Z"/><path fill="none" stroke="#04101F" stroke-width="2.7" stroke-linejoin="round" stroke-linecap="round" d="M13 23a7.2 7.2 0 0 1 12-5l2 2m0-5v5h-5M27 25a7.2 7.2 0 0 1-12 5l-2-2m0 5v-5h5"/></svg>Androp</div>
+<span class="badge" id="status" role="status">Bağlanıyor</span>
+</header>
+<div id="lost" class="notice" role="alert"></div>
+<main>
+<section class="card stack center" id="gate" aria-live="polite">
+<canvas width="960" height="450" aria-hidden="true"></canvas>
+<h1 id="prompt">Bağlanıyor</h1><b id="code"></b>
+<p id="hint" hidden>Onay gelince sayfa kendiliğinden açılır</p>
+<button id="again" class="primary" hidden>Yeniden dene</button>
+</section>
+<div id="room" hidden>
+<div class="center" id="intro"><h1 id="title"></h1></div>
+<div class="columns" id="layout">
+<div id="incoming" class="stack"></div>
+<section id="send" class="card stack">
+<div id="choices" class="stack"></div>
+<button id="drop" hidden>Telefona göndermek için dosyaları buraya bırak<small>ya da dokunup seç</small></button>
+<div id="queue" class="stack" hidden>
+<h2 id="result" role="status"></h2>
+<progress id="progress" aria-label="Gönderim"></progress>
+<div><b id="stats"></b><small id="eta"></small></div>
+<p id="keep" hidden>Bitene kadar bu sayfayı açık tut</p>
+<button id="start" class="primary"></button>
+<button id="retry" hidden>Başarısızları yeniden dene</button>
+<div id="files"></div>
+</div>
+</section>
+</div>
+</div>
+</main>
+<div id="viewer" role="dialog" aria-modal="true" aria-labelledby="filename" hidden>
+<div class="row"><b class="grow" id="filename"></b><button id="close" class="switch" aria-label="Kapat"></button></div>
+<img id="full" alt="Fotoğraf"><p class="center" id="press">Kaydetmek için fotoğrafa basılı tut</p>
+<a class="primary" id="save" download>İndir</a>
+</div>
+<script>
+'use strict'
+const $=id=>document.getElementById(id)
+function el(tag,cls='',text=''){
+  const n=document.createElement(tag)
+  n.className=cls
+  n.textContent=text
+  return n
+}
+function button(label,fn,cls=''){
+  const b=el('button',cls,label)
+  b.onclick=fn
+  return b
+}
+function link(label,url){
+  const a=el('a','',label)
+  a.href=url
+  return a
+}
+const I={tel:'<rect x="6" y="2" width="12" height="20" rx="3"/><path d="M11 18.5h2"/>',up:'<path d="M12 19V5M6 11l6-6 6 6"/>',down:'<path d="M12 5v14M6 13l6 6 6-6"/>',foto:'<rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="9" cy="10" r="1.6"/><path d="M4 18l6-5 4 3 3-3 4 4"/>',vid:'<rect x="3" y="5" width="13" height="14" rx="3"/><path d="M16 10l5-3v10l-5-3"/>',doc:'<path d="M6 3h8l5 5v13H6zM14 3v5h5"/>',kisi:'<circle cx="12" cy="8" r="4"/><path d="M4 21c1-5 4-7 8-7s7 2 8 7"/>',app:'<rect x="3" y="3" width="7" height="7" rx="2"/><rect x="14" y="3" width="7" height="7" rx="2"/><rect x="3" y="14" width="7" height="7" rx="2"/><rect x="14" y="14" width="7" height="7" rx="2"/>',web:'<rect x="2" y="4" width="20" height="16" rx="3"/><path d="M2 9h20"/>'};
+Object.assign(I,{close:'<path d="M6 6l12 12M6 18L18 6"/>',list:'<path d="M4 6h16M4 12h16M4 18h16"/>',upload:'<path d="M12 16V3m-6 6 6-6 6 6M4 15v5h16v-5"/>'})
+const names={photo:'Fotoğraflar',video:'Videolar',file:'Belgeler',contact:'Kişiler'}
+function icon(key){
+  const box=el('span','icon')
+  const id=({photo:'foto',video:'vid',file:'doc',contact:'kisi'})[key]||key
+  box.innerHTML='<svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">'+I[id]+'</svg>'
+  return box
+}
+function heading(key,title,desc){
+  const row=el('div','row'),text=el('div','grow')
+  text.append(el('h2','',title),el('small','',desc))
+  row.append(icon(key),text)
+  return row
+}
+const number=n=>n.toLocaleString('tr-TR',{maximumFractionDigits:1})
+function size(n){
+  let i=0
+  while(n>=1024&&i<4){n/=1024;i++}
+  return number(n)+' '+['B','KB','MB','GB','TB'][i]
+}
+const ua=navigator.userAgent,touch=navigator.maxTouchPoints>0
+const ipad=/iPad/.test(ua)||(/Mac/.test(ua)&&navigator.maxTouchPoints>1)
+const ios=ipad||/iPhone|iPod/.test(ua)
+const device=ipad?'iPad':ios?'iPhone':/Android/.test(ua)?'Android':/Mac/.test(ua)?'Mac':'Bilgisayar'
+let mode='',rev=null,approved=false
+const canvas=document.querySelector('canvas'),ctx=canvas.getContext('2d')
+const motion=matchMedia('(prefers-reduced-motion: reduce)'),compact=matchMedia('(max-width: 600px)')
+const mix=(a,b,u)=>a+(b-a)*u
+function smooth(t,a,b){
+  const u=Math.max(0,Math.min(1,(t-a)/(b-a)))
+  return u*u*(3-2*u)
+}
+function paint(t){
+  const c=ctx,blue='#4da3ff',night='#060b16'
+  c.setTransform(3,0,0,3,0,0)
+  c.clearRect(0,0,320,150)
+  function box(x,y,w,h,r,color=blue,alpha=1,line=0){
+    c.beginPath()
+    c.moveTo(x+r,y)
+    c.arcTo(x+w,y,x+w,y+h,r)
+    c.arcTo(x+w,y+h,x,y+h,r)
+    c.arcTo(x,y+h,x,y,r)
+    c.arcTo(x,y,x+w,y,r)
+    c.closePath()
+    c.globalAlpha=alpha
+    if(line){c.lineWidth=line;c.strokeStyle=color;c.stroke()}
+    else{c.fillStyle=color;c.fill()}
+  }
+  function dot(x,y,r,a=1){
+    c.globalAlpha=a;c.fillStyle=blue;c.beginPath();c.arc(x,y,r,0,7);c.fill()
+  }
+  function halo(x,r){
+    const g=c.createRadialGradient(x,75,0,x,75,r)
+    g.addColorStop(0,'rgba(77,163,255,.16)')
+    g.addColorStop(1,'rgba(77,163,255,0)')
+    c.globalAlpha=1;c.fillStyle=g;c.fillRect(x-r,75-r,r*2,r*2)
+  }
+  function phone(x){
+    box(x-21,36,42,78,10,night)
+    box(x-21,36,42,78,10,blue,.07)
+    box(x-21,36,42,78,10,blue,1,2.4)
+    box(x-6,41,12,3,1.5);box(x-6,107,12,2,1)
+  }
+  function photo([x,y,k],a=1){
+    if(a<=.01)return
+    c.save();c.translate(x,y);c.scale(k,k)
+    box(-30,-20,60,40,6,night,a);c.clip()
+    box(-30,-20,60,40,6,blue,.19*a)
+    dot(-15,-8,5,a)
+    c.globalAlpha=.52*a;c.fill(new Path2D('M-32 12L-13 -2 10 20H-32Z'))
+    c.globalAlpha=a;c.fill(new Path2D('M-17 21L10 -10 32 10V21Z'))
+    c.restore()
+  }
+  halo(49,48);phone(49);halo(240,75)
+  if(compact.matches)phone(240)
+  else{
+    box(188,37,104,76,10,night)
+    box(188,37,104,76,10,blue,.045)
+    box(188,37,104,76,10,blue,1,2.2)
+    box(188,53.1,104,1.8,0)
+    for(let i=0;i<3;i++)dot(198+i*6,46,1.6)
+    box(222,44,58,4,2,blue,.22)
+  }
+  const left=[49,75,.44],right=compact.matches?[240,75,.44]:[240,83,1]
+  const [src,dst]=mode==='from'?[right,left]:[left,right]
+  const [X,Y,k]=dst
+  photo(src);photo(dst,1-smooth(t,0,.09))
+  const tiles=1-smooth(t,.81,.85)
+  for(let i=0;i<24;i++){
+    const d=i*7%24*.012,u=smooth(t,.05+d,.57+d)
+    const x=mix(src[0],X+(i%6*10-25)*k,u)
+    const y=mix(src[1],Y+(Math.floor(i/6)*10-15)*k,u)+Math.sin(Math.PI*u)*(29*Math.sin(i*13)-7)
+    const join=smooth(u,.86,1),a=smooth(u,0,.09)*(1-join)*(.46+i%5*.13)
+    if(a>.01)dot(x,y,1.5+i%4*.55,a)
+    if(join*tiles>.01){
+      c.save();c.beginPath();c.rect(x-5.3*k,y-5.3*k,10.6*k,10.6*k);c.clip()
+      photo(dst,join*tiles);c.restore()
+    }
+  }
+  photo(dst,smooth(t,.8,.85))
+}
+let visible=false,frame,last=0,phase=0
+function animate(now){
+  if(last)phase=(phase+Math.min(100,now-last)/6000)%1
+  last=now;paint(phase);frame=requestAnimationFrame(animate)
+}
+function resume(){
+  cancelAnimationFrame(frame);last=0
+  if(!visible||document.hidden)return
+  if(motion.matches)paint(.6)
+  else frame=requestAnimationFrame(animate)
+}
+new IntersectionObserver(([e])=>{visible=e.isIntersecting;resume()}).observe(canvas)
+motion.onchange=compact.onchange=document.onvisibilitychange=resume
+async function api(path,body){
+  const ctrl=new AbortController(),timer=setTimeout(()=>ctrl.abort(),10000)
+  try{
+    const opts={cache:'no-store',signal:ctrl.signal}
+    if(body)Object.assign(opts,{method:'POST',headers:{'X-Androp':'1','Content-Type':'application/json'},body:JSON.stringify(body)})
+    const res=await fetch('/api/'+path,opts)
+    const data=await res.json()
+    if(!res.ok||data.error)throw Error(data.error||'İstek tamamlanamadı')
+    return data
+  }finally{clearTimeout(timer)}
+}
+let focusBack
+$('close').append(icon('close').firstChild)
+$('press').hidden=!touch
+function preview(item,trigger){
+  focusBack=trigger
+  $('filename').textContent=item.name
+  $('full').src='/d/'+item.i+'?v=1'
+  $('save').href='/d/'+item.i
+  $('viewer').hidden=false
+  document.body.style.overflow='hidden'
+  $('close').focus()
+}
+function closePhoto(){
+  $('viewer').hidden=true
+  $('full').removeAttribute('src')
+  document.body.style.overflow=''
+  if(focusBack)focusBack.focus({preventScroll:true})
+}
+$('close').onclick=closePhoto
+document.onkeydown=e=>{
+  if($('viewer').hidden)return
+  if(e.key==='Escape')closePhoto()
+  if(e.key==='Tab'){
+    e.preventDefault()
+    $(document.activeElement===$('close')?'save':'close').focus()
+  }
+}
+const selected=new Set(),started=new Set(),cards=new Map()
+function download(url){
+  const a=link('',url)
+  a.download='';document.body.append(a);a.click();a.remove()
+}
+function updatePick(){
+  const b=$('pick')
+  if(!b)return
+  b.disabled=!selected.size||b.dataset.busy==='1'
+  b.textContent='Seçilenleri indir'+(selected.size?' ('+selected.size+')':'')
+}
+async function pick(){
+  const b=$('pick'),msg=$('pickError')
+  b.dataset.busy='1';updatePick();msg.textContent=''
+  try{
+    const {url}=await api('pick',{items:[...selected]})
+    if(b.isConnected)download(url)
+  }catch(e){msg.textContent=e.message}
+  finally{b.dataset.busy='';updatePick()}
+}
+function tile(item,web){
+  const {i,kind,name}=item,url='/d/'+i
+  const n=el('div','tile')
+  n.dataset.id=i
+  const open=kind==='photo'?button('',()=>preview(item,open)):link('',url)
+  open.className='open'
+  open.title=name
+  open.setAttribute('aria-label',name+' · '+size(item.bytes))
+  const label=el('span','',name)
+  open.append(icon(kind),label);n.append(open)
+  if(kind==='photo'||kind==='video'){
+    const img=el('img')
+    img.alt='';img.loading='lazy';img.decoding='async'
+    img.onload=()=>{open.querySelector('.icon')?.remove();open.classList.add('loaded')}
+    img.onerror=()=>img.remove()
+    img.src='/t/'+i
+    open.append(img)
+  }
+  if(web){
+    const check=button('',()=>{
+      if(selected.has(i))selected.delete(i)
+      else selected.add(i)
+      sync();updatePick()
+    },'select')
+    check.setAttribute('aria-label',name+' seç')
+    function sync(){
+      n.classList.toggle('chosen',selected.has(i))
+      check.setAttribute('aria-pressed',selected.has(i))
+    }
+    sync();n.append(check)
+  }
+  return n
+}
+function gallery(card,kind,head){
+  const panel=el('div','gallery'),grid=el('div','grid'),more=el('div')
+  const toggle=button('',()=>{grid.classList.toggle('list');switchIcon()},'switch')
+  function switchIcon(){
+    const list=grid.classList.contains('list')
+    toggle.replaceChildren(icon(list?'app':'list').firstChild)
+    toggle.setAttribute('aria-label',list?'Izgara görünümü':'Liste görünümü')
+  }
+  if(!kind||kind==='file'){
+    if(kind)grid.classList.add('list')
+    switchIcon();head.append(toggle)
+  }
+  more.style.minHeight='1px'
+  panel.append(grid,more);card.append(panel)
+  let total=0,generation=0
+  const observer=new IntersectionObserver(entries=>{
+    if(entries.some(e=>e.isIntersecting)&&grid.childElementCount<total)load(false)
+  },{root:panel,rootMargin:'160px'})
+  async function load(refresh){
+    observer.disconnect()
+    const id=++generation
+    more.replaceChildren()
+    const goal=refresh?Math.max(60,grid.childElementCount):grid.childElementCount+60
+    try{
+      let offset=refresh?0:grid.childElementCount
+      do{
+        const data=await api('items?kind='+kind+'&from='+offset+'&n=60')
+        if(id!==generation)return
+        total=data.total
+        for(const item of data.items){
+          const old=grid.children[offset++],key=JSON.stringify(item)
+          if(old?.dataset.key===key)continue
+          const node=tile(item,!kind)
+          node.dataset.key=key
+          if(old)old.replaceWith(node)
+          else grid.append(node)
+        }
+        if(!data.items.length)break
+      }while(offset<Math.min(total,goal))
+      while(grid.childElementCount>total)grid.lastChild.remove()
+      if(grid.childElementCount<total)observer.observe(more)
+    }catch{
+      if(id===generation)more.append(button('Listeyi yeniden yükle',()=>load(refresh)))
+    }
+  }
+  return {refresh:()=>load(true),stop(){generation++;observer.disconnect()}}
+}
+function partsUI(box,parts,web){
+  const counts={}
+  for(const p of parts)counts[p.kind]=(counts[p.kind]||0)+1
+  const next=button('',()=>links.find(a=>!started.has(a.dataset.url))?.click(),'primary wide')
+  const list=el('div'),links=[]
+  function sync(){
+    const left=links.filter(a=>!started.has(a.dataset.url)).length
+    next.disabled=!left
+    next.textContent=!left?'İndirme başlatıldı':left===parts.length&&(web||left===1)?'Tümünü indir':'Sıradaki parçayı indir'
+    for(const a of links)a.textContent=started.has(a.dataset.url)?'✓ İndir':'İndir'
+  }
+  for(const p of parts){
+    const count=counts[p.kind]
+    const row=el('div','row line'),a=link('İndir',p.url)
+    a.download='';a.dataset.url=p.url
+    a.onclick=()=>{started.add(p.url);sync()}
+    links.push(a)
+    row.append(el('span','grow',(web?names[p.kind]+' · ':'')+'Parça '+p.part+' / '+count+' · '+size(p.bytes)),a)
+    list.append(row)
+  }
+  sync()
+  if(web){
+    const actions=el('div','actions'),b=button('Seçilenleri indir',pick)
+    b.id='pick'
+    if(parts.length)actions.append(next)
+    actions.append(b)
+    const msg=el('p','notice');msg.id='pickError';msg.setAttribute('role','alert')
+    box.append(actions,msg);updatePick()
+    if(parts.length){
+      const details=el('details')
+      details.append(el('summary','',parts.length+' parça · Her dokunuşta bir parça iner'),list)
+      box.append(details)
+    }
+  }else if(parts.length){box.append(next);if(parts.length>1)box.append(list)}
+}
+function makeCard(kind){
+  const card=el('section','card stack'),head=heading(kind||'down',names[kind]||'Telefondan gelenler','')
+  card.append(head)
+  const controls=el('div','stack')
+  if(kind==='contact'){
+    const add=link('Tüm kişileri ekle','#')
+    add.className='primary';add.hidden=true
+    card.append(add)
+    async function refresh(){
+      try{
+        const data=await api('items?kind=contact&from=0&n=60')
+        add.href='/d/'+data.items[0].i;add.hidden=false
+      }catch{controls.replaceChildren(button('Yeniden dene',refresh));card.append(controls)}
+      if(!add.hidden)controls.remove()
+    }
+    return {card,head,refresh,stop(){}}
+  }
+  const pages=gallery(card,kind,head)
+  card.append(controls)
+  if(ios&&(!kind||kind==='photo'||kind==='video')){
+    const guide=el('details'),steps=el('ol')
+    for(const step of ["İndirilen zip'e Dosyalar'da dokun, klasör açılır","Klasörde Seç > Tümünü Seç",'Paylaş > “Görüntüleri Kaydet”'])steps.append(el('li','',step))
+    guide.append(el('summary','',"Fotoğraflar'a kaydetmek için"),steps)
+    card.append(guide)
+  }
+  return {card,head,controls,...pages}
+}
+let appsKey='',appsToken=0
+async function apps(info){
+  const key=JSON.stringify([rev,info])
+  if(key===appsKey)return
+  appsKey=key
+  const token=++appsToken
+  let card=$('apps')
+  if(!info||info.state==='off'){card?.remove();return}
+  if(!card){
+    card=el('section','card stack');card.id='apps'
+    $('incoming').append(card)
+  }
+  try{
+    const data=await api('apps')
+    if(token!==appsToken||!card.isConnected)return
+    const missing=el('details'),found=el('div')
+    missing.open=!!card.querySelector('details[open]')
+    for(const item of data.items){
+      if(!/^(https:\/\/apps\.apple\.com\/|itms-apps:\/\/)/i.test(item.url))continue
+      const row=el('div','line row'),a=link(item.found?"App Store'da aç":'Ara',item.url)
+      a.target='_blank';a.rel='noopener noreferrer'
+      row.append(el('span','grow',item.name),a)
+      ;(item.found?found:missing).append(row)
+    }
+    const count=missing.childElementCount
+    const desc=data.state==='error'?'Arama tamamlanamadı':data.state==='searching'?'Aranıyor · '+data.checked+' / '+data.total:found.childElementCount+" uygulama App Store'da var"
+    card.replaceChildren(heading('app','Uygulamaların',desc),el('p','','Bu adımda internet gerekir. Önce indirmeleri bitir.'),found)
+    if(count){
+      missing.prepend(el('summary','',count+' uygulama bulunamadı'))
+      card.append(missing)
+    }
+  }catch{if(token===appsToken){appsKey='';card.textContent='Uygulamalar yüklenemedi'}}
+}
+function receive(s){
+  const web=mode==='web',root=$('incoming')
+  const groups=s.groups.filter(g=>g.count)
+  const rows=web&&groups.length?[{kind:'',count:groups.reduce((a,g)=>a+g.count,0),bytes:groups.reduce((a,g)=>a+g.bytes,0)}]:groups
+  for(const [key,obj] of cards){
+    if(!rows.some(g=>g.kind===key)){obj.stop();obj.card.remove();cards.delete(key)}
+  }
+  $('empty')?.remove()
+  if(!rows.length){
+    const empty=el('section','card stack center')
+    empty.id='empty'
+    const glyph=icon('down');glyph.style.margin='20px auto 0'
+    empty.append(glyph,el('h2','','Henüz dosya yok'),el('p','','Telefondan gönderilen dosyalar burada görünür.'))
+    root.prepend(empty);selected.clear()
+  }
+  for(const g of rows){
+    if(!cards.has(g.kind)){
+      const obj=makeCard(g.kind)
+      cards.set(g.kind,obj);root.insertBefore(obj.card,$('apps'))
+    }
+    const entry=cards.get(g.kind)
+    entry.head.querySelector('small').textContent=g.kind==='contact'?'Telefon rehberi · '+size(g.bytes):number(g.count)+' öğe · '+size(g.bytes)
+    const parts=s.parts.filter(p=>web||p.kind===g.kind)
+    const key=JSON.stringify(parts)
+    if(entry.controls&&entry.key!==key){
+      entry.key=key;entry.controls.replaceChildren();partsUI(entry.controls,parts,web)
+    }
+    entry.refresh()
+  }
+}
+// Dosyalar yalnızca gönder düğmesine basıldığında sırayla gönderilir.
+let jobs=[],busy=false,totalBytes=0,doneBytes=0,doneCount=0,failed=0
+function chooser(target,accept){
+  const input=el('input')
+  input.type='file';input.multiple=true;input.hidden=true
+  if(accept)input.accept=accept
+  input.onchange=()=>{enqueue(input.files);input.value=''}
+  target.after(input)
+  target.onclick=()=>input.click()
+}
+for(const [key,label,desc,accept] of [
+  ['photo','Fotoğraf ve video','Galeriden seç','image/*,video/*'],
+  ['file','Belgeler',"Dosyalar'dan seç",''],
+  ['contact','Kişiler',"Kişiler'de listeyi dışa aktar, .vcf dosyasını seç.",'.vcf']
+]){
+  const b=button('',null,'choice'),text=el('span','grow',label)
+  text.append(el('small','',desc))
+  b.append(icon(key),text,icon('up').firstChild)
+  $('choices').append(b);chooser(b,accept)
+}
+const drop=$('drop')
+drop.prepend(icon('upload'))
+chooser(drop)
+drop.ondragover=e=>{e.preventDefault();drop.classList.add('over')}
+drop.ondragleave=()=>drop.classList.remove('over')
+drop.ondrop=e=>{e.preventDefault();drop.ondragleave();if(!busy)enqueue(e.dataTransfer.files)}
+function enqueue(files){
+  if(!files.length||busy)return
+  if(doneCount===jobs.length&&!failed){
+    jobs=[];doneCount=doneBytes=totalBytes=0;$('files').replaceChildren()
+  }
+  const fragment=document.createDocumentFragment()
+  for(const file of files){
+    const row=el('div','line row'),status=el('small','','Sırada')
+    const text=el('div','grow',file.name)
+    text.append(status);row.append(text,el('small','',size(file.size)))
+    fragment.append(row)
+    jobs.push({file,status,state:'ready',id:Date.now().toString(36)+Math.random().toString(36).slice(2)})
+    totalBytes+=file.size
+  }
+  $('files').append(fragment);$('queue').hidden=false
+  summary()
+}
+function progress(bytes=0){
+  $('progress').value=totalBytes?(doneBytes+bytes)/totalBytes:doneCount/jobs.length
+  $('stats').textContent=doneCount+' / '+jobs.length+' · '+size(doneBytes+bytes)+' / '+size(totalBytes)
+}
+function summary(){
+  if(mode==='from'){
+    $('send').classList.add('split')
+    $('layout').style.cssText=''
+  }
+  const waiting=jobs.length-doneCount-failed
+  $('result').textContent=busy?'Gönderiliyor':waiting?'Gönderime hazır':failed?doneCount+' gönderildi, '+failed+' başarısız':'Tümü gönderildi'
+  $('start').hidden=busy||!waiting
+  $('start').textContent=waiting+' öğeyi gönder'
+  $('retry').hidden=busy||!failed
+  $('keep').hidden=!busy
+  $('eta').textContent=busy?'Kalan süre hesaplanıyor':''
+  for(const b of document.querySelectorAll('#choices button,#drop'))b.disabled=busy
+  progress()
+}
+function upload(file,id,onprogress){
+  return new Promise((resolve,reject)=>{
+    const xhr=new XMLHttpRequest()
+    xhr.open('POST','/api/up?name='+encodeURIComponent(file.name))
+    xhr.setRequestHeader('X-Androp','1')
+    xhr.setRequestHeader('X-File',id)
+    // 30 saniye hiç ilerlemezse bağlantı takılmıştır; kesip yeniden denenir.
+    let timer
+    const alive=()=>{clearTimeout(timer);timer=setTimeout(()=>xhr.abort(),30000)}
+    alive()
+    xhr.upload.onprogress=e=>{alive();onprogress(e.loaded)}
+    xhr.onloadend=()=>clearTimeout(timer)
+    xhr.responseType='json'
+    xhr.onload=()=>{
+      if(xhr.status>=200&&xhr.status<300&&xhr.response?.ok)resolve()
+      else reject({message:xhr.response?.error||'Gönderilemedi'})
+    }
+    xhr.onerror=xhr.onabort=()=>reject({network:true,message:'Ağ hatası'})
+    xhr.send(file)
+  })
+}
+const sleep=ms=>new Promise(resolve=>setTimeout(resolve,ms))
+function warn(e){e.preventDefault();e.returnValue=''}
+async function send(retry){
+  if(busy||!approved)return
+  if(retry){
+    for(const j of jobs)if(j.state==='failed'){
+      j.state='ready';j.status.textContent='Sırada';j.status.className=''
+    }
+    failed=0
+  }
+  busy=true;summary()
+  window.addEventListener('beforeunload',warn)
+  const start=performance.now(),base=doneBytes
+  let remaining=jobs.reduce((n,j)=>n+(j.state==='ready'?j.file.size:0),0)
+  for(const j of jobs){
+    if(j.state!=='ready')continue
+    const {status,file}=j
+    for(let attempt=0;attempt<7;attempt++){
+      status.textContent='Gönderiliyor'
+      try{
+        if(!approved)throw Error('Bağlantı onayı gerekiyor')
+        await upload(file,j.id,bytes=>{
+          progress(bytes)
+          const rate=(doneBytes-base+bytes)/((performance.now()-start)/1000)
+          if(rate>0){
+            const sec=Math.ceil((remaining-bytes)/rate)
+            $('eta').textContent='Kalan süre yaklaşık '+(sec>=60?Math.ceil(sec/60)+' dk':sec+' sn')
+          }
+          status.textContent='Gönderiliyor · %'+Math.floor(100*bytes/(file.size||1))
+        })
+        doneCount++;doneBytes+=file.size;j.state='done'
+        status.className='good';status.textContent='✓ Gönderildi'
+        break
+      }catch(e){
+        progress()
+        if(e.network&&attempt<6){
+          status.textContent='Yeniden deneniyor · '+(attempt+1)+' / 6'
+          await sleep(Math.min(15000,1000*2**attempt));continue
+        }
+        failed++;j.state='failed';status.className='bad'
+        status.textContent='Başarısız · '+e.message
+        break
+      }
+    }
+    remaining-=file.size;progress()
+  }
+  window.removeEventListener('beforeunload',warn)
+  busy=false;summary()
+}
+$('start').onclick=()=>send(false)
+$('retry').onclick=()=>send(true)
+function show(s){
+  const changed=mode!==s.mode,was=approved
+  approved=s.state==='ok'
+  mode=s.mode
+  $('gate').hidden=approved;$('room').hidden=!approved
+  const denied=s.state==='denied'
+  const label=approved?s.phone:denied?'Reddedildi':'Onay bekleniyor'
+  if($('status').textContent!==label)$('status').textContent=label
+  $('status').classList.toggle('online',approved)
+  if(!approved){
+    if(!$('viewer').hidden)closePhoto()
+    if(canvas.parentNode!==$('gate'))$('gate').prepend(canvas)
+    canvas.hidden=denied
+    const prompt=denied?'Telefon bağlantıyı reddetti':'Telefonunda onayla'
+    if($('prompt').textContent!==prompt)$('prompt').textContent=prompt
+    if($('code').textContent!==(s.code||''))$('code').textContent=s.code||''
+    $('code').hidden=$('hint').hidden=denied;$('again').hidden=!denied
+    return
+  }
+  if(changed){
+    for(const entry of cards.values())entry.stop()
+    cards.clear();selected.clear();started.clear()
+    $('incoming').replaceChildren();appsKey=''
+    $('send').classList.toggle('split',mode==='from'&&jobs.length>0)
+  }
+  if(changed||!was){
+    canvas.hidden=false;$('intro').prepend(canvas);resume()
+    $('title').textContent=mode==='from'?'Ne göndereceksin?':mode==='to'?s.phone+' telefonundan gelenler':'Androp Web'
+    $('send').hidden=mode==='to'
+    $('choices').hidden=mode!=='from';drop.hidden=mode!=='web'
+    $('incoming').hidden=mode==='from'
+    if(mode==='to')$('incoming').className='columns'
+    else $('incoming').className='stack'
+    $('layout').className=mode==='web'?'columns':'stack'
+    $('layout').style.cssText=mode==='from'&&!jobs.length?'max-width:540px;margin:auto':''
+    rev=null
+  }
+  if(mode!=='from'&&rev!==s.rev){rev=s.rev;receive(s)}
+  if(mode==='to')apps(s.apps)
+}
+let hello=true,pollTimer,polling=false,misses=0
+async function poll(){
+  if(polling)return
+  polling=true;clearTimeout(pollTimer)
+  const start=Date.now()
+  try{
+    let s=hello?await api('hello',{name:device}):await api('state')
+    if(s.state==='none'){
+      hello=true;s=await api('hello',{name:device})
+    }
+    hello=s.state==='none'
+    show(s)
+    misses=0;$('lost').textContent=''
+  }catch(error){
+    if(++misses>1)$('lost').textContent=error.name==='Error'?error.message:'Telefonla bağlantı koptu. Telefonunda Androp Web açık kalsın, kendiliğinden yeniden bağlanır.'
+  }finally{
+    polling=false
+    pollTimer=setTimeout(poll,Math.max(100,1200-(Date.now()-start)))
+  }
+}
+$('again').onclick=()=>{hello=true;poll()}
+poll()
+</script>
+</html>

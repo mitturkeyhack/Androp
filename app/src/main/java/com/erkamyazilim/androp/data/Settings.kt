@@ -49,9 +49,10 @@ class Data(val context:Context,val scope:CoroutineScope) {
         val targets=rows.map { it.locations }.toSet()
         persist(history.value.map { if(it.locations in targets) it.copy(deleted=true) else it })
     }
-    fun record(row:Record) {
-        if(row.paths.isNotEmpty()) change { it.copy(unread=true) }
-        persist(listOf(row)+history.value)
+    fun record(row:Record)=record(listOf(row))
+    fun record(rows:List<Record>) {
+        if(rows.any { it.paths.isNotEmpty() }) change { it.copy(unread=true) }
+        persist(rows+history.value)
     }
     private fun persist(rows:List<Record>) {
         history.value=rows

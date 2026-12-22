@@ -64,9 +64,13 @@ import kotlin.math.*
                 }
             }
         }
-        CamKart({ open(6) }) {
+        val session by repo.app.web.session.collectAsState()
+        CamKart({ open(if(session==null || session?.mode=="web") 6 else 5) },session!=null) {
             Symbol(R.drawable.send)
-            Line("Bilgisayara / iPhone'a gönder")
+            Column(Modifier.weight(1f)) {
+                Line("Androp Web")
+                Caption(if(session==null) "Bilgisayar, iPhone ve tablete kurulumsuz gönder" else "Bağlantı açık · görmek için dokun",if(session==null) muted else blue)
+            }
         }
     }
 }

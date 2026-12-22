@@ -126,6 +126,7 @@ import androidx.lifecycle.compose.*
         FileBar(repo,Modifier.align(Alignment.BottomCenter))
         LaunchedEffect(tab,state.stage) { repo.files.selected=emptySet() }
         AndropToast(repo,Modifier.align(Alignment.TopCenter))
+        WebApproval(repo.app.web)
         if(state.stage==Stage.Offer) ModalBottomSheet(onDismissRequest={ repo.cancel() },containerColor=surface,shape=RoundedCornerShape(topStart=32.dp,topEnd=32.dp)) {
             Box(Modifier.align(Alignment.CenterHorizontally).widthIn(max=560.dp)) { Offer(state,repo,cfg) }
         }

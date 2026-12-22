@@ -20,10 +20,12 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.*
 import androidx.compose.ui.unit.*
 import kotlinx.coroutines.*
+import androidx.activity.compose.BackHandler
+import androidx.compose.runtime.saveable.rememberSaveable
 import android.provider.MediaStore
 import android.content.ContentUris
 
-private fun Androp.documents()=buildList {
+fun Androp.documents()=buildList {
     val uri=MediaStore.Files.getContentUri("external")
     contentResolver.query(uri,arrayOf("_id","_display_name","_size"),
         "media_type=0 AND (mime_type LIKE 'text/%' OR mime_type LIKE 'application/%')",null,null)?.use { c ->
@@ -36,9 +38,54 @@ private fun Androp.documents()=buildList {
     }
 }
 @Composable fun Move(repo:TransferRepository,s:State) {
+    val session by repo.app.web.session.collectAsState()
+    var step by rememberSaveable { mutableIntStateOf(0) }
+    var old by rememberSaveable { mutableStateOf(true) }
+    var iphone by rememberSaveable { mutableStateOf(true) }
+    val linked=s.peer!=null && s.connected
+    if(!linked && session!=null && session?.mode!="web") return WebLive(repo) { step=0 }
+    BackHandler(!linked && step>0) { step=0 }
     Page {
         EkranBasligi("Yeni telefona taşı")
-        if(s.peer==null || !s.connected) {
+        if(!linked && step==0) {
+            PhotoFlow(Modifier.fillMaxWidth().height(170.dp),true,!old)
+            Heading("Bu telefon hangisi?",22)
+            listOf(true,false).forEach { me ->
+                CamKart({ old=me },old==me) {
+                    Symbol(if(me) R.drawable.send else R.drawable.receive,24)
+                    Column(Modifier.weight(1f)) {
+                        Line(if(me) "Eski telefonum" else "Yeni telefonum",size=16)
+                        Caption(if(me) "İçindekiler buradan gidecek" else "Eskisindekiler buraya gelecek")
+                    }
+                    Choice(old==me)
+                }
+            }
+            Label("DİĞER TELEFON")
+            Segments(listOf("iPhone","Android"),if(iphone) 0 else 1) { iphone=it==0 }
+            AnaButon("Devam et",Modifier.fillMaxWidth()) {
+                if(iphone && !old) repo.app.web.start("from",emptyList()) else {
+                    if(!iphone && !repo.config.enabled) repo.data.change { it.copy(visible=System.currentTimeMillis()+600000) }
+                    step=1
+                }
+            }
+            return@Page
+        }
+        if(!linked && iphone) { MoveToIphone(repo); return@Page }
+        if(!linked && !old) {
+            PhotoFlow(Modifier.fillMaxWidth().height(170.dp),true,true)
+            Heading("Eski telefon bekleniyor",22)
+            RadioCard(repo)
+            Group {
+                listOf("Eski telefonda Androp'u aç","Cihazlar > Yeni telefona taşı > Eski telefonum","Listede ${repo.config.name} adını seç").forEachIndexed { i,text ->
+                    Entry(i) {
+                        Box(Modifier.size(28.dp).background(soft,CircleShape),contentAlignment=Alignment.Center) { Line("${i+1}",size=13,color=blue) }
+                        Text(text,Modifier.weight(1f),fontSize=14.sp,lineHeight=19.sp)
+                    }
+                }
+            }
+            return@Page
+        }
+        if(!linked) {
             Pill("1/3")
             Heading("Yeni telefonu seç",22)
             RadioCard(repo)
@@ -48,7 +95,7 @@ private fun Androp.documents()=buildList {
             return@Page
         }
         var reload by remember { mutableIntStateOf(0) }
-        val groups by produceState<List<List<Item>>?>(null,s.peer.id,reload) {
+        val groups by produceState<List<List<Item>>?>(null,s.peer!!.id,reload) {
             value=withContext(Dispatchers.IO) {
                 with(repo.app) { listOf(apps(),media("image")+media("video"),documents()) }
             }
@@ -57,7 +104,7 @@ private fun Androp.documents()=buildList {
         var summary by remember { mutableStateOf(false) }
         val rows=groups
         Pill(if(summary) "3/3" else "2/3")
-        Caption(repo.config.name+" → "+s.peer.name)
+        Caption(repo.config.name+" → "+s.peer!!.name)
         if(rows==null) { Caption("Hazırlanıyor…"); return@Page }
         val items=remember(selected,rows) { rows.filterIndexed { i,_ -> i in selected }.flatten() }
         if(!summary) {
