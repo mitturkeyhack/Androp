@@ -103,6 +103,18 @@ class PhoneHost(private val app:Androp,override val mode:String,first:List<WebIt
         } finally { turns.release() }
     }
 
+    override fun known(token:String)=app.data.settings.value.browsers[fingerprint(token)]?.name?.also { app.scope.launch { touch(token,it) } }
+    override fun remember(token:String,name:String) { app.scope.launch { touch(token,name) } }
+    private fun touch(token:String,name:String)=app.data.change { it.copy(browsers=it.browsers+(fingerprint(token) to TrustedDevice(name,seen=System.currentTimeMillis()))) }
+    override fun note(text:String,from:String) {
+        app.scope.launch {
+            val row=Record(Item(if(linkIn(text)!=null) "Bağlantı" else "Metin",text.toByteArray().size.toLong(),"file",note=text.replace(Regex("\\s+")," ").take(140)),listOf("text:"+uuid()),from,text=text)
+            app.data.record(row)
+            app.repo.reading.value=row
+            app.repo.haptic.play("found")
+        }
+    }
+
     private val fresh=ConcurrentLinkedQueue<Record>()
     @Volatile private var flushing=false
     override fun receive(name:String,size:Long,input:InputStream,from:String):String {
@@ -151,4 +163,6 @@ class PhoneHost(private val app:Androp,override val mode:String,first:List<WebIt
         if(rows.isNotEmpty()) app.data.record(rows.reversed())
     }
 }
+/** Anahtarın kendisi değil yalnızca özeti saklanır. */
+fun fingerprint(token:String)=java.security.MessageDigest.getInstance("SHA-256").digest(token.toByteArray()).joinToString("") { "%02x".format(it) }
 fun Androp.clearWebCache() { runCatching { webDir().deleteRecursively() } }

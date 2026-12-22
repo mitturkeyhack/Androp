@@ -32,6 +32,11 @@ import androidx.compose.ui.layout.ContentScale
     val ctx=LocalContext.current
     val item=row.item
     val path=row.locations.firstOrNull()
+    if(row.text.isNotEmpty()) {
+        Box(Modifier.size(44.dp).clip(RoundedCornerShape(13.dp)).background(soft),contentAlignment=Alignment.Center) { Symbol(R.drawable.edit) }
+        Column(Modifier.weight(1f)) { Line(item.note); Line(detail,size=12,color=muted) }
+        return
+    }
     val loader=androidx.lifecycle.viewmodel.compose.viewModel<Model>().loader
     Box(Modifier.size(44.dp).clip(RoundedCornerShape(13.dp)).background(soft),contentAlignment=Alignment.Center) {
         Symbol(kindIcons[kinds.indexOf(item.kind).coerceAtLeast(0)])
@@ -54,7 +59,7 @@ import androidx.compose.ui.layout.ContentScale
         } else if(item.kind in listOf("image","video") || mime(item.name).substringBefore('/') in listOf("image","video"))
             AsyncImage(path,item.name,loader,Modifier.fillMaxSize(),contentScale=ContentScale.Crop)
     }
-    Column(Modifier.weight(1f)) { Line(item.name); Line(detail,size=12,color=muted) }
+    Column(Modifier.weight(1f)) { Line(item.name); Line(if(item.folder.isEmpty()) detail else item.folder+" · "+detail,size=12,color=muted) }
 }
 
 @Composable fun DeleteChoice(on:Boolean) {
@@ -107,6 +112,7 @@ import androidx.compose.ui.layout.ContentScale
         },enableDismissFromStartToEnd=false,enableDismissFromEndToStart=row.removable && !selecting) {
             Entry(0,{ if(selecting) toggle()
                 else if(sent && row.item.kind=="app") ctx.packageManager.getLaunchIntentForPackage(row.item.pkg)?.let { ctx.startActivity(it) }
+                else if(row.text.isNotEmpty()) repo.reading.value=row
                 else if(!sent || row.removable) open() },{ toggle() }) {
                 androidx.compose.animation.AnimatedVisibility(selecting) { DeleteChoice(checked) }
                 FileDetails(row,(if(sent) "→ " else "← ")+row.from+" · "+mb(row.item.size))
@@ -150,7 +156,9 @@ import androidx.compose.ui.layout.ContentScale
                     val selection=f.selected
                     runCatching {
                         withContext(Dispatchers.IO) {
-                            val uris=ArrayList(selection.flatMap { it.locations }.distinct().map { path ->
+                            val files=selection.filter { it.text.isEmpty() }
+                            if(files.isEmpty()) return@withContext Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT,selection.joinToString("\n\n") { it.text })
+                            val uris=ArrayList(files.flatMap { it.locations }.distinct().map { path ->
                                 val uri=Uri.parse(path)
                                 if(uri.scheme!="file") uri else {
                                     var file=java.io.File(uri.path!!)

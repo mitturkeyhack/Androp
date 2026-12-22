@@ -33,7 +33,12 @@ import kotlin.math.*
         if(s.skipped.isNotEmpty()) Pill("${s.skipped.size} kopya atlandı")
         Line(p.name+" · "+s.items.size+" öğe · "+mb(s.total),color=muted)
         Stats(s)
-        CompletedFiles(s,p,repo)
+        val notes=s.items.filter { it.note.isNotEmpty() }
+        if(notes.isNotEmpty()) {
+            val history by repo.data.history.collectAsState()
+            notes.forEach { n -> history.firstOrNull { it.item.id==n.id && it.text.isNotEmpty() }?.let { NoteCard(it) } }
+        }
+        if(notes.size<s.items.size || s.skipped.isNotEmpty()) CompletedFiles(s,p,repo)
         AnaButon("Yeni aktarım",Modifier.fillMaxWidth()) { tab(0); repo.reset() }
         AnaButon("Bitti",Modifier.fillMaxWidth(),false) { tab(if(s.incoming) 1 else 0); repo.reset() }
     }
@@ -43,7 +48,7 @@ import kotlin.math.*
     val history by repo.data.history.collectAsState()
     val f=repo.files
     val byId=history.filter { (it.direction=="received")==s.incoming && it.from==p.name }.distinctBy { it.item.id }.associateBy { it.item.id }
-    val rows=f.visible(s.items.mapNotNull { byId[it.id] })
+    val rows=f.visible(s.items.filter { it.note.isEmpty() }.mapNotNull { byId[it.id] })
     val display=rows+s.skipped.map { Record(it,emptyList(),p.name,sources=it.sources) }
     if(display.isEmpty()) return
     var expanded by remember { mutableStateOf(false) }

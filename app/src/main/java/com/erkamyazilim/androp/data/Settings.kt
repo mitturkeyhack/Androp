@@ -14,14 +14,16 @@ import java.io.File
     val id:String=uuid().take(8), val name:String=Build.MODEL, val color:Int=0,
     val visible:Long=System.currentTimeMillis()+600000, val auto:Boolean=true,
     val feedback:Boolean=true, val trusted:Map<String,TrustedDevice> = emptyMap(),
-    val unread:Boolean=false, val started:Boolean=false,val cool:Boolean=true,val theme:Int=0
+    val unread:Boolean=false, val started:Boolean=false,val cool:Boolean=true,val theme:Int=0,
+    /** Hatırlanan tarayıcılar: anahtarın özeti -> cihaz. */
+    val browsers:Map<String,TrustedDevice> = emptyMap()
 ) {
     val enabled get()=visible>System.currentTimeMillis()
     val endpoint get()="${name.replace('|',' ')}|$color|$id"
 }
 @Serializable data class Record(val item:Item,val paths:List<String>,val from:String,val time:Long=System.currentTimeMillis(),
     val direction:String=if(paths.isEmpty()) "sent" else "received",
-    val sources:List<String> = emptyList(), val deleted:Boolean=false)
+    val sources:List<String> = emptyList(), val deleted:Boolean=false, val text:String="")
 private val Context.store by preferencesDataStore("androp")
 class Data(val context:Context,val scope:CoroutineScope) {
     private val key=stringPreferencesKey("settings")

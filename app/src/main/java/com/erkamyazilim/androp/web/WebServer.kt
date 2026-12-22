@@ -8,6 +8,7 @@ import java.util.concurrent.atomic.*
 import kotlinx.coroutines.flow.*
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.encodeToJsonElement
 import kotlinx.serialization.json.*
 
 /** Tarayıcıya sunulan dosya. [kind]: photo, video, file, contact. */
@@ -29,9 +30,14 @@ interface WebHost {
     fun free():Long
     /** Tam [size] bayt okuyup kaydeder, kaydedilen adı döndürür. */
     fun receive(name:String,size:Long,input:InputStream,from:String):String
+    /** Daha önce "hatırla" denmiş tarayıcının adı; tanınmıyorsa null. */
+    fun known(token:String):String?=null
+    fun remember(token:String,name:String) {}
+    fun note(text:String,from:String) {}
 }
+@Serializable data class WebNote(val id:Int,val text:String,val mine:Boolean)
 enum class Access { pending, ok, denied }
-data class WebClient(val token:String,val name:String,val code:String,val access:Access,val address:String)
+data class WebClient(val token:String,val name:String,val code:String,val access:Access,val address:String,val known:Boolean=false)
 data class WebStats(val sent:Long=0,val received:Long=0,val files:Int=0,val current:String="",val busy:Boolean=false,val downloaded:Set<Int> = emptySet())
 
 private class Refuse(val status:String,message:String):IOException(message)
@@ -40,6 +46,10 @@ private class Request(val method:String,val path:String,val query:Map<String,Str
 class WebServer(private val host:WebHost,private val port:Int=8899):Closeable {
     val clients=MutableStateFlow<List<WebClient>>(emptyList())
     val stats=MutableStateFlow(WebStats())
+    /** Karşılıklı gönderilen yazı ve bağlantılar. */
+    val notes=MutableStateFlow<List<WebNote>>(emptyList())
+    /** IP dışında kabul edilen sabit ad (androp.local). */
+    @Volatile var alias=""
     @Volatile var lastSeen=now(); private set
     private val random=SecureRandom()
     private val json=Json { ignoreUnknownKeys=true; encodeDefaults=true }
@@ -82,7 +92,10 @@ class WebServer(private val host:WebHost,private val port:Int=8899):Closeable {
         sockets.forEach { runCatching { it.close() } }
         pool.shutdownNow()
     }
-    fun answer(token:String,allow:Boolean) {
+    fun say(text:String) { notes.update { (it+WebNote((it.lastOrNull()?.id ?: 0)+1,text,false)).takeLast(50) } }
+    fun forget(name:(String)->Boolean) { clients.update { list -> list.filterNot { name(it.token) } } }
+    fun answer(token:String,allow:Boolean,remember:Boolean=false) {
+        if(allow && remember) clients.value.firstOrNull { it.token==token }?.let { host.remember(token,it.name) }
         clients.update { list -> list.map { c ->
             if(c.token!=token || c.access!=Access.pending) c else {
                 if(!allow) denials.merge(c.address,1,Int::plus)
@@ -155,14 +168,14 @@ class WebServer(private val host:WebHost,private val port:Int=8899):Closeable {
     private fun route(r:Request,reply:Reply,socket:Socket) {
         // Başka bir sitenin alan adını bu telefona yönlendirip içeriği okumasını engeller.
         val name=r.headers["host"].orEmpty().substringBefore(':')
-        if(name!=socket.localAddress.hostAddress) throw Refuse("403 Forbidden","Adresi telefondaki gibi yaz")
+        if(name!=socket.localAddress.hostAddress && (alias.isEmpty() || !name.equals(alias,true))) throw Refuse("403 Forbidden","Adresi telefondaki gibi yaz")
         val get=r.method=="GET" || r.method=="HEAD"
         if(!get && r.method!="POST") throw Refuse("405 Method Not Allowed","Geçersiz istek")
         if(!get && r.headers["x-androp"]==null) throw Refuse("403 Forbidden","Geçersiz istek")
         if(get && r.path=="/") return reply.send(host.page(),"text/html; charset=utf-8","Content-Security-Policy: default-src 'none'; img-src 'self' data: blob:; media-src 'self' blob:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'\r\nX-Frame-Options: DENY\r\n")
         val token=r.headers["cookie"].orEmpty().split(';').map { it.trim() }.firstOrNull { it.startsWith("androp=") }?.substring(7)
         val client=clients.value.firstOrNull { it.token==token }
-        if(!get && r.path=="/api/hello") return hello(r,reply,client,socket.inetAddress.hostAddress.orEmpty())
+        if(!get && r.path=="/api/hello") return hello(r,reply,client,token.orEmpty(),socket.inetAddress.hostAddress.orEmpty())
         if(get && r.path=="/api/state") return reply.json(state(client))
         if(client?.access!=Access.ok) throw Refuse(if(r.path.startsWith("/api/")) "401 Unauthorized" else "404 Not Found","Önce telefonda izin ver")
         val parts=r.path.trim('/').split('/')
@@ -173,6 +186,14 @@ class WebServer(private val host:WebHost,private val port:Int=8899):Closeable {
             get && parts.size==2 && parts[0]=="d" -> download(r,reply,parts[1].toIntOrNull() ?: -1)
             get && parts.size==3 && parts[0]=="zip" && parts[1]=="s" -> zip(reply,picks[parts[2]] ?: throw missing(),"Androp secilenler")
             get && parts.size==3 && parts[0]=="zip" -> zip(reply,parts(parts[1]).getOrNull((parts[2].toIntOrNull() ?: 0)-1) ?: throw missing(),"Androp ${TITLES[parts[1]]} ${parts[2]}")
+            r.method=="POST" && r.path=="/api/note" -> {
+                val text=(body(r)["text"] as? JsonPrimitive)?.contentOrNull.orEmpty().trim()
+                if(text.isEmpty()) throw Refuse("400 Bad Request","Önce bir şey yaz")
+                if(text.length>100_000) throw Refuse("413 Content Too Large","Yazı çok uzun, dosya olarak gönder")
+                notes.update { (it+WebNote((it.lastOrNull()?.id ?: 0)+1,text,true)).takeLast(50) }
+                host.note(text,client.name)
+                reply.json("{\"ok\":true}")
+            }
             r.method=="POST" && r.path=="/api/pick" -> pick(r,reply)
             r.method=="POST" && r.path=="/api/up" -> upload(r,reply,client)
             else -> throw missing()
@@ -187,9 +208,15 @@ class WebServer(private val host:WebHost,private val port:Int=8899):Closeable {
         return try { json.parseToJsonElement(bytes.decodeToString()).jsonObject } catch(_:Exception) { throw Refuse("400 Bad Request","Geçersiz istek") }
     }
 
-    private fun hello(r:Request,reply:Reply,old:WebClient?,address:String) {
+    private fun hello(r:Request,reply:Reply,old:WebClient?,sent:String,address:String) {
         val name=(body(r)["name"] as? JsonPrimitive)?.contentOrNull.orEmpty().filter { it>=' ' }.trim().take(24).ifEmpty { "Tarayıcı" }
         if(old!=null && old.access!=Access.denied) return reply.json(state(old))
+        // Hatırlanan tarayıcı: kod sorulmadan tanınır.
+        if(old==null && sent.length==36) host.known(sent)?.let { who ->
+            val c=WebClient(sent,who,"",Access.ok,address,true)
+            clients.update { list -> list.filterNot { it.token==sent }+c }
+            return reply.json(state(c))
+        }
         if((denials[address] ?: 0)>=3) return reply.json(buildJsonObject { put("state","denied") }.toString())
         val token=ByteArray(18).also(random::nextBytes).joinToString("") { "%02x".format(it) }
         var made:WebClient?=null
@@ -202,7 +229,7 @@ class WebServer(private val host:WebHost,private val port:Int=8899):Closeable {
             do code=(100+random.nextInt(900)).toString() while(kept.any { it.code==code })
             kept+WebClient(token,name,code,Access.pending,address).also { made=it }
         }
-        reply.json(state(made ?: throw Refuse("429 Too Many Requests","Çok fazla cihaz bağlanmaya çalışıyor")),"Set-Cookie: androp=$token; Path=/; HttpOnly; SameSite=Lax\r\n")
+        reply.json(state(made ?: throw Refuse("429 Too Many Requests","Çok fazla cihaz bağlanmaya çalışıyor")),"Set-Cookie: androp=$token; Path=/; Max-Age=31536000; HttpOnly; SameSite=Lax\r\n")
     }
     private fun state(c:WebClient?)=buildJsonObject {
         put("state",c?.access?.name ?: "none")
@@ -210,6 +237,8 @@ class WebServer(private val host:WebHost,private val port:Int=8899):Closeable {
         put("code",c.code); put("mode",host.mode); put("phone",host.phone)
         if(c.access!=Access.ok) return@buildJsonObject
         val items=host.items
+        put("known",c.known)
+        put("notes",json.encodeToJsonElement(notes.value))
         put("rev",items.size)
         putJsonArray("groups") { KINDS.forEach { k -> val g=items.filter { it.kind==k }; if(g.isNotEmpty()) addJsonObject { put("kind",k); put("count",g.size); put("bytes",g.sumOf { it.bytes }) } } }
         putJsonArray("parts") { KINDS.forEach { k -> parts(k).forEachIndexed { n,p -> addJsonObject {

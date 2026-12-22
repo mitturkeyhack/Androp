@@ -31,7 +31,7 @@ import kotlin.math.*
             Stage.Lost -> Lost(s,p,repo)
             else -> Page {
                 EkranBasligi(t(if(s.stage==Stage.Waiting) R.string.wait_accept else R.string.active),true)
-                Connection(p,s.incoming,s.speed,s.paused)
+                Scene(s,p,Modifier.fillMaxWidth())
                 IlerlemeHalkasi(s)
                 Stats(s)
                 if(s.hot) Pill("Telefon ısındı, hız düşürüldü")
@@ -39,12 +39,12 @@ import kotlin.math.*
                 if(s.stage==Stage.Active) AnaButon(if(s.paused) "Devam et" else "Duraklat",Modifier.fillMaxWidth(),false) { repo.pause() }
                 Group {
                     var offset=0L
-                    s.items.forEachIndexed { i,row ->
+                    packs(s.items).forEachIndexed { i,row ->
                         val bytes=(s.bytes-offset).coerceIn(0,row.size)
                         offset+=row.size
                         val fraction=bytes.toFloat()/row.size.coerceAtLeast(1)
                         Entry(i) {
-                            Avatar(row.name,kinds.indexOf(row.kind),40)
+                            if(row.folder || row.items[0].note.isNotEmpty()) PackIcon(row) else Avatar(row.name,kinds.indexOf(row.items[0].kind),40)
                             Column(Modifier.weight(1f),Arrangement.spacedBy(4.dp)) {
                                 Line(row.name)
                                 Caption(if(bytes==row.size) mb(bytes) else mb(bytes)+" / "+mb(row.size))
@@ -57,6 +57,16 @@ import kotlin.math.*
                 AnaButon("İptal",Modifier.fillMaxWidth(),false) { repo.cancel() }
             }
         }
+    }
+}
+/** Ne gönderiliyorsa onu anlatan sahne: metin, klasör ya da genel akış. */
+@Composable fun Scene(s:State,p:Peer,modifier:Modifier) {
+    val me="Bu cihaz"; val from=if(s.incoming) p.name else me; val to=if(s.incoming) me else p.name
+    val moving=!s.paused
+    when {
+        s.items.isNotEmpty() && s.items.all { it.note.isNotEmpty() } -> NoteFlow(from,to,modifier.height(170.dp),moving)
+        s.items.any { it.folder.isNotEmpty() } -> FolderFlow(s.items.filter { it.folder.isNotEmpty() },from,to,modifier.height(210.dp),moving)
+        else -> Connection(p,s.incoming,s.speed,s.paused)
     }
 }
 @Composable fun Connection(p:Peer,incoming:Boolean,speed:Double=0.0,paused:Boolean=false,lost:Boolean=false) {

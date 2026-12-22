@@ -32,7 +32,10 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.lifecycle.compose.*
 
-@Composable fun Share(repo:TransferRepository,cfg:Settings,state:State,settings:()->Unit) {
+@Composable fun Share(repo:TransferRepository,cfg:Settings,state:State,note:()->Unit={},group:(List<Peer>)->Unit={},settings:()->Unit) {
+    var many by rememberSaveable { mutableStateOf(false) }
+    var chosen by remember { mutableStateOf(mapOf<String,Peer>()) }
+    if(many) BackHandler { many=false; chosen=emptyMap() }
     val data=repo.data
     val conf=androidx.compose.ui.platform.LocalConfiguration.current
     val wide=conf.screenWidthDp>=720 && conf.screenWidthDp>conf.screenHeightDp
@@ -42,7 +45,15 @@ import androidx.lifecycle.compose.*
     val ctx=LocalContext.current
     val scope=rememberCoroutineScope()
     val radarPart:@Composable ColumnScope.()->Unit={
-        Radar(state.peers,cfg,repo::choose,state.peer?.takeIf { !state.connected })
+        fun tap(p:Peer) { if(!many) repo.choose(p) else chosen=if(p.id in chosen) chosen-p.id else if(chosen.size<8) chosen+(p.id to p) else chosen }
+        Radar(state.peers,cfg,::tap,state.peer?.takeIf { !state.connected },if(many) chosen.keys else null)
+        if(many) {
+            Caption("Göndermek istediğin kişilere dokun")
+            Row(horizontalArrangement=Arrangement.spacedBy(10.dp)) {
+                AnaButon("Vazgeç",Modifier.weight(1f),false) { many=false; chosen=emptyMap() }
+                AnaButon(if(chosen.isEmpty()) "Kişi seç" else "${chosen.size} kişiye gönder",Modifier.weight(1.5f),enabled=chosen.isNotEmpty()) { val list=chosen.values.toList(); many=false; chosen=emptyMap(); group(list) }
+            }
+        } else if(state.peers.size>1 && state.peer==null) TextButton({ many=true }) { Symbol(R.drawable.phones,18); Text("  Birden çok kişiye gönder",color=blue) }
         if(state.peers.isEmpty() && cfg.enabled) {
             val alpha=.65f+.35f*cos(cycle(2000)*2*PI).toFloat()
             Row(Modifier.background(glass,CircleShape).padding(12.dp,7.dp),verticalAlignment=Alignment.CenterVertically) {
@@ -50,7 +61,7 @@ import androidx.lifecycle.compose.*
                 Text("  Görünürsün · gönderi bekleniyor",fontSize=13.sp,color=muted)
             }
         } else if(state.peers.isEmpty()) Caption(t(R.string.empty))
-        state.peers.drop(6).forEach { p -> CamKart({ repo.choose(p) }) { Avatar(p.name,p.color); Text(p.name) } }
+        state.peers.drop(6).forEach { p -> CamKart({ tap(p) },p.id in chosen) { Avatar(p.name,p.color); Text(p.name) } }
     }
     val actions:@Composable ColumnScope.()->Unit={
         Row(horizontalArrangement=Arrangement.spacedBy(10.dp)) {
@@ -59,6 +70,10 @@ import androidx.lifecycle.compose.*
                 data.change { it.copy(visible=System.currentTimeMillis()+600000) }
                 repo.engine.restartAdvertising()
             }
+        }
+        CamKart(note) {
+            Symbol(R.drawable.edit)
+            Column(Modifier.weight(1f)) { Line("Metin, bağlantı ya da pano"); Caption("Yaz, yapıştır ve gönder") }
         }
         Label(t(R.string.recent))
         if(history.isEmpty()) Caption("Henüz aktarım yok. Bir cihaza dokunarak başla.")
@@ -70,7 +85,12 @@ import androidx.lifecycle.compose.*
     }
     Page(140) {
         if(repo.files.selected.isNotEmpty()) SelectionTitle(repo.files,history) else EkranBasligi("Androp",true,R.drawable.sliders,"Ayarlar",settings)
-        if(ready.isNotEmpty()) Pill("${ready.size} öğe gönderilmeye hazır")
+        if(ready.isNotEmpty()) CamKart(selected=true) {
+            val first=packs(ready)
+            Symbol(if(ready[0].note.isNotEmpty()) R.drawable.edit else R.drawable.doc)
+            Column(Modifier.weight(1f)) { Line(if(first.size==1) first[0].name else "${ready.size} öğe"); Caption("Göndermek için bir cihaza dokun",blue) }
+            TextButton({ repo.shared.value=emptyList() }) { Text("Vazgeç",color=muted) }
+        }
         if(wide) {
             Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(28.dp),verticalAlignment=Alignment.Top) {
                 Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(16.dp),horizontalAlignment=Alignment.CenterHorizontally,content=radarPart)

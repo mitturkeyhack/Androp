@@ -16,6 +16,10 @@ class FakeHost(override var mode:String="web",count:Int=30):WebHost {
     override var apps=StoreList()
     val got=ConcurrentHashMap<String,ByteArray>()
     var space=10_000_000_000L
+    val trusted=ConcurrentHashMap<String,String>(); val notes=java.util.concurrent.CopyOnWriteArrayList<String>()
+    override fun known(token:String)=trusted[token]
+    override fun remember(token:String,name:String) { trusted[token]=name }
+    override fun note(text:String,from:String) { notes+=text }
     var broken=setOf<Int>()
     fun data(i:Int)=ByteArray((items[i].bytes).toInt()) { (it*31+i).toByte() }
     override fun page()="<h1>Androp</h1>".toByteArray()
@@ -76,6 +80,27 @@ class WebServerTest {
         assertEquals("denied",hello().json["state"]!!.jsonPrimitive.content)
     }
     @Test fun manyVisitsNeverLockOut() { val c=(0 until 30).map { join() }; assertEquals(200,call("/api/items",c.last()).code); assertTrue(server.clients.value.size<=12) }
+    @Test fun rememberedComputerNeedsNoCode() {
+        val h=hello("Dizüstü"); val cookie=h.c.getHeaderField("Set-Cookie").substringBefore(';')
+        assertTrue(h.c.getHeaderField("Set-Cookie").contains("Max-Age"))
+        server.answer(cookie.substringAfter('='),true,true)
+        // Yeni oturum: aynı telefon, sıfırdan sunucu.
+        val next=WebServer(host,0); val url=next.listen(InetAddress.getByName("127.0.0.1"))
+        fun ask(c:String):String { val u=URL("$url/api/hello").openConnection() as HttpURLConnection; u.setRequestProperty("Cookie",c); u.setRequestProperty("X-Androp","1"); u.doOutput=true; u.outputStream.use { it.write("{}".toByteArray()) }; return u.inputStream.readBytes().decodeToString() }
+        assertTrue(ask(cookie).contains("\"known\":true")); assertTrue(ask("androp="+"0".repeat(36)).contains("pending"))
+        host.trusted.clear(); next.forget { true }
+        assertTrue(ask(cookie).contains("pending")); next.close()
+    }
+    @Test fun notesGoBothWays() {
+        val cookie=join(); server.say("telefondan"); assertEquals(200,call("/api/note",cookie,"{\"text\":\" https://a.com \\n satır\"}".toByteArray()).code)
+        assertEquals(listOf("https://a.com \n satır"),host.notes.toList())
+        assertEquals(2,call("/api/state",cookie).json["notes"]!!.jsonArray.size)
+        assertEquals(400,call("/api/note",cookie,"{\"text\":\"  \"}".toByteArray()).code); assertEquals(401,call("/api/note",null,"{\"text\":\"a\"}".toByteArray()).code)
+    }
+    @Test fun fixedNameIsAccepted() {
+        fun ask(h:String)=Socket("127.0.0.1",URL(base).port).use { s -> s.getOutputStream().write("GET / HTTP/1.1\r\nHost: $h\r\nConnection: close\r\n\r\n".toByteArray()); s.getInputStream().bufferedReader().readLine() }
+        assertTrue("403" in ask("androp.local:1")); server.alias="androp.local"; assertTrue("200" in ask("androp.local:1")); assertTrue("403" in ask("kotu.local"))
+    }
     @Test fun foreignSitesAreRefused() {
         val cookie=join()
         assertEquals(403,call("/api/pick",cookie,"{}".toByteArray(),emptyMap()).code)
@@ -180,7 +205,7 @@ class WebServerTest {
                 override fun free()=10_000_000_000L
                 override fun receive(name:String,size:Long,input:InputStream,from:String):String { File(dir,"gelen-$mode-$name").outputStream().use { o -> val b=ByteArray(65536); while(true) { val n=input.read(b); if(n<0) break; o.write(b,0,n) } }; return name }
             }
-            val s=WebServer(fake,port); s.listen(InetAddress.getByName("127.0.0.1"))
+            val s=WebServer(fake,port); s.say("Tarif burada: https://androp.app/tarif"); s.listen(InetAddress.getByName("127.0.0.1"))
             Thread { while(true) { Thread.sleep(1500); s.clients.value.filter { it.access==Access.pending }.forEach { s.answer(it.token,true) } } }.apply { isDaemon=true; start() }
             s
         }.also { Thread.sleep(seconds*1000) }.forEach { it.close() }

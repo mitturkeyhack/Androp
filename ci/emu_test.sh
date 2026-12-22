@@ -82,6 +82,24 @@ adb shell input keyevent HOME; sleep 2; adb shell input keyevent POWER; sleep 20
 adb shell input keyevent WAKEUP; sleep 1; adb shell wm dismiss-keyguard; sleep 2
 demo web-to; sleep 5; tap "Aynı ağda değiller: telefonun ağını aç"; shot 24-kendi-agi 12
 demo web-stop; sleep 2; w durunca
+# Hatırlanan bilgisayar: hatırla, oturumu kapat, yeniden aç; kod sorulmamalı.
+demo web; sleep 6; rm -f /tmp/androp-cerez; w hello; shot 30-hatirla-kapali 2; adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1; adb pull /sdcard/ui.xml /tmp/ui.xml >/dev/null 2>&1
+c=$(python3 - <<'PY'
+import re
+t=open('/tmp/ui.xml',encoding='utf-8').read(); b=[re.search(r'bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"',n) for n in re.findall(r'<node [^>]*checkable="true"[^>]*>',t)]
+if b: x,y,X,Y=map(int,b[-1].groups()); print((x+X)//2,(y+Y)//2)
+PY
+); echo "hatırla anahtarı -> $c" >> "$OUT/steps.txt"; adb shell input tap $c; shot 31-hatirla-acik 2; tap "İzin ver"; sleep 2; w not; shot 32-gelen-not 2
+adb shell input keyevent BACK; demo web-stop; sleep 3; demo web; sleep 6; w kodsuz; shot 33-tanindi 1; shot 34-tanindi-sonra 6; demo web-stop; sleep 1
+echo "ad: $(adb shell ping -c1 -W2 androp.local 2>&1 | head -1)" >> "$OUT/steps.txt"
+# Metin, klasör ve çoklu ekranları; tarayıcıdan paylaşma.
+adb shell am start -n $PKG/.MainActivity -a android.intent.action.SEND -t text/plain --es android.intent.extra.TEXT "https://androp.app/tarif" >/dev/null 2>&1; shot 40-link-paylas 4; tap "Vazgeç"
+tap "Metin, bağlantı ya da pano"; shot 41-metin 4; adb shell input keyevent BACK; sleep 1
+for m in note note-done folder folder-offer group group-end; do demo $m; shot 42-$m 4; done; demo group-close; sleep 1
+( adb shell screenrecord --time-limit 14 /sdcard/yeni.mp4 ) & sleep 1; demo note; sleep 6; demo folder; sleep 6; wait; adb pull /sdcard/yeni.mp4 "$OUT/yeni.mp4" >/dev/null 2>&1
+demo search-6; sleep 3; tap "Birden çok kişiye gönder"; sleep 1; for n in "Sadullah" "SM-X520" "Huawei Y7"; do tap "$n"; done; shot 43-kisi-sec 2; tap "3 kişiye gönder"; shot 44-dosya-sec 4; tap "Dosya"; shot 45-dosya-klasor-metin 2; adb shell input keyevent BACK; sleep 1
+demo store; sleep 3; echo "KLASÖR içerik: $(adb shell cat /sdcard/Android/data/$PKG/files/klasor.txt | tr '\r\n' ' |')" >> "$OUT/steps.txt"; echo "KLASÖR düzen: $(adb shell find /sdcard/Download/Androp -type f | sort | tr '\r\n' '  ')" >> "$OUT/steps.txt"
+demo search-empty; sleep 1; tap "Cihazlar"; shot 46-cihazlar-hatirlanan 3
 demo web-move; shot 25-eski-yeni 4; tap "Devam et"; shot 26-neleri 5; adb shell input keyevent BACK; sleep 1
 tap "Yeni telefonum"; tap "Android"; tap "Devam et"; shot 27-yeni-android 3
 adb shell am start -n $PKG/.MainActivity --es androp_demo search-empty >/dev/null 2>&1; sleep 2
@@ -107,7 +125,7 @@ pidof_out=$(adb shell pidof $PKG); echo "pid: ${pidof_out:-YOK}" >> "$OUT/steps.
 
 # Kullanıcının yaptığı gibi: imzalı sürümler sırayla üst üste kurulur ve açılır.
 adb uninstall $PKG >/dev/null 2>&1
-for v in 1.2.0 1.6.1 1.7.0; do
+for v in 1.2.0 1.7.0 1.8.0; do
   curl -sfL -o /tmp/$v.apk "https://github.com/mitturkeyhack/Androp/raw/yayin/apk/Androp-$v.apk"
   r=$(adb install -r /tmp/$v.apk 2>&1 | tail -1)
   adb logcat -c; adb shell monkey -p $PKG -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1; sleep 8

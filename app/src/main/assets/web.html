@@ -56,6 +56,8 @@ li+li{margin-top:7px}
 .select[aria-pressed=true]:after{content:'✓';background:var(--blue);color:#04101F}
 .tile.chosen{box-shadow:inset 0 0 0 3px var(--blue)}
 .chosen img{padding:3px;background:var(--blue);border-radius:13px}
+textarea{width:100%;resize:vertical;min-height:84px;max-height:320px;padding:13px 14px;border-radius:18px;border:1px solid var(--line);background:var(--glass);color:var(--ink);font:16px/1.45 system-ui}
+.note{padding:12px 0;border-top:1px solid var(--line)}.note p{color:var(--ink);white-space:pre-wrap;max-height:180px;overflow:auto;margin:3px 0 9px}
 .list{grid-template-columns:1fr}
 .list .open{aspect-ratio:auto;flex-direction:row;justify-content:flex-start;padding:8px 46px 8px 10px;height:56px}
 .grid:not(.list) .loaded span{display:none}.list img{position:static;order:-1;width:40px;height:40px;border-radius:9px}
@@ -97,6 +99,14 @@ progress::-webkit-progress-value{background:var(--blue)}
 <div class="center" id="intro"><h1 id="title"></h1></div>
 <div class="columns" id="layout">
 <div id="incoming" class="stack"></div>
+<div class="stack" id="side">
+<section id="notes" class="card stack" hidden>
+<div class="row" id="notesHead"><div class="grow"><h2>Metin ve bağlantı</h2><small>Yazı ya da link, iki yöne de gider</small></div></div>
+<textarea id="noteText" rows="3" maxlength="100000" placeholder="Bir şey yaz ya da yapıştır" aria-label="Gönderilecek metin"></textarea>
+<button id="noteSend" class="primary">Telefona gönder</button>
+<p id="noteError" class="notice" role="alert"></p>
+<div id="noteList" aria-live="polite"></div>
+</section>
 <section id="send" class="card stack">
 <div id="choices" class="stack"></div>
 <button id="drop" hidden>Telefona göndermek için dosyaları buraya bırak<small>ya da dokunup seç</small></button>
@@ -110,6 +120,7 @@ progress::-webkit-progress-value{background:var(--blue)}
 <div id="files"></div>
 </div>
 </section>
+</div>
 </div>
 </div>
 </main>
@@ -138,7 +149,7 @@ function link(label,url){
   return a
 }
 const I={tel:'<rect x="6" y="2" width="12" height="20" rx="3"/><path d="M11 18.5h2"/>',up:'<path d="M12 19V5M6 11l6-6 6 6"/>',down:'<path d="M12 5v14M6 13l6 6 6-6"/>',foto:'<rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="9" cy="10" r="1.6"/><path d="M4 18l6-5 4 3 3-3 4 4"/>',vid:'<rect x="3" y="5" width="13" height="14" rx="3"/><path d="M16 10l5-3v10l-5-3"/>',doc:'<path d="M6 3h8l5 5v13H6zM14 3v5h5"/>',kisi:'<circle cx="12" cy="8" r="4"/><path d="M4 21c1-5 4-7 8-7s7 2 8 7"/>',app:'<rect x="3" y="3" width="7" height="7" rx="2"/><rect x="14" y="3" width="7" height="7" rx="2"/><rect x="3" y="14" width="7" height="7" rx="2"/><rect x="14" y="14" width="7" height="7" rx="2"/>',web:'<rect x="2" y="4" width="20" height="16" rx="3"/><path d="M2 9h20"/>'};
-Object.assign(I,{close:'<path d="M6 6l12 12M6 18L18 6"/>',list:'<path d="M4 6h16M4 12h16M4 18h16"/>',upload:'<path d="M12 16V3m-6 6 6-6 6 6M4 15v5h16v-5"/>'})
+Object.assign(I,{note:'<path d="M3 21l1-5L17 3l4 4-13 13ZM14 6l4 4"/>',close:'<path d="M6 6l12 12M6 18L18 6"/>',list:'<path d="M4 6h16M4 12h16M4 18h16"/>',upload:'<path d="M12 16V3m-6 6 6-6 6 6M4 15v5h16v-5"/>'})
 const names={photo:'Fotoğraflar',video:'Videolar',file:'Belgeler',contact:'Kişiler'}
 function icon(key){
   const box=el('span','icon')
@@ -678,6 +689,9 @@ function show(s){
     canvas.hidden=false;$('intro').prepend(canvas);resume()
     $('title').textContent=mode==='from'?'Ne göndereceksin?':mode==='to'?s.phone+' telefonundan gelenler':'Androp Web'
     $('send').hidden=mode==='to'
+    $('notes').hidden=mode!=='web'
+    $('side').hidden=mode==='to'
+    $('noteList').replaceChildren();notesKey=''
     $('choices').hidden=mode!=='from';drop.hidden=mode!=='web'
     $('incoming').hidden=mode==='from'
     if(mode==='to')$('incoming').className='columns'
@@ -688,6 +702,37 @@ function show(s){
   }
   if(mode!=='from'&&rev!==s.rev){rev=s.rev;receive(s)}
   if(mode==='to')apps(s.apps)
+  showNotes(s.notes||[])
+}
+// http sayfada navigator.clipboard yoktur; eski yöntem her tarayıcıda çalışır.
+function copy(text){
+  const box=el('textarea');box.value=text;box.readOnly=true
+  box.style.cssText='position:fixed;top:0;left:0;opacity:0'
+  document.body.append(box);box.select();box.setSelectionRange(0,text.length)
+  let ok=false;try{ok=document.execCommand('copy')}catch{}
+  box.remove();return ok
+}
+let notesKey=''
+$('notesHead').prepend(icon('note'))
+function showNotes(list){
+  const key=list.map(n=>n.id).join();if(key===notesKey)return
+  notesKey=key
+  $('noteList').replaceChildren(...[...list].reverse().map(n=>{
+    const box=el('div','note'),row=el('div','row'),b=button('Kopyala',()=>{b.textContent=copy(n.text)?'Kopyalandı':'Metni seçip kopyala';setTimeout(()=>b.textContent='Kopyala',1800)})
+    row.append(b)
+    const url=(n.text.match(/https?:\/\/[^\s<>"']+/i)||[''])[0].replace(/[.,);!?]+$/,'')
+    if(url){const a=link('Aç',url);a.target='_blank';a.rel='noopener noreferrer';row.append(a)}
+    box.append(el('small','',n.mine?'Bu cihazdan gönderildi':'Telefondan geldi'),el('p','',n.text),row)
+    return box
+  }))
+}
+$('noteSend').onclick=async()=>{
+  const b=$('noteSend'),text=$('noteText').value.trim()
+  $('noteError').textContent=''
+  if(!text){$('noteText').focus();return}
+  b.disabled=true
+  try{await api('note',{text});$('noteText').value='';poll()}catch(e){$('noteError').textContent=e.name==='Error'?e.message:'Gönderilemedi, yeniden dene'}
+  finally{b.disabled=false}
 }
 let hello=true,pollTimer,polling=false,misses=0
 async function poll(){

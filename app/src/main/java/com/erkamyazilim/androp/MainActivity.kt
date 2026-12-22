@@ -28,6 +28,7 @@ class Model(app:Application):AndroidViewModel(app) {
 }
 class MainActivity:ComponentActivity() {
     private val model by viewModels<Model>()
+    private val app get()=application as Androp
     override fun onCreate(savedInstanceState:Bundle?) {
         super.onCreate(savedInstanceState)
         if(savedInstanceState==null) receiveShare(intent)
@@ -40,6 +41,12 @@ class MainActivity:ComponentActivity() {
         if(BuildConfig.DEBUG) {
             val demo=intent.getStringExtra("androp_demo")
             if(demo!=null) { model.repo.demo(demo); return }
+        }
+        // Tarayıcıdan ya da başka uygulamadan paylaşılan bağlantı ve yazılar.
+        val words=intent.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString()?.trim().orEmpty()
+        if(intent.action==Intent.ACTION_SEND && words.isNotEmpty() && !intent.hasExtra(Intent.EXTRA_STREAM)) {
+            model.repo.scope.launch { model.repo.shared.value=listOf(withContext(Dispatchers.IO) { app.noteItem(words) }) }
+            return
         }
         val uris=when(intent.action) {
             Intent.ACTION_SEND -> listOfNotNull(intent.getParcelableExtra<Uri>(Intent.EXTRA_STREAM))
@@ -60,7 +67,7 @@ class MainActivity:ComponentActivity() {
     }
     override fun onPause() {
         model.repo.foreground=false
-        model.repo.permitted=false
+        if(!model.repo.group.active) model.repo.permitted=false
         model.repo.scan()
         model.repo.haptic.view=null
         super.onPause()

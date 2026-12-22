@@ -37,8 +37,12 @@ import kotlin.math.*
         Text(stringResource(R.string.request,s.items.size))
         if(s.skipped.isNotEmpty()) Pill("${s.skipped.size} kopya atlanacak")
         Group {
-            s.items.forEachIndexed { i,row ->
-                Entry(i) {
+            packs(s.items).forEachIndexed { i,pack ->
+                val row=pack.items[0]
+                if(pack.folder || row.note.isNotEmpty()) Entry(i) {
+                    PackIcon(pack)
+                    Column(Modifier.weight(1f)) { Line(pack.name); Caption(packDetail(pack)) }
+                } else Entry(i) {
                     Avatar(row.name,kinds.indexOf(row.kind),40)
                     Line(row.name,Modifier.weight(1f))
                     Pill(if(row.kind=="app") t(if(repo.app.version(row.pkg)<0) R.string.install else R.string.upgrade) else mb(row.size))

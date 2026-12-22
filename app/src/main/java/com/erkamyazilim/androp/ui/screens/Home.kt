@@ -70,7 +70,7 @@ import androidx.lifecycle.compose.*
             if(missing && radio.ready) repo.haptic.play("select")
             missing=!radio.ready
         }
-        repo.permitted=active && radio.ready
+        repo.permitted=(active || repo.group.active) && radio.ready
         repo.scan()
     }
     LaunchedEffect(state.peers,cfg.trusted.keys,state.peer,cfg.started) {
@@ -97,8 +97,13 @@ import androidx.lifecycle.compose.*
     val home=state.stage==Stage.Home || state.stage==Stage.Offer
     val shared by repo.shared.collectAsStateWithLifecycle()
     LaunchedEffect(shared) { if(shared.isNotEmpty()) tab=0 }
-    BackHandler(home && tab>=4) { tab=2 }
-    BackHandler(!home) { if(state.stage==Stage.Done) repo.reset() else repo.cancel() }
+    val crowd by repo.group.state.collectAsStateWithLifecycle()
+    var people by remember { mutableStateOf(listOf<Peer>()) }
+    BackHandler(home && tab>=4) { tab=if(tab==7) 0 else 2 }
+    val reading by repo.reading.collectAsStateWithLifecycle()
+    BackHandler(!home && crowd==null) { if(state.stage==Stage.Done) repo.reset() else repo.cancel() }
+    BackHandler(crowd==null && people.isNotEmpty()) { people=emptyList() }
+    BackHandler(crowd!=null) { if(crowd?.running==true) repo.files.notices.tryEmit("Gönderim sürüyor. Bitirmek için Durdur'a dokun.") else repo.group.close() }
     Box(Modifier.fillMaxSize().background(night).systemBarsPadding()) {
         if(!ready) return@Box
         val conf=androidx.compose.ui.platform.LocalConfiguration.current
@@ -106,12 +111,15 @@ import androidx.lifecycle.compose.*
         Box(Modifier.align(Alignment.TopCenter).widthIn(max=if(wide && tab==0) 980.dp else 560.dp).fillMaxSize().padding(horizontal=20.dp)) {
             when {
                 (!allowed || !cfg.started) && !demo -> Welcome((denied || cfg.started) && !allowed) { launcher.launch(permissions()) }
+                crowd!=null -> GroupPage(repo,crowd!!) { tab=0 }
+                people.isNotEmpty() -> Picker(model,state,people) { rows -> repo.group.start(people,rows); people=emptyList() }
+                tab==7 && home -> NotePage(repo) { tab=0 }
                 tab==5 && (home || state.stage==Stage.Pick) -> Move(repo,state)
                 state.stage==Stage.Pick && !state.connected -> Share(repo,cfg,state) {}
                 state.stage==Stage.Pick && shared.isNotEmpty() -> Page { Caption(if(state.preparing) repo.preparation.collectAsState().value else "Bağlanıyor…") }
                 state.stage==Stage.Pick -> Picker(model,state)
                 !home -> Progress(state,repo) { tab=it }
-                tab==0 -> Share(repo,cfg,state) { tab=3 }
+                tab==0 -> Share(repo,cfg,state,{ tab=7 },{ list -> if(shared.isEmpty()) people=list else { repo.group.start(list,shared); repo.shared.value=emptyList() } }) { tab=3 }
                 tab==1 -> Inbox(repo)
                 tab==2 -> Devices(repo,cfg,state.peers) { tab=it }
                 tab==4 -> PairPage(repo,cfg) { target=it; tab=0 }
@@ -119,7 +127,7 @@ import androidx.lifecycle.compose.*
                 else -> Preferences(repo,cfg)
             }
         }
-        if(tab<4 && home && (allowed && cfg.started || demo)) Box(Modifier.align(Alignment.BottomCenter).widthIn(max=480.dp)) {
+        if(tab<4 && home && crowd==null && people.isEmpty() && (allowed && cfg.started || demo)) Box(Modifier.align(Alignment.BottomCenter).widthIn(max=480.dp)) {
             if(repo.files.selected.isEmpty() && repo.files.pending.isEmpty())
             MenuCubugu(tab,cfg.unread) { tab=it }
         }
@@ -127,6 +135,7 @@ import androidx.lifecycle.compose.*
         LaunchedEffect(tab,state.stage) { repo.files.selected=emptySet() }
         AndropToast(repo,Modifier.align(Alignment.TopCenter))
         WebApproval(repo.app.web)
+        reading?.let { NoteSheet(it) { repo.reading.value=null } }
         if(state.stage==Stage.Offer) ModalBottomSheet(onDismissRequest={ repo.cancel() },containerColor=surface,shape=RoundedCornerShape(topStart=32.dp,topEnd=32.dp)) {
             Box(Modifier.align(Alignment.CenterHorizontally).widthIn(max=560.dp)) { Offer(state,repo,cfg) }
         }

@@ -37,12 +37,15 @@ class Received(val app:Androp) {
     private val file=File(app.filesDir,"received_index.json")
     private val entries by lazy { runCatching { codec.decodeFromString<Map<String,String>>(file.readText()) }.getOrDefault(emptyMap()).toMutableMap() }
     @Synchronized fun has(row:Item):Boolean {
+        if(row.note.isNotEmpty()) return false
         if(row.kind=="app") return row.versionCode>=0 && app.version(row.pkg)==row.versionCode
-        val path=entries[row.sha256] ?: return false
+        val path=entries[key(row)] ?: return false
         return runCatching { app.input(path).close() }.isSuccess
     }
-    @Synchronized fun add(hash:String,path:String) {
-        entries[hash]=path
+    // Klasör eksiksiz kurulsun diye dosya başka yerde olsa bile yeniden alınır; yalnızca aynı klasördeki eşi atlanır.
+    private fun key(row:Item)=if(row.folder.isEmpty()) row.sha256 else row.sha256+"|"+folderPath(row.folder)+"/"+row.name
+    @Synchronized fun add(row:Item,path:String) {
+        entries[key(row)]=path
         val tmp=File(app.filesDir,"received_index.new")
         tmp.writeText(codec.encodeToString(entries.toMap()))
         check(tmp.renameTo(file))
@@ -57,7 +60,8 @@ fun InputStream.seekTo(position:Long) {
 }
 fun Androp.erase(path:String)=runCatching {
     val uri=Uri.parse(path)
-    if(uri.scheme=="file") File(uri.path!!).delete() else contentResolver.delete(uri,null,null)>0
+    if(uri.scheme=="text") true
+    else if(uri.scheme=="file") File(uri.path!!).delete() else contentResolver.delete(uri,null,null)>0
 }.getOrDefault(false)
 
 // The file descriptor is synced before the corresponding offset becomes reusable.

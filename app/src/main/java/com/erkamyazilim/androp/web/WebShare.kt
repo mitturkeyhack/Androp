@@ -13,7 +13,7 @@ import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
 
 /** Açık Androp Web bağlantısı. [error] doluysa kullanıcıya gösterilir; [url] boşsa henüz hazır değildir. */
-data class WebSession(val mode:String,val hotspot:Boolean,val url:String="",val ssid:String="",val pass:String="",val error:String="")
+data class WebSession(val mode:String,val hotspot:Boolean,val url:String="",val ssid:String="",val pass:String="",val error:String="",val name:String="")
 
 fun wifiCode(ssid:String,pass:String):String {
     fun esc(s:String)=s.replace(Regex("([\\\\;,:\"])"),"\\\\$1")
@@ -38,6 +38,7 @@ class WebShare(private val app:Androp) {
     private var spot:WifiManager.LocalOnlyHotspotReservation?=null
     private var watch:ConnectivityManager.NetworkCallback?=null
     private var round=0
+    private var names:LocalName?=null
 
     fun start(mode:String,rows:List<WebItem>,apps:List<Item> = emptyList()) {
         stop()
@@ -52,6 +53,7 @@ class WebShare(private val app:Androp) {
             launch { web.stats.collect { stats.value=it } }
             launch { web.clients.collect { next ->
                 val new=next.filter { it.access==Access.pending }-clients.value.toSet()
+                if((next-clients.value.toSet()).any { it.known }) app.repo.haptic.play("paired")
                 clients.value=next
                 val c=new.lastOrNull()
                 if(c!=null) {
@@ -69,7 +71,13 @@ class WebShare(private val app:Androp) {
         connect(wifiAddress()==null)
     }
     fun add(rows:List<WebItem>) { host?.list?.update { old -> old+rows.filter { r -> old.none { it.source==r.source } } } }
-    fun answer(client:WebClient,allow:Boolean) { server?.answer(client.token,allow); app.repo.haptic.play(if(allow) "start" else "select") }
+    fun say(text:String) { server?.say(text); app.repo.haptic.play("start") }
+    /** Hatırlanan tarayıcıyı siler; o an bağlıysa bağlantısı da düşer. */
+    fun forget(print:String) {
+        app.data.change { it.copy(browsers=it.browsers-print) }
+        server?.forget { fingerprint(it)==print }
+    }
+    fun answer(client:WebClient,allow:Boolean,remember:Boolean=false) { server?.answer(client.token,allow,remember); app.repo.haptic.play(if(allow) "start" else "select") }
 
     /** [hotspot] true ise telefon kendi ağını açar, değilse bağlı olduğu Wi‑Fi kullanılır. */
     fun connect(hotspot:Boolean) {
@@ -84,7 +92,13 @@ class WebShare(private val app:Androp) {
         val web=server ?: return
         try {
             val url=withContext(Dispatchers.IO) { web.listen(ip) }
-            if(id==round) session.update { it?.copy(url=url,ssid=ssid,pass=pass,error="") }
+            if(id!=round) return
+            session.update { it?.copy(url=url,ssid=ssid,pass=pass,error="",name="") }
+            names?.close()
+            // Sabit ad bulunursa adres her seferinde aynı olur; bulunamazsa IP ile sürer.
+            val dns=LocalName(app,ip).also { names=it }
+            val name=withContext(Dispatchers.IO) { dns.claim("androp","androp-"+app.data.settings.value.id.take(3)) } ?: return
+            if(id==round) { web.alias=name; session.update { it?.copy(name="http://$name:"+url.substringAfterLast(':')) } }
         } catch(e:CancellationException) { throw e } catch(e:Exception) { fail(id,"Bağlantı açılamadı. Yeniden dene.") }
     }
     // VPN de kendini Wi‑Fi gibi gösterir; onun adresine karşı cihaz ulaşamaz.
@@ -135,6 +149,8 @@ class WebShare(private val app:Androp) {
     }
     private fun release() {
         round++
+        names?.let { n -> app.scope.launch(Dispatchers.IO) { n.close() } }; names=null
+        server?.alias=""
         link?.cancel(); link=null
         watch?.let { runCatching { cm.unregisterNetworkCallback(it) } }; watch=null
         if(sdk>=26) runCatching { spot?.close() }

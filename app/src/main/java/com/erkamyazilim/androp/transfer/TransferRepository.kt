@@ -40,9 +40,29 @@ class TransferRepository(val app:Androp) {
     private var endPart=false
     private var remaining=0L
     private var buffer:ByteArray?=null
+    private var text=""
     private var step=0
     private var buzz=0L
     val shared=MutableStateFlow<List<Item>>(emptyList())
+    /** Ekranda okunan metin. */
+    val reading=MutableStateFlow<Record?>(null)
+    val group=GroupSend(object:GroupPort {
+        override val state get()=this@TransferRepository.current
+        override val ready get()=permitted
+        override val reason get()=ending
+        override fun link(p:Peer) { ending=""; choose(p) }
+        override fun drop(id:String) { removePeerId(id) }
+        override fun cancel() { if(current.peer!=null) this@TransferRepository.cancel() }
+        override fun reset() { if(current.peer!=null) this@TransferRepository.reset() }
+        override suspend fun prepare(rows:List<Item>)=this@TransferRepository.prepare(rows)
+        override fun running(on:Boolean) {
+            if(on) runCatching { ContextCompat.startForegroundService(app,Intent(app,TransferService::class.java)) }
+            else app.stopService(Intent(app,TransferService::class.java))
+            scan()
+        }
+    },app.scope)
+    private var ending=""
+    private fun removePeerId(id:String) { if(current.peer==null) current=current.copy(peers=current.peers.filterNot { it.id==id }) }
     val estimate=MutableStateFlow<List<String>?>(null)
     val preparation=MutableStateFlow("Hazırlanıyor…")
     suspend fun prepare(items:List<Item>):List<Item> {
@@ -76,8 +96,8 @@ class TransferRepository(val app:Androp) {
         // Androp Web açıkken arama durur: ikisi aynı Wi‑Fi radyosunu paylaşır.
         val home=current.stage==Stage.Home && current.peer==null && !app.web.running
         val retrying=current.stage==Stage.Lost && !current.connected
-        engine.scan(permitted && ((home && config.enabled) || (retrying && current.incoming)),
-            permitted && ((home && config.enabled) || (retrying && !current.incoming)))
+        engine.scan(permitted && ((home && config.enabled && !group.active) || (retrying && current.incoming)),
+            permitted && ((home && (config.enabled || group.active)) || (retrying && !current.incoming)))
     }
     fun found(p:Peer) {
         if(current.stage==Stage.Home && current.peers.none { it.id==p.id }) haptic.play("found")
@@ -90,10 +110,10 @@ class TransferRepository(val app:Androp) {
         current=State(Stage.Pick,p,peers=listOf(p)+current.peers.filterNot { it.id==p.id })
         scan()
         engine.connect(p.endpoint)
-        timeout=scope.launch { delay(20000); if(!current.connected) { warn(R.string.connection_failed); reset() } }
+        timeout=scope.launch { delay(20000); if(!current.connected) { ending="Bağlanılamadı"; warn(R.string.connection_failed); reset() } }
     }
     fun allow(p:Peer,inbound:Boolean):Boolean {
-        if(current.stage==Stage.Home && inbound && config.enabled && current.peer==null) {
+        if(current.stage==Stage.Home && inbound && config.enabled && current.peer==null && !group.active) {
             current=State(peer=p,incoming=true)
             scan()
             return true
@@ -111,7 +131,8 @@ class TransferRepository(val app:Androp) {
         engine.send(Message("hello",name=config.name,color=config.color,deviceId=config.id))
         if(current.stage==Stage.Lost && !current.incoming) offer()
         else if(current.stage==Stage.Pick) {
-            if(shared.value.isEmpty()) query() else send(shared.value)
+            val rows=group.rows.ifEmpty { shared.value }
+            if(rows.isEmpty()) query() else send(rows)
         }
         else if(current.stage==Stage.Home) timeout=scope.launch { delay(1800000); if(current.stage==Stage.Home) reset() }
     }
@@ -170,6 +191,7 @@ class TransferRepository(val app:Androp) {
                 timeout?.cancel()
                 transfer=m.transferId
                 manifest=m.items
+                if(manifest.any { it.note.isNotEmpty() && (it.kind!="file" || it.size>NOTE_LIMIT || it.note.length>200) }) return fail()
                 sending=scope.launch {
                     val skip=withContext(Dispatchers.IO) { manifest.filter(received::has) }
                     current=current.copy(stage=Stage.Offer,items=manifest-skip.toSet(),skipped=skip)
@@ -187,7 +209,7 @@ class TransferRepository(val app:Androp) {
                 saved.addAll(m.completed)
                 begin()
             }
-            "reject","cancel" -> if(transfer==m.transferId) { warn(R.string.rejected); reset() }
+            "reject","cancel" -> if(transfer==m.transferId) { ending=if(m.type=="reject") "Kabul etmedi" else "Aktarımı durdurdu"; warn(R.string.rejected); reset() }
             "pause","continue" -> if(current.stage==Stage.Active && transfer==m.transferId) pause(m.type=="pause",false)
             "resume" -> if(!current.incoming && current.stage==Stage.Active && transfer==m.transferId && active==null) {
                 if(item==null) { engine.send(Message("done",transfer)); return }
@@ -379,7 +401,11 @@ class TransferRepository(val app:Androp) {
                     ensureActive()
                     if(final) {
                         checkpoints.clear()
-                        app.publish(path,name)
+                        if(row.note.isNotEmpty()) {
+                            text=app.input(path).use { it.readBytes().decodeToString() }
+                            app.erase(path)
+                            "text:"+uuid()
+                        } else app.publish(path,name,row.folder)
                     } else {
                         checkpoints.mark(row,partIndex,path,at+bytes.size)
                         null
@@ -388,7 +414,7 @@ class TransferRepository(val app:Androp) {
                 if(published!=null) {
                     paths.add(published)
                     partial=null
-                    if(row.kind!="app") scope.launch(Dispatchers.IO) { runCatching { received.add(row.sha256,published) } }
+                    if(row.kind!="app" && row.note.isEmpty()) scope.launch(Dispatchers.IO) { runCatching { received.add(row,published) } }
                 }
                 engine.send(Message("ack",transfer,total=expected,payloadId=p.id))
                 advance(expected)
@@ -408,7 +434,9 @@ class TransferRepository(val app:Androp) {
         if(part==row.parts.size) {
             data.record(Record(row,paths.toList(),current.peer!!.name,
                 direction=if(current.incoming) "received" else "sent",
-                sources=if(current.incoming) emptyList() else row.sources))
+                sources=if(current.incoming || row.note.isNotEmpty()) emptyList() else row.sources,
+                text=if(row.note.isEmpty()) "" else if(current.incoming) text else runCatching { app.input(row.sources.first()).use { it.readBytes().decodeToString() } }.getOrDefault(row.note)))
+            text=""
             saved.add(row.id)
             paths.clear()
             index++
@@ -429,12 +457,12 @@ class TransferRepository(val app:Androp) {
     private fun finish() {
         current=current.copy(stage=Stage.Done,bytes=current.total,seconds=((SystemClock.elapsedRealtime()-start)/1000).coerceAtLeast(1))
         haptic.play("done")
-        app.stopService(Intent(app,TransferService::class.java))
+        if(!group.active) app.stopService(Intent(app,TransferService::class.java))
     }
     fun lost(id:String) {
         if(current.peer?.endpoint!=id || current.stage==Stage.Done) return
         if(current.stage==Stage.Lost && !current.connected) return
-        if(current.stage !in listOf(Stage.Active,Stage.Lost)) { warn(if(current.stage==Stage.Pick && !current.connected) R.string.connection_failed else R.string.disconnected); reset(); return }
+        if(current.stage !in listOf(Stage.Active,Stage.Lost)) { ending="Bağlanılamadı"; warn(if(current.stage==Stage.Pick && !current.connected) R.string.connection_failed else R.string.disconnected); reset(); return }
         engine.fragments.clear()
         sending?.cancel()
         active=null
@@ -466,7 +494,8 @@ class TransferRepository(val app:Androp) {
     }
     fun reset() {
         val id=current.peer?.endpoint
-        current=State()
+        // Çoklu gönderimde sıradaki kişiler hâlâ yakında; listeyi koru ki yeniden aranmasınlar.
+        current=State(peers=if(group.active) current.peers.filterNot { it.endpoint==id } else emptyList())
         timeout?.cancel()
         retry?.cancel()
         engine.fragments.clear()
@@ -488,8 +517,9 @@ class TransferRepository(val app:Androp) {
         manifest=emptyList()
         saved.clear()
         paths.clear()
+        text=""
         app.clearOffer()
-        app.stopService(Intent(app,TransferService::class.java))
+        if(!group.active) app.stopService(Intent(app,TransferService::class.java))
         if(id!=null) engine.client.disconnectFromEndpoint(id)
         scan()
     }
@@ -520,6 +550,42 @@ fun TransferRepository.demo(mode:String) {
                 else -> State(peers=peers)
             }
             demoTab.send(0)
+            return@launch
+        }
+        val words="Akşam için tarif:\nhttps://androp.app/tarif adresine bak"
+        if(mode=="note" || mode=="note-done") {
+            val item=app.noteItem(words)
+            if(mode=="note-done") data.record(Record(item,listOf("text:demo"),peer.name,direction="received",text=words))
+            state.value=State(stage=if(mode=="note") Stage.Active else Stage.Done,peer=peer,items=listOf(item),incoming=true,bytes=20,speed=1e6,seconds=1,connected=true)
+            demoTab.send(0)
+            return@launch
+        }
+        val school=(1..12).map { Item("not$it.pdf",900000,"file",folder="Okul/Notlar") }+(1..34).map { Item("foto$it.jpg",2500000,"file",folder="Okul/Fotoğraflar") }+Item("Sınav.pdf",700000,"file",folder="Okul")
+        if(mode=="folder" || mode=="folder-offer") {
+            state.value=State(stage=if(mode=="folder") Stage.Active else Stage.Offer,peer=peer,items=school,incoming=true,bytes=41000000,speed=22e6,connected=true)
+            demoTab.send(0)
+            return@launch
+        }
+        if(mode.startsWith("group")) {
+            val names=listOf("Ayşe","Mehmet","Zeynep","Tablet")
+            state.value=State()
+            group.state.value=if(mode=="group-close") null else Group(school,names.mapIndexed { i,name -> Target(Peer("d$i",name,i,"d$i"),
+                if(mode=="group-end") (if(i==2) Leg.Failed else Leg.Done) else listOf(Leg.Done,Leg.Sending,Leg.Queued,Leg.Queued)[i],
+                if(mode=="group-end") (if(i==2) .3f else 1f) else listOf(1f,.64f,0f,0f)[i],if(mode=="group-end" && i==2) "Kabul etmedi" else "") },mode=="group")
+            return@launch
+        }
+        if(mode=="store") {
+            // Alınan klasörün diske doğru düzende yazıldığını sınar: aynı klasör iki kez gelir.
+            withContext(Dispatchers.IO) {
+                val log=(1..2).flatMap { n -> listOf("Okul/Notlar" to "ders.txt","Okul" to "Sınav.pdf","../../kaçak/./a:b" to "x.txt").map { (dir,name) ->
+                    runCatching {
+                        val path=app.createPart(uuid()+".part")
+                        app.contentResolver.openOutputStream(Uri.parse(path))!!.use { it.write("$dir/$name $n".toByteArray()) }
+                        app.input(app.publish(path,name,dir)).use { it.readBytes().decodeToString() }
+                    }.getOrElse { "HATA $it" }
+                } }
+                java.io.File(app.getExternalFilesDir(null),"klasor.txt").writeText(log.joinToString("\n"))
+            }
             return@launch
         }
         if(mode in listOf("active","paused","lost")) {

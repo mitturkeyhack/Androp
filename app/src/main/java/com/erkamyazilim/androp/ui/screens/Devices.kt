@@ -50,6 +50,19 @@ import kotlin.math.*
                 }
             }
         }
+        if(cfg.browsers.isNotEmpty()) {
+            Label("HATIRLANAN BİLGİSAYARLAR")
+            Group { cfg.browsers.entries.sortedByDescending { it.value.seen }.forEachIndexed { i,(print,b) ->
+                Entry(i) {
+                    Symbol(R.drawable.phone)
+                    Column(Modifier.weight(1f)) {
+                        Line(b.name)
+                        Caption("Kodsuz bağlanır · "+android.text.format.DateUtils.getRelativeTimeSpanString(b.seen))
+                    }
+                    TextButton({ repo.app.web.forget(print); repo.files.notices.tryEmit("${b.name} unutuldu") }) { Text("Unut",color=LocalAndropColors.current.danger) }
+                }
+            } }
+        }
         Label("BAĞLAN")
         Row(horizontalArrangement=Arrangement.spacedBy(10.dp)) {
             listOf("QR ile bağlan","Yeni telefona taşı").forEachIndexed { i,name ->

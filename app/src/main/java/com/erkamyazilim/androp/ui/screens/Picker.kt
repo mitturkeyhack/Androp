@@ -48,21 +48,35 @@ import java.util.Calendar
             }
         })
 }
-@Composable fun Picker(model:Model,s:State) {
+@Composable fun Picker(model:Model,s:State,people:List<Peer>?=null,deliver:(List<Item>)->Unit={ model.repo.send(it) }) {
     val repo=model.repo
     val ctx=LocalContext.current
     var tab by remember { mutableIntStateOf(0) }
     var query by remember { mutableStateOf("") }
     val chosen=remember { mutableStateListOf<Item>() }
-    val docs=remember { mutableStateListOf<Item>() }
+    val docs=remember { mutableStateListOf<Pack>() }
+    var writing by remember { mutableStateOf(false) }
+    var walking by remember { mutableStateOf(false) }
     val scope=rememberCoroutineScope()
     val launcher=rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { paths ->
         scope.launch {
             paths.forEach { uri -> runCatching { ctx.contentResolver.takePersistableUriPermission(uri,3) }.recoverCatching { ctx.contentResolver.takePersistableUriPermission(uri,1) } }
             val extra=withContext(Dispatchers.IO) { paths.mapNotNull { runCatching { ctx.document(it) }.getOrNull() } }
-            extra.filter { it !in docs }.forEach { docs.add(it); chosen.add(it) }
+            extra.filter { x -> docs.none { x in it.items } }.forEach { docs.add(Pack(it.name,false,listOf(it))); chosen.add(it) }
         }
     }
+    val folders=rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
+        if(uri!=null) scope.launch {
+            walking=true
+            val found=withContext(Dispatchers.IO) { runCatching { ctx.folderItems(uri) }.getOrDefault(emptyList()) }
+            walking=false
+            if(found.isEmpty()) repo.files.notices.tryEmit("Bu klasörde gönderilecek dosya yok") else {
+                if(found.size>=FOLDER_LIMIT) repo.files.notices.tryEmit("Klasör çok büyük, ilk $FOLDER_LIMIT dosya alındı")
+                docs.add(packs(found).first()); chosen.addAll(found)
+            }
+        }
+    }
+    if(writing) NoteDialog({ writing=false }) { text -> writing=false; scope.launch { val note=withContext(Dispatchers.IO) { repo.app.noteItem(text) }; docs.add(packs(listOf(note)).first()); chosen.add(note) } }
     var reload by remember { mutableIntStateOf(0) }
     val rows by produceState(emptyList<Item>(),tab,reload) {
         val kind=kinds[tab]
@@ -82,7 +96,13 @@ import java.util.Calendar
         Segments(categories.map { t(it) },tab) { tab=it; query="" }
         if(tab==0) Search(query) { query=it }
         if(tab in 1..2) MediaAccess("Yalnızca izin verdiğin öğeler görünüyor") { reload++ }
-        if(tab==3) AnaButon(t(R.string.browse)) { launcher.launch(arrayOf("*/*")) }
+        if(tab==3) {
+            Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+                AnaButon("Dosya",Modifier.weight(1f)) { launcher.launch(arrayOf("*/*")) }
+                AnaButon(if(walking) "Taranıyor…" else "Klasör",Modifier.weight(1f),false,!walking) { folders.launch(null) }
+                AnaButon("Metin",Modifier.weight(1f),false) { writing=true }
+            }
+        }
         if(tab in 1..2) LazyVerticalGrid(GridCells.Fixed(3),Modifier.weight(1f),contentPadding=PaddingValues(bottom=100.dp),
             horizontalArrangement=Arrangement.spacedBy(4.dp),verticalArrangement=Arrangement.spacedBy(4.dp)) {
             items(rows) { row ->
@@ -91,8 +111,17 @@ import java.util.Calendar
                     if(row in chosen) Box(Modifier.fillMaxSize().border(2.dp,blue,RoundedCornerShape(12.dp)).padding(6.dp),contentAlignment=Alignment.TopEnd) { Choice(true) }
                 }
             }
+        } else if(tab==3) LazyColumn(Modifier.weight(1f),contentPadding=PaddingValues(bottom=100.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
+            itemsIndexed(docs.toList()) { i,pack ->
+                val on=pack.items[0] in chosen
+                CamKart({ if(on) chosen.removeAll(pack.items.toSet()) else chosen.addAll(pack.items) },on,i) {
+                    PackIcon(pack)
+                    Column(Modifier.weight(1f)) { Line(pack.name); Caption(packDetail(pack)) }
+                    Choice(on)
+                }
+            }
         } else LazyColumn(Modifier.weight(1f),contentPadding=PaddingValues(bottom=100.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
-            itemsIndexed(if(tab==3) docs.toList() else rows.filter { it.name.contains(query,true) }) { i,row ->
+            itemsIndexed(rows.filter { it.name.contains(query,true) }) { i,row ->
                 CamKart({ toggle(row) },row in chosen,i) {
                     if(row.kind=="app") {
                         val icon=remember(row.pkg) { runCatching { ctx.packageManager.getApplicationIcon(row.pkg) }.getOrNull() }
@@ -119,10 +148,11 @@ import java.util.Calendar
         Box(Modifier.align(Alignment.BottomCenter).shadow(16.dp,RoundedCornerShape(24.dp)).background(surface.copy(alpha=.92f))) { CamKart {
             Column(Modifier.weight(1f).heightIn(min=52.dp),Arrangement.Center) {
                 Line(stringResource(R.string.selected,chosen.size)+" · "+mb(chosen.sumOf { it.size }))
-                Caption(stringResource(R.string.target,s.peer?.name.orEmpty()))
+                Caption(if(people!=null) people.joinToString { it.name } else stringResource(R.string.target,s.peer?.name.orEmpty()))
             }
-            AnaButon(t(if(s.connected) R.string.send else R.string.connecting),enabled=chosen.isNotEmpty() && s.connected) {
-                repo.send(chosen.toList())
+            AnaButon(t(if(s.connected || people!=null) R.string.send else R.string.connecting),enabled=chosen.isNotEmpty() && (s.connected || people!=null)) {
+                // Bir klasörün dosyaları yan yana gitsin.
+                deliver(packs(chosen.toList()).flatMap { it.items })
             }
             }
         }

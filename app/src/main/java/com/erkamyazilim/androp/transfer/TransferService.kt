@@ -58,7 +58,7 @@ class Actions:BroadcastReceiver() {
             "web-stop" -> repo.app.web.stop()
             "toggle" -> repo.pause()
             "accept" -> repo.accept(false)
-            "reject","cancel" -> repo.cancel()
+            "reject","cancel" -> if(repo.group.active) repo.group.stop() else repo.cancel()
             "install" -> when(intent.getIntExtra(PackageInstaller.EXTRA_STATUS,-1)) {
                 PackageInstaller.STATUS_PENDING_USER_ACTION -> intent.getParcelableExtra<Intent>(Intent.EXTRA_INTENT)?.let {
                     context.startActivity(it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
@@ -76,11 +76,13 @@ class TransferService:Service() {
     override fun onBind(intent:Intent):IBinder?=null
     override fun onCreate() {
         super.onCreate()
+        val repo=(application as Androp).repo
         scope.launch {
-            (application as Androp).repo.state.collect { s ->
+            repo.state.collect { s ->
                 val pct=(s.progress*100).toInt()
+                val group=repo.group.state.value
                 startForeground(1,notice("transfer")
-                    .setContentTitle(getString(if(s.stage==Stage.Lost) R.string.disconnected else R.string.active)+" · "+s.peer?.name)
+                    .setContentTitle(if(group!=null) "${group.done+1}. kişiye gönderiliyor · "+(s.peer?.name ?: "Bağlanılıyor") else getString(if(s.stage==Stage.Lost) R.string.disconnected else R.string.active)+" · "+s.peer?.name)
                     .setContentText("$pct% · "+mb(s.bytes)+" / "+mb(s.total)+" · "+mb(s.speed.toLong())+"/s")
                     .setProgress(100,pct,false).setOngoing(true)
                     .apply { if(s.stage==Stage.Active) addAction(0,if(s.paused) "Devam et" else "Duraklat",action("toggle")) }

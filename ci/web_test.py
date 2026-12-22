@@ -28,4 +28,8 @@ elif step == 'from':
     for n in (1, 2): note('aynı ad', call('/api/up?name=IMG_0001.png', open(f'/tmp/foto{n}.png', 'rb').read())[2].decode())
     sh = lambda c: subprocess.run(['adb', 'shell', c], capture_output=True, text=True).stdout.split()
     note('klasör', sh('ls /sdcard/Pictures/Androp /sdcard/Movies/Androp'), 'aynı mı:', sh('sha256sum /sdcard/Movies/Androp/film.mp4')[:1] == [hashlib.sha256(film).hexdigest()])
+elif step == 'not':
+    note('metin', call('/api/note', '{"text":"Tarif burada: https://androp.app/tarif"}'.encode())[0])
+elif step == 'kodsuz':
+    d = json.loads(call('/api/hello', b'{}')[2]); note('kodsuz bağlanma', d['state'], d.get('known'))
 else: note(step, call('/api/state')[0], call('/')[0])

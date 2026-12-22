@@ -36,7 +36,12 @@ fun Context.createPart(part:String):String {
     }
     return target.toString()
 }
-fun Context.publish(path:String,part:String) : String {
+/** Gönderilen klasör yolunu güvenli hâle getirir; üst klasöre çıkılamaz. */
+fun folderPath(folder:String)=folder.split('/','\\').map { it.replace(Regex("[^\\p{L}\\p{N}._ ()-]"),"_").trim().trimStart('.').trimEnd('.',' ').take(80) }
+    .filter { it.isNotEmpty() }.take(10).joinToString("/")
+
+fun Context.publish(path:String,part:String,folder:String="") : String {
+    val sub=folderPath(folder)
     val target=Uri.parse(path)
     val name=File(part).name.replace(Regex("[^\\p{L}0-9._ -]"),"_").takeLast(100)
     require(name.isNotBlank() && name!="." && name!="..")
@@ -44,19 +49,22 @@ fun Context.publish(path:String,part:String) : String {
         check(contentResolver.update(target,ContentValues().apply {
             put("_display_name",name)
             put("mime_type",mime(name))
+            if(sub.isNotEmpty()) put("relative_path","Download/Androp/$sub/")
             put("is_pending",0)
         },null,null)>0)
         return path
     }
     val file=File(target.path!!)
-    var final=File(file.parentFile,name)
-    if(final.exists()) final=File(file.parentFile,uuid()+"-"+name)
+    val dir=if(sub.isEmpty()) file.parentFile!! else File(file.parentFile,sub).apply { mkdirs() }
+    var final=File(dir,name)
+    if(final.exists()) final=File(dir,uuid()+"-"+name)
     check(file.renameTo(final))
     MediaScannerConnection.scanFile(this,arrayOf(final.path),null,null)
     return Uri.fromFile(final).toString()
 }
 
 suspend fun Context.openRecord(row:Record) {
+    if(row.text.isNotEmpty()) { (applicationContext as Androp).repo.reading.value=row; return }
     if(row.item.kind=="app" || row.item.name.endsWith(".apk",true)) {
         if(sdk>=26 && !packageManager.canRequestPackageInstalls()) {
             startActivity(Intent(android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,Uri.parse("package:$packageName")))

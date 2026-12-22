@@ -55,12 +55,18 @@ import kotlinx.coroutines.*
         ModalBottomSheet(onDismissRequest={},sheetState=rememberModalBottomSheetState(true) { it!=SheetValue.Hidden },
             properties=ModalBottomSheetProperties(shouldDismissOnBackPress=false),containerColor=surface,shape=RoundedCornerShape(topStart=32.dp,topEnd=32.dp)) {
             Column(Modifier.fillMaxWidth().padding(horizontal=20.dp).padding(bottom=20.dp).navigationBarsPadding(),Arrangement.spacedBy(14.dp),Alignment.CenterHorizontally) {
+                var remember by remember { mutableStateOf(false) }
+                LinkFlow(remember,c.name)
                 Heading("${c.name} bağlanmak istiyor",22)
                 Note("Kod iki ekranda da aynıysa izin ver.")
                 Text(c.code,Modifier.semantics { contentDescription=c.code.toList().joinToString(" ") },style=title.copy(fontSize=44.sp,letterSpacing=10.sp))
+                Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) { Line("Bu cihazı hatırla"); Caption("Bir daha kod sorulmaz. Yalnızca kendi bilgisayarında aç.") }
+                    BlueSwitch(remember) { remember=it }
+                }
                 Row(horizontalArrangement=Arrangement.spacedBy(10.dp)) {
                     AnaButon("Reddet",Modifier.weight(1f),false) { web.answer(c,false) }
-                    AnaButon("İzin ver",Modifier.weight(1f)) { web.answer(c,true) }
+                    AnaButon("İzin ver",Modifier.weight(1f)) { web.answer(c,true,remember) }
                 }
             }
         }
@@ -119,7 +125,8 @@ import kotlinx.coroutines.*
     } else {
         Heading("$other sayfayı açsın",20)
         Code(s.url+"/")
-        SelectionLine(s.url.removePrefix("http://"),20)
+        SelectionLine((s.name.ifEmpty { s.url }).removePrefix("http://"),20)
+        if(s.name.isNotEmpty()) Note("Açılmazsa: "+s.url.removePrefix("http://"))
         Note(if(s.mode=="web") "Kamerayla okut ya da bu adresi tarayıcının adres çubuğuna yaz." else "iPhone kamerasıyla okut, çıkan bağlantıya dokun. Safari'de açılır.")
         if(!s.hotspot) {
             Note("İki cihaz da aynı Wi‑Fi ağında olmalı.")
@@ -147,9 +154,16 @@ import kotlinx.coroutines.*
     }
     val all=items.isNotEmpty() && w.downloaded.size>=items.size
     LaunchedEffect(all) { if(all && s.mode=="to") repo.haptic.play("done") }
-    PhotoFlow(Modifier.fillMaxWidth().height(150.dp),s.mode!="web",s.mode=="from" || s.mode=="web" && w.received>w.sent)
+    // Hatırlanan bilgisayar kodsuz bağlanınca önce bağ aydınlanır, sonra akış sahnesine geçilir.
+    val known=friends.lastOrNull { it.known }
+    var greet by remember(known?.token) { mutableStateOf(known!=null) }
+    var lit by remember(known?.token) { mutableStateOf(false) }
+    LaunchedEffect(known?.token) { if(known!=null) { lit=true; delay(4500); greet=false } }
+    if(greet && known!=null) LinkFlow(lit,known.name,Modifier.fillMaxWidth().height(150.dp))
+    else PhotoFlow(Modifier.fillMaxWidth().height(150.dp),s.mode!="web",s.mode=="from" || s.mode=="web" && w.received>w.sent)
     Heading(when {
         s.mode=="from" -> if(w.busy) "Geliyor" else if(w.files>0) "${w.files} dosya geldi" else "${friends.first().name} bağlandı"
+        greet -> "${known?.name} tanındı"
         w.busy -> "Aktarılıyor"
         all && s.mode=="to" -> "Hepsi gönderildi"
         else -> friends.joinToString(" ve ") { it.name }+" bağlı"
@@ -186,6 +200,9 @@ import kotlinx.coroutines.*
         }
     }
     if(s.mode!="from") AnaButon("Dosya ekle",Modifier.fillMaxWidth(),icon=R.drawable.plus) { picker.launch(arrayOf("*/*")) }
+    var writing by remember { mutableStateOf(false) }
+    if(writing) NoteDialog({ writing=false }) { writing=false; web.say(it); repo.files.notices.tryEmit("Metin sayfada göründü") }
+    if(s.mode=="web") AnaButon("Metin gönder",Modifier.fillMaxWidth(),false,icon=R.drawable.edit) { writing=true }
     AnaButon("Kodu yeniden göster",Modifier.fillMaxWidth(),false,click=code)
     AnaButon(if(w.busy) "Durdur" else "Bitir",Modifier.fillMaxWidth(),false,click=stop)
 }

@@ -13,7 +13,9 @@ data class Item(
     val name:String, val size:Long, val kind:String, val id:String = uuid(),
     val pkg:String="", val versionCode:Long=0, val versionName:String="",
     val apkParts:List<String> = emptyList(),
-    @Transient val sources:List<String> = emptyList(), val sha256:String=""
+    @Transient val sources:List<String> = emptyList(), val sha256:String="",
+    // Eski sürümler bu iki alanı yok sayar: metin .txt dosyası, klasör düz dosya listesi olarak iner.
+    val folder:String="", val note:String=""
 ) {
     val parts get() = apkParts.ifEmpty { listOf(name) }
 }

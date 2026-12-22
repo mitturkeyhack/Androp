@@ -159,7 +159,7 @@ private class Weave(private val pens:Pens) {
 private fun birth(n:Node,clock:Float)=((clock-n.born)/BIRTH).coerceIn(0f,1f)
 
 /** Arama alanı: parçacık örgüsü, kıvrılıp birleşen damlalardan doğan cihazlar ve harf örgüsüyle yazılan adlar. */
-@Composable fun Radar(peers:List<Peer>,config:Settings,choose:(Peer)->Unit,connecting:Peer?=null) {
+@Composable fun Radar(peers:List<Peer>,config:Settings,choose:(Peer)->Unit,connecting:Peer?=null,chosen:Set<String>?=null) {
     val screen=LocalConfiguration.current
     val limit=if(screen.screenWidthDp>screen.screenHeightDp && screen.smallestScreenWidthDp<600)
         minOf(360.dp,screen.screenHeightDp.dp*.55f) else 360.dp
@@ -189,7 +189,7 @@ private fun birth(n:Node,clock:Float)=((clock-n.born)/BIRTH).coerceIn(0f,1f)
         Canvas(Modifier.fillMaxSize()) {
             weave.clock // yalnızca çizimi yeniler
             val s=size.minDimension/SCENE
-            withTransform({ translate(center.x,center.y); scale(s,s,Offset.Zero) }) { scene(weave,pens,look,config.trusted.keys,path) }
+            withTransform({ translate(center.x,center.y); scale(s,s,Offset.Zero) }) { scene(weave,pens,look,config.trusted.keys,path,chosen) }
         }
         Box(Modifier.size(74.dp*k).background(surface,CircleShape).border(1.5.dp,blue,CircleShape),contentAlignment=Alignment.Center) {
             val logo=remember { LogoShape() }
@@ -202,7 +202,7 @@ private fun birth(n:Node,clock:Float)=((clock-n.born)/BIRTH).coerceIn(0f,1f)
                     .offset { weave.clock; ((slots[n.slot]+drift(n.slot,weave.phase*TAU))*k).let { IntOffset(it.x.dp.roundToPx(),(it.y+12*k).dp.roundToPx()) } }
                     .size(92.dp*k,78.dp*k).clip(androidx.compose.foundation.shape.RoundedCornerShape(24.dp))
                     .premiumClick { choose(n.peer) }
-                    .semantics { contentDescription=n.peer.name; role=Role.Button; if(n.peer.id==connecting?.id) stateDescription="Bağlanılıyor" })
+                    .semantics { contentDescription=n.peer.name; role=Role.Button; if(chosen!=null) selected=n.peer.id in chosen; if(n.peer.id==connecting?.id) stateDescription="Bağlanılıyor" })
             }
         }
     }
@@ -210,7 +210,7 @@ private fun birth(n:Node,clock:Float)=((clock-n.born)/BIRTH).coerceIn(0f,1f)
 
 private class Look(val blue:Color,val paper:Color,val ink:Color,val palette:List<Color>,val shield:Painter)
 
-private fun DrawScope.scene(w:Weave,pens:Pens,look:Look,trusted:Set<String>,path:Path) {
+private fun DrawScope.scene(w:Weave,pens:Pens,look:Look,trusted:Set<String>,path:Path,chosen:Set<String>?=null) {
     val a=w.phase*TAU
     val now=w.clock
     val blue=look.blue
@@ -249,7 +249,14 @@ private fun DrawScope.scene(w:Weave,pens:Pens,look:Look,trusted:Set<String>,path
         val c=spots[n]; val p=births[n]; val away=exits[n]
         if(p<=0f) return@forEachIndexed
         letters(node,c,a,now,away,blue)
-        profile(node,c,a,p,away,if(node.slot==w.target) w.focus else 0f,w.turn,pens,look,node.peer.id in trusted,path)
+        profile(node,c,a,p,away,if(node.slot==w.target) w.focus else 0f,w.turn,pens,look,node.peer.id in trusted && chosen==null,path)
+        if(chosen!=null && away<0 && p>.9f) {
+            // Çoklu seçim: seçilen kişiler halka ve onay işaretiyle belli olur.
+            val on=node.peer.id in chosen; val at=c+Offset(19f,-18f)
+            if(on) drawCircle(blue,30f,c,style=Stroke(2.5f))
+            drawCircle(look.paper,10f,at); drawCircle(blue,8.5f,at,style=if(on) Fill else Stroke(1.6f))
+            if(on) { drawLine(navy,at+Offset(-3.6f,.3f),at+Offset(-1f,3f),2f,StrokeCap.Round); drawLine(navy,at+Offset(-1f,3f),at+Offset(4f,-2.8f),2f,StrokeCap.Round) }
+        }
     }
     // Adlar en üstte: noktalar yazının önüne geçmez.
     w.nodes.forEachIndexed { n,node ->
