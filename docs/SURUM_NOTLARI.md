@@ -15,6 +15,10 @@
 
 Android 7 ve üzeri cihazlarda telefonlar arası aktarım Google Play hizmetlerindeki Nearby Connections ile çalışır.
 
+## 1.6.1
+
+- Arama ekranının ortasındaki damlanın okları belli aralıklarla yaylı bir dönüş yapıyor; bağlanırken sıklaşıyor.
+
 ## 1.6.0
 
 - Radarın yerine parçacık örgüsü geldi: bulunan cihazın simgesi kıvrılarak birleşen damlalardan oluşuyor, dalgayla birlikte süzülüyor.

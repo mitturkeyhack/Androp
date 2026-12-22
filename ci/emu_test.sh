@@ -62,6 +62,9 @@ adb shell am start -n $PKG/.MainActivity --es androp_demo search-empty >/dev/nul
 ( adb shell screenrecord --time-limit 16 /sdcard/arama.mp4 ) & sleep 2
 for m in search-3 search-6 search-connect search-empty; do adb shell am start -n $PKG/.MainActivity --es androp_demo $m >/dev/null 2>&1; sleep 3; done; wait
 adb pull /sdcard/arama.mp4 "$OUT/arama.mp4" >/dev/null 2>&1
+tap "Herkese görünür · 10 dk"; tap "Kapalı"; sleep 3
+for n in 1 2 3; do adb exec-out screencap -p > "$OUT/13-kapali-$n.png"; sleep 2; done
+tap "Kapalı"; tap "Herkese görünür · 10 dk"; sleep 2
 for m in search-6 search-connect search-empty; do adb shell am start -n $PKG/.MainActivity --es androp_demo $m >/dev/null 2>&1; shot 13-$m 3; done
 for m in active paused lost; do adb shell am start -n $PKG/.MainActivity --es androp_demo $m >/dev/null 2>&1; shot 13-akis-$m 4; done
 adb shell am start -n $PKG/.MainActivity --es androp_demo active >/dev/null 2>&1; sleep 2
@@ -78,7 +81,7 @@ pidof_out=$(adb shell pidof $PKG); echo "pid: ${pidof_out:-YOK}" >> "$OUT/steps.
 
 # Kullanıcının yaptığı gibi: imzalı sürümler sırayla üst üste kurulur ve açılır.
 adb uninstall $PKG >/dev/null 2>&1
-for v in 1.2.0 1.5.0 1.6.0; do
+for v in 1.2.0 1.6.0 1.6.1; do
   curl -sfL -o /tmp/$v.apk "https://github.com/mitturkeyhack/Androp/raw/yayin/apk/Androp-$v.apk"
   r=$(adb install -r /tmp/$v.apk 2>&1 | tail -1)
   adb logcat -c; adb shell monkey -p $PKG -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1; sleep 8

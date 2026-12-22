@@ -8,7 +8,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.*
 import androidx.compose.ui.*
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.scale
 import androidx.compose.ui.geometry.*
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.drawscope.*
@@ -113,6 +112,7 @@ private class Weave(private val pens:Pens) {
     var turn=0f
     var target=-1
     var aim=Offset.Zero
+    val spin=Spin()
     val nodes=mutableStateListOf<Node>()
 
     fun sync(peers:List<Peer>,connecting:Peer?,still:Boolean) {
@@ -148,11 +148,12 @@ private class Weave(private val pens:Pens) {
         focus+=((if(target>=0) 1f else 0f)-focus)*blend
         phase=(phase+ms*motion/LOOP)%1f
         turn=(turn+ms*focus*TAU/1100)%TAU
+        spin.step(ms,active,target>=0)
         clock+=ms
         if(nodes.any { it.left+LEAVE<=clock }) nodes.removeAll { it.left+LEAVE<=clock }
     }
     /** Hareket bitti; kare üretmeye gerek yok. */
-    val settled get()=motion<.003f && target<0 && focus<.003f && nodes.all { it.left.isInfinite() && clock>max(it.born+BIRTH,it.labelAt+NAME_TIME) }
+    val settled get()=motion<.003f && spin.idle && target<0 && focus<.003f && nodes.all { it.left.isInfinite() && clock>max(it.born+BIRTH,it.labelAt+NAME_TIME) }
 }
 
 private fun birth(n:Node,clock:Float)=((clock-n.born)/BIRTH).coerceIn(0f,1f)
@@ -191,7 +192,9 @@ private fun birth(n:Node,clock:Float)=((clock-n.born)/BIRTH).coerceIn(0f,1f)
             withTransform({ translate(center.x,center.y); scale(s,s,Offset.Zero) }) { scene(weave,pens,look,config.trusted.keys,path) }
         }
         Box(Modifier.size(74.dp*k).background(surface,CircleShape).border(1.5.dp,blue,CircleShape),contentAlignment=Alignment.Center) {
-            Box(Modifier.scale(k)) { DamlaLogo() }
+            val logo=remember { LogoShape() }
+            val blue=blue
+            Canvas(Modifier.fillMaxSize()) { weave.clock; spinLogo(logo,weave.spin.u,k.dp.toPx(),blue) }
         }
         weave.nodes.filter { it.left.isInfinite() }.forEach { n ->
             key(n.peer.id) {
