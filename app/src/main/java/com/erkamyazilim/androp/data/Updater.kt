@@ -12,10 +12,11 @@ import kotlinx.serialization.Serializable
 /** Yayın dalındaki duyuru. Yalnızca testi geçen sürüm buraya yazılır. */
 @Serializable data class Release(val code:Int=0,val name:String="",val size:Long=0,val sha256:String="",val notes:List<String> = emptyList())
 
-/** Duyuru bozuksa ya da telefondaki sürümden yeni değilse null. */
-fun newer(text:String,installed:Int):Release? = runCatching { codec.decodeFromString(Release.serializer(),text) }.getOrNull()?.takeIf {
-    it.code>installed && Regex("\\d{1,4}(\\.\\d{1,4}){1,3}").matches(it.name) && it.size in 1..200_000_000 && Regex("[0-9a-f]{64}").matches(it.sha256)
+/** Duyuru bozuk ya da yarım geldiyse null. */
+fun announced(text:String):Release? = runCatching { codec.decodeFromString(Release.serializer(),text) }.getOrNull()?.takeIf {
+    it.code>0 && Regex("\\d{1,4}(\\.\\d{1,4}){1,3}").matches(it.name) && it.size in 1..200_000_000 && Regex("[0-9a-f]{64}").matches(it.sha256)
 }
+fun newer(text:String,installed:Int)=announced(text)?.takeIf { it.code>installed }
 
 class BadDownload:IOException("İnen dosya doğrulanamadı")
 
@@ -67,30 +68,42 @@ class Updater(private val app:Androp) {
     /** Play Store'dan kurulduysa güncellemeyi mağaza yapar. */
     private val fromPlay by lazy { runCatching { @Suppress("DEPRECATION") app.packageManager.getInstallerPackageName(app.packageName) }.getOrNull()=="com.android.vending" }
 
+    private var wanted=false
+    private var installing=false
+
+    /** İnen dosya tam, bozulmamış ve gerçekten bu uygulamanın duyurulan sürümü mü? */
+    private fun valid(r:Release):Boolean {
+        val f=file(r)
+        if(f.length()!=r.size || !runCatching { f.inputStream().use(::sha)==r.sha256 }.getOrDefault(false)) return false
+        val info=app.packageManager.getPackageArchiveInfo(f.path,0)
+        @Suppress("DEPRECATION") return info?.packageName==app.packageName && info.versionCode==r.code
+    }
     /** Açılışta sessizce, günde birkaç kez bakar; [asked] ise kullanıcı istemiştir ve sonuç mutlaka söylenir. */
     fun check(asked:Boolean=false) {
-        val now=state.value
         if(fromPlay) { if(asked) say("Güncellemeler Play Store'dan gelir"); return }
-        if(now.checking) return
-        if(now.phase!=Fetch.none) { if(asked) state.update { it.copy(open=true) }; return }
+        val now=state.value
+        if(asked) wanted=true
+        if(now.phase==Fetch.loading) { if(asked) state.update { it.copy(open=true) }; wanted=false; return }
+        if(now.checking || (!asked && now.phase!=Fetch.none)) return
         val time=System.currentTimeMillis()
-        if(!asked && time-store.getLong("checked",0) in 0..21_600_000) return
+        val fresh=!asked && time-store.getLong("checked",0) in 0..21_600_000
         state.update { it.copy(checking=true) }
         app.scope.launch {
-            val text=withContext(Dispatchers.IO) { runCatching { read(base+BuildConfig.FEED) }.getOrNull() }
-            if(text!=null) store.edit().putLong("checked",time).apply()
-            val found=text?.let { newer(it,BuildConfig.VERSION_CODE) }
-            when {
-                found!=null -> {
-                    val ready=withContext(Dispatchers.IO) { dir.listFiles()?.filter { it!=file(found) }?.forEach { it.delete() }; file(found).length()==found.size && runCatching { file(found).inputStream().use(::sha)==found.sha256 }.getOrDefault(false) }
-                    val quiet=store.getInt("later",0)==found.code && time-store.getLong("laterAt",0) in 0..259_200_000
-                    state.value=UpdateState(found,if(ready) Fetch.ready else Fetch.offer,if(ready) 1f else 0f,asked || !quiet)
-                }
-                else -> {
-                    state.value=UpdateState()
-                    if(text!=null) withContext(Dispatchers.IO) { dir.deleteRecursively() }
-                    if(asked) say(if(text==null) "Bakılamadı. İnternet bağlantını denetle." else "Androp güncel")
-                }
+            val saved=store.getString("text",null)
+            // Süre dolmadıysa internete çıkılmaz, son duyuru kullanılır: inmiş sürüm uygulama kapansa da unutulmaz.
+            val got=if(fresh) null else withContext(Dispatchers.IO) { runCatching { read(base+BuildConfig.FEED) }.getOrNull() }?.takeIf { announced(it)!=null }
+            if(got!=null) store.edit().putLong("checked",time).putString("text",got).apply()
+            val found=(got ?: saved)?.let { newer(it,BuildConfig.VERSION_CODE) }
+            val ask=wanted; wanted=false
+            if(found!=null) {
+                val ready=withContext(Dispatchers.IO) { dir.listFiles()?.filter { it!=file(found) }?.forEach { it.delete() }; valid(found) }
+                val quiet=store.getInt("later",0)==found.code && time-store.getLong("laterAt",0) in 0..259_200_000
+                val part=(file(found).length().toFloat()/found.size).coerceIn(0f,1f)
+                state.value=UpdateState(found,if(ready) Fetch.ready else Fetch.offer,if(ready) 1f else part,ask || !quiet)
+            } else {
+                state.value=UpdateState()
+                if(got!=null) withContext(Dispatchers.IO) { dir.deleteRecursively() }
+                if(ask) say(if(got==null) "Bakılamadı. İnternet bağlantını denetle." else "Androp güncel")
             }
         }
     }
@@ -125,8 +138,7 @@ class Updater(private val app:Androp) {
                     download("${base}apk/Androp-${r.name}.apk",target,r.size,r.sha256,{ isActive }) { got ->
                         if(got-shown>65536 || got==r.size) { shown=got; state.update { it.copy(progress=got.toFloat()/r.size) } }
                     }
-                    val info=app.packageManager.getPackageArchiveInfo(target.path,0)
-                    @Suppress("DEPRECATION") if(info?.packageName!=app.packageName || info.versionCode!=r.code) { target.delete(); throw BadDownload() }
+                    if(!valid(r)) { target.delete(); throw BadDownload() }
                 }
                 app.repo.haptic.play("done")
                 state.update { it.copy(phase=Fetch.ready,progress=1f,open=true) }
@@ -144,14 +156,20 @@ class Updater(private val app:Androp) {
         val r=state.value.release ?: return
         if(sdk>=26 && !app.packageManager.canRequestPackageInstalls()) {
             say("Androp için izni aç, sonra geri dönüp Kur'a bas")
-            context.startActivity(Intent(SystemSettings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,Uri.parse("package:${app.packageName}")))
+            runCatching { context.startActivity(Intent(SystemSettings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,Uri.parse("package:${app.packageName}"))) }
+                .onFailure { say("Telefonun ayarlarından Androp için bilinmeyen uygulama iznini aç") }
             return
         }
+        // Art arda dokunuş ikinci bir kurulum başlatmasın.
+        if(installing) return
+        installing=true
         app.scope.launch {
-            val target=file(r)
-            // Telefon önbelleği temizlemiş olabilir.
-            if(!target.exists()) { state.update { it.copy(phase=Fetch.offer,progress=0f,error="Dosya telefondan silinmiş. Yeniden indir.") }; return@launch }
-            runCatching { app.installApks(listOf(Uri.fromFile(target).toString())) }.onFailure { say(installError(it.message)) }
+            try {
+                // Telefon önbelleği temizlemiş olabilir.
+                if(!withContext(Dispatchers.IO) { valid(r) }) { state.update { it.copy(phase=Fetch.offer,progress=0f,error="Dosya telefondan silinmiş. Yeniden indir.") }; return@launch }
+                runCatching { app.installApks(listOf(Uri.fromFile(file(r)).toString())) }.onFailure { say(installError(it.message)) }
+                delay(2500)
+            } finally { installing=false }
         }
     }
     fun demo(progress:Float) {

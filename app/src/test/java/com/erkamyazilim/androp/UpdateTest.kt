@@ -44,6 +44,7 @@ class UpdateTest {
         fun j(code:Int=20,name:String="2.0.1",sha:String=hash)="""{"code":$code,"name":"$name","size":100,"sha256":"$sha","notes":["a"],"yeni":1}"""
         assertEquals("2.0.1",newer(j(),19)!!.name); assertNull(newer(j(),20)); assertNull(newer(j(),21))
         assertNull(newer(j(name="../x"),1)); assertNull(newer(j(sha="ab"),1)); assertNull(newer("<html>",1)); assertNull(newer("",1))
+        assertNotNull(announced(j())); assertNull(announced(j().dropLast(9)))
     }
     @Test fun waterCoversWholeDrop() { assertTrue(waterLine(0f)>=39f); assertTrue(waterLine(1f)<=1f); assertTrue(waterLine(.3f)>waterLine(.6f)) }
 }

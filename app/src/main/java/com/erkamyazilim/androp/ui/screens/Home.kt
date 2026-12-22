@@ -136,7 +136,8 @@ import androidx.lifecycle.compose.*
         AndropToast(repo,Modifier.align(Alignment.TopCenter))
         WebApproval(repo.app.web)
         // Aktarımın, onayın ya da paylaşımın üstüne binmesin; yalnızca ana sekmelerde açılır.
-        val calm=tab<4 && state.stage==Stage.Home && crowd==null && people.isEmpty() && shared.isEmpty() && reading==null && (allowed && cfg.started || demo)
+        val webOpen by repo.app.web.session.collectAsStateWithLifecycle()
+        val calm=webOpen==null && tab<4 && state.stage==Stage.Home && crowd==null && people.isEmpty() && shared.isEmpty() && reading==null && (allowed && cfg.started || demo)
         LaunchedEffect(resumed,calm) { if(resumed && calm && !demo) { delay(1500); repo.app.updater.check() } }
         if(calm) UpdateSheet(repo.app.updater)
         reading?.let { NoteSheet(it) { repo.reading.value=null } }
