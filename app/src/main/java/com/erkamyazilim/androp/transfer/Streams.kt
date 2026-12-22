@@ -47,10 +47,11 @@ class Received(val app:Androp) {
         if(!now.startsWith("${row.size}|")) return false
         if(entry.substringAfter('\n',"")==now) return true
         val same=runCatching { app.input(path).use(::sha)==row.sha256 }.getOrDefault(false)
-        if(same) save(key,path)
+        // Yer bittiyse kayıt yazılamayabilir; sonuç yine doğrudur.
+        if(same) runCatching { save(key,path) }
         return same
     }
-    private fun stamp(path:String)=runCatching { app.contentResolver.openFileDescriptor(Uri.parse(path),"r")!!.use { fd -> android.system.Os.fstat(fd.fileDescriptor).let { "${it.st_size}|${it.st_mtime}" } } }.getOrNull()
+    private fun stamp(path:String)=runCatching { app.contentResolver.openFileDescriptor(Uri.parse(path),"r")!!.use { fd -> android.system.Os.fstat(fd.fileDescriptor).let { "${it.st_size}|"+if(sdk>=27) "${it.st_mtim}|${it.st_ctim}" else "${it.st_mtime}" } } }.getOrNull()
     // Klasör eksiksiz kurulsun diye dosya başka yerde olsa bile yeniden alınır; yalnızca aynı klasördeki eşi atlanır.
     private fun key(row:Item)=if(row.folder.isEmpty()) row.sha256 else row.sha256+"|"+folderPath(row.folder)+"/"+row.name
     @Synchronized fun add(row:Item,path:String)=save(key(row),path)
@@ -79,31 +80,41 @@ fun Androp.erase(path:String)=runCatching {
     else if(uri.scheme=="file") File(uri.path!!).delete() else contentResolver.delete(uri,null,null)>0
 }.getOrDefault(false)
 
-// The file descriptor is synced before the corresponding offset becomes reusable.
+/** Yarım kalan dosya: nerede, kaç baytı güvende, ne zaman. */
+@kotlinx.serialization.Serializable data class Half(val path:String,val offset:Long,val time:Long)
+
+// Konum, dosya diske eşitlendikten sonra kaydedilir. Her dosya kendi özetiyle ayrı tutulur.
 class Checkpoints(private val app:Androp) {
     private val store=app.getSharedPreferences("parts",0)
-    fun mark(row:Item,part:Int,path:String,offset:Long) {
-        // Tek kayıt tutulur; yenisi yazılırken eski yarım dosya ortada kalmasın.
-        store.getString("path",null)?.takeIf { it!=path }?.let(app::erase)
-        check(store.edit().putLong("time",System.currentTimeMillis()).putString("path",path).putLong("offset",offset)
-            .putInt("part",part).putString("hash",row.sha256).commit())
+    private val rows by lazy {
+        val all=runCatching { codec.decodeFromString<Map<String,Half>>(store.getString("rows",null)!!) }.getOrDefault(emptyMap()).toMutableMap()
+        // 1.8.1 ve öncesinin tek kaydı.
+        val hash=store.getString("hash",null).orEmpty(); val path=store.getString("path",null)
+        if(hash.isNotEmpty() && path!=null) all.getOrPut(hash) { Half(path,store.getLong("offset",0),System.currentTimeMillis()) }
+        all
     }
-    fun restore(row:Item):Pair<String,Long>? {
-        val path=store.getString("path",null) ?: return null
-        val at=store.getLong("offset",0)
-        if(row.kind!="app" && row.sha256.isNotEmpty() && row.sha256==store.getString("hash",null)
-            && at in 1 until row.size && runCatching {
-                app.contentResolver.openFileDescriptor(Uri.parse(path),"r")!!.use { it.statSize>=at }
-            }.getOrDefault(false)) return path to at
+    private fun write()=store.edit().clear().putString("rows",codec.encodeToString(rows.toMap())).commit()
+    @Synchronized fun mark(row:Item,path:String,offset:Long) {
+        if(row.sha256.isEmpty()) return
+        rows.put(row.sha256,Half(path,offset,System.currentTimeMillis()))?.takeIf { it.path!=path }?.let { app.erase(it.path) }
+        while(rows.size>5) { val old=rows.minByOrNull { it.value.time }!!; rows.remove(old.key); app.erase(old.value.path) }
+        check(write())
+    }
+    @Synchronized fun restore(row:Item):Pair<String,Long>? {
+        val half=rows[row.sha256] ?: return null
+        if(row.kind!="app" && half.offset in 1 until row.size && runCatching {
+                app.contentResolver.openFileDescriptor(Uri.parse(half.path),"r")!!.use { it.statSize>=half.offset }
+            }.getOrDefault(false)) return half.path to half.offset
         return null
     }
-    /** Bu öğelerden birinin önceden inmiş kısmı. */
-    fun held(rows:List<Item>)=rows.firstNotNullOfOrNull { restore(it)?.second } ?: 0L
-    fun holds(path:String)=store.getString("path",null)==path
-    fun clear(path:String) { if(holds(path)) store.edit().clear().apply() }
+    /** Bu öğelerin önceden inmiş kısmı. */
+    fun held(items:List<Item>)=items.distinctBy { it.sha256 }.sumOf { restore(it)?.second ?: 0L }
+    @Synchronized fun holds(path:String)=rows.values.any { it.path==path }
+    @Synchronized fun clear(path:String) { if(rows.values.removeAll { it.path==path }) write() }
     /** Üç gün sahipsiz kalan yarım dosya telefonda yer tutmasın. */
-    fun expire() {
-        val path=store.getString("path",null) ?: return
-        if(System.currentTimeMillis()-store.getLong("time",0)>259_200_000) { store.edit().clear().apply(); app.erase(path) }
+    @Synchronized fun expire() {
+        val old=rows.filterValues { System.currentTimeMillis()-it.time>259_200_000 }
+        if(old.isEmpty()) return
+        rows.keys.removeAll(old.keys); write(); old.values.forEach { app.erase(it.path) }
     }
 }

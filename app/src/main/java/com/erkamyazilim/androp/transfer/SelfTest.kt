@@ -13,6 +13,7 @@ import java.io.File
 suspend fun Androp.selfTest():String {
     if(!BuildConfig.DEBUG) return ""
     val log=ArrayList<String>()
+    val begun=System.currentTimeMillis()
     val a=TransferRepository(this); val b=TransferRepository(this)
     a.engine.loop=b; b.engine.loop=a
     a.foreground=true; b.foreground=true
@@ -70,6 +71,14 @@ suspend fun Androp.selfTest():String {
         check(from>=4_000_000 && same("s-yarim.bin")) { "başlangıç $from" }
         "$from bayttan sürdü"
     }
+    step("iki yarım dosya") {
+        val rows=withContext(Dispatchers.IO) { listOf(make("s-y1.bin",60_000_000),make("s-y2.bin",60_000_000)) }
+        for(row in rows) { join(listOf(row)); wait("teklif") { b.current.stage==Stage.Offer }; b.accept(false); wait("ilerleme") { b.current.safe>8_000_000 }; a.fail(); wait("durma") { b.current.stage==Stage.Home } }
+        join(rows); wait("teklif") { b.current.stage==Stage.Offer }
+        var got=0L; val watch=scope.launch { var last=0L; b.state.collect { if(it.stage==Stage.Active) { if(it.safe-last>17_000_000 || (last==0L && it.safe>0)) got++; last=it.safe } } }
+        b.accept(false); wait("bitiş") { b.current.stage==Stage.Done }; watch.cancel()
+        check(same("s-y1.bin") && same("s-y2.bin")); "ikisi de tamam"
+    }
     step("kopma") {
         val row=withContext(Dispatchers.IO) { make("s-kopan.bin",80_000_000) }
         join(listOf(row)); wait("teklif") { b.current.stage==Stage.Offer }; b.accept(false)
@@ -102,7 +111,7 @@ suspend fun Androp.selfTest():String {
     }
     a.reset(); b.reset(); a.engine.loop=null; b.engine.loop=null
     data.change { it.copy(auto=before.auto,trusted=before.trusted,keys=before.keys) }
-    val mine=data.history.value.filter { it.item.name.startsWith("s-") }
+    val mine=data.history.value.filter { it.time>=begun && it.from in listOf("A","B") }
     withContext(Dispatchers.IO) { mine.flatMap { it.paths }.forEach { erase(it) }; dir.deleteRecursively() }
     data.markDeleted(mine)
     return log.joinToString("\n")

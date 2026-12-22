@@ -417,7 +417,6 @@ class TransferRepository(val app:Androp) {
                 val path=partial ?: app.createPart(uuid()+".part").also { partial=it }
                 val at=position
                 val final=endPart
-                val partIndex=part
                 val published=whenRoom(bytes.size) {
                     app.contentResolver.openFileDescriptor(Uri.parse(path),"rw")!!.let { fd ->
                         android.os.ParcelFileDescriptor.AutoCloseOutputStream(fd).use { out ->
@@ -439,7 +438,7 @@ class TransferRepository(val app:Androp) {
                             "text:"+uuid()
                         } else app.publish(path,name,row.folder,row.time)
                     } else {
-                        checkpoints.mark(row,partIndex,path,at+bytes.size)
+                        checkpoints.mark(row,path,at+bytes.size)
                         null
                     }
                 }

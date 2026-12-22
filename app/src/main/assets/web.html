@@ -594,7 +594,7 @@ async function upload(file,id,onprogress,again){
   if(again){
     let r
     try{r=await fetch('/api/up?f='+encodeURIComponent(id),{cache:'no-store',signal:AbortSignal.timeout?AbortSignal.timeout(10000):undefined})}catch{throw {network:true,message:'Ağ hatası'}}
-    if(r.ok){const s=await r.json();if(s.done)return;at=Math.min(s.have||0,file.size)}
+    if(r.ok){const s=await r.json();if(s.done)return;if(s.have<0)throw {network:true,message:'Dosya kaydediliyor'};at=Math.min(s.have||0,file.size)}
   }
   return new Promise((resolve,reject)=>{
     const xhr=new XMLHttpRequest()

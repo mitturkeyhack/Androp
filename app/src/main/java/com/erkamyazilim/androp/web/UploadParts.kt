@@ -9,10 +9,17 @@ class StalePart:IOException("Aktarım konumu değişti")
 /** Yarım kalan yüklemeleri tutar. [T] dosyanın telefondaki yeridir. */
 class UploadParts<T:Any> {
     private class Part<T>(val target:T) { var size=0L; var turn=0 }
+    private val closing:MutableSet<String> = ConcurrentHashMap.newKeySet()
     private val parts=ConcurrentHashMap<String,Part<T>>()
     /** Telefonda güvenle duran bayt sayısı. Eski, ölmüş bağlantının yazmayı sürdürmesini de keser. */
-    fun have(key:String):Long { val p=parts[key] ?: return 0; synchronized(p) { p.turn++; return p.size } }
+    fun have(key:String):Long {
+        if(key in closing) return -1
+        val p=parts[key] ?: return 0; synchronized(p) { p.turn++; return p.size }
+    }
+    /** Dosya kaydedilip yanıt hazır olunca çağrılır. */
+    fun settled(key:String) { closing.remove(key) }
     fun fill(key:String,at:Long,total:Long,input:InputStream,create:()->T,open:(T,Long)->OutputStream,drop:(T)->Unit):T {
+        if(key in closing) throw StalePart()
         var part=parts[key]
         if(at==0L && part!=null) { synchronized(part) { part!!.turn++ }; parts.remove(key,part); drop(part.target); part=null }
         if(part==null) {
@@ -33,6 +40,8 @@ class UploadParts<T:Any> {
                     left-=n
                 }
             }
+            // Son bayttan sonra başka bir istek devraldıysa dosyayı o tamamlar; iki kopya oluşmaz.
+            synchronized(p) { if(p.turn!=mine) throw StalePart(); p.turn++; if(key.isNotEmpty()) closing+=key }
         } catch(e:Exception) {
             val dead=synchronized(p) { p.turn==mine && p.size==0L }
             if(key.isEmpty() || dead) { parts.remove(key,p); drop(p.target) }

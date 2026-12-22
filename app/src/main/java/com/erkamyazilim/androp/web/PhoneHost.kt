@@ -122,6 +122,7 @@ class PhoneHost(private val app:Androp,override val mode:String,first:List<WebIt
     private val parts=UploadParts<Spot>()
     private fun drop(s:Spot) { runCatching { if(s.file!=null) s.file.delete() else app.contentResolver.delete(Uri.parse(s.path),null,null) } }
     override fun have(key:String)=parts.have(key)
+    override fun settled(key:String)=parts.settled(key)
     /** Oturum kapanınca yarım yüklemeler telefonda yer tutmasın. */
     fun discard()=parts.clear(::drop)
     override fun receive(name:String,size:Long,input:InputStream,from:String,time:Long,key:String,at:Long):String {

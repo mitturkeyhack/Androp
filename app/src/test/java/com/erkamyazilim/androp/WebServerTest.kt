@@ -29,11 +29,14 @@ class FakeHost(override var mode:String="web",count:Int=30):WebHost {
     override fun free()=space
     val parts=UploadParts<Array<ByteArray>>(); var dropped=0
     override fun have(key:String)=parts.have(key)
+    override fun settled(key:String)=parts.settled(key)
+    var slow=0L
     override fun receive(name:String,size:Long,input:InputStream,from:String,time:Long,key:String,at:Long):String {
         got[name]=parts.fill(key,at,size,input,{ arrayOf(ByteArray(0)) },{ t,n -> object:ByteArrayOutputStream() {
             init { write(t[0],0,n.toInt()) }
             override fun write(b:ByteArray,off:Int,len:Int) { super.write(b,off,len); t[0]=toByteArray() }
         } },{ dropped++ })[0]
+        if(slow>0) Thread.sleep(slow)
         return name
     }
 }
@@ -193,6 +196,14 @@ class WebServerTest {
         assertEquals(200,rest(at.toInt()).code)
         assertArrayEquals(all,host.got["film.mp4"]); assertEquals("true",have()["done"]!!.jsonPrimitive.content); assertEquals(0,host.dropped)
         assertEquals(409,call("/api/up?name=b",cookie,byteArrayOf(1),mapOf("X-Androp" to "1","X-File" to "yok","X-Offset" to "5")).code)
+    }
+    @Test fun retryWhileSavingMakesNoCopy() {
+        val cookie=join(); host.slow=700; val h=mapOf("X-Androp" to "1","X-File" to "k5")
+        val first=Thread { call("/api/up?name=a.bin",cookie,ByteArray(5000),h) }.apply { start() }
+        Thread.sleep(300)
+        assertEquals("-1",call("/api/up?f=k5",cookie).json["have"]!!.jsonPrimitive.content)
+        assertEquals(409,call("/api/up?name=a.bin",cookie,ByteArray(5000),h).code)
+        first.join(); assertEquals("true",call("/api/up?f=k5",cookie).json["done"]!!.jsonPrimitive.content); assertEquals(1,server.stats.value.files)
     }
     @Test fun fullPhoneExplainsItself() {
         val cookie=join(); host.space=1000

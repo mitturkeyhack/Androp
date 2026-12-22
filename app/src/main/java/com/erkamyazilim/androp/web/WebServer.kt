@@ -32,6 +32,7 @@ interface WebHost {
     fun receive(name:String,size:Long,input:InputStream,from:String,time:Long=0,key:String="",at:Long=0):String
     /** Yarım kalan yüklemeden telefonda duran bayt sayısı. */
     fun have(key:String):Long=0
+    fun settled(key:String) {}
     /** Daha önce "hatırla" denmiş tarayıcının adı; tanınmıyorsa null. */
     fun known(token:String):String?=null
     fun remember(token:String,name:String) {}
@@ -377,7 +378,7 @@ class WebServer(private val host:WebHost,private val port:Int=8899):Closeable {
         ok(done)
         } catch(e:StalePart) { throw Refuse("409 Conflict","Aktarım yeniden eşitleniyor") }
         catch(e:Exception) { if(outOfSpace(e)) throw Refuse("507 Insufficient Storage","Telefonda yer bitti. Yer açıp yeniden dene, kaldığı yerden sürer."); throw e }
-        finally { promised.addAndGet(-left.get()) }
+        finally { promised.addAndGet(-left.get()); host.settled(key.orEmpty()) }
     }
 
     private inline fun <T> busy(name:String,work:()->T):T {
