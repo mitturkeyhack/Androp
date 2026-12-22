@@ -125,7 +125,7 @@ fun papers(items:List<Item>):List<Pair<Int,String>> {
 @Composable fun FolderFlow(items:List<Item>,from:String,to:String,modifier:Modifier=Modifier.fillMaxWidth().height(200.dp),running:Boolean=true) {
     val time=loop(6000f,running,.4f); val m=rememberTextMeasurer()
     val o=remember { Office() }; val sheets=remember(items) { papers(items) }
-    val muted=muted; val blue=blue
+    val muted=muted
     Canvas(modifier) { scene(180f) {
         val t=time.floatValue*6
         val open=smooth(t,.1f,.72f)-smooth(t,4.65f,5.22f)
@@ -136,8 +136,6 @@ fun papers(items:List<Item>):List<Pair<Int,String>> {
             if(seen>.01f) {
                 val h=sin(PI.toFloat()*u); val w=sin(TAU*u)
                 val at=Offset(48+160*u,112-78*h+3*w)
-                drawRoundRect(blue,at+Offset(-39f,-1f),Size(35f,2f),CornerRadius(1f),alpha=seen*h)
-                for(j in 0 until 5) drawCircle(blue,1f,at+Offset(-22f-j*6,sin(j*8+t*4)*6+1),seen*h)
                 withTransform({ translate(at.x,at.y); rotate(Math.toDegrees(-.22*w).toFloat(),Offset.Zero); scale(.79f+.33f*h,.79f+.33f*h,Offset.Zero) }) { paper(o,m,type,tag,seen) }
             }
         }

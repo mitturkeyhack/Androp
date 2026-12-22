@@ -126,7 +126,7 @@ pidof_out=$(adb shell pidof $PKG); echo "pid: ${pidof_out:-YOK}" >> "$OUT/steps.
 
 # Kullanıcının yaptığı gibi: imzalı sürümler sırayla üst üste kurulur ve açılır.
 adb uninstall $PKG >/dev/null 2>&1
-for v in 1.2.0 1.7.0 1.8.0; do
+for v in 1.2.0 1.8.0 1.8.1; do
   curl -sfL -o /tmp/$v.apk "https://github.com/mitturkeyhack/Androp/raw/yayin/apk/Androp-$v.apk"
   r=$(adb install -r /tmp/$v.apk 2>&1 | tail -1)
   adb logcat -c; adb shell monkey -p $PKG -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1; sleep 8

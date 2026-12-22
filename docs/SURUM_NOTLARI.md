@@ -15,6 +15,10 @@
 
 Android 7 ve üzeri cihazlarda telefonlar arası aktarım Google Play hizmetlerindeki Nearby Connections ile çalışır.
 
+## 1.8.1
+
+- Klasör animasyonunda dosyaların arkasındaki mavi iz kaldırıldı.
+
 ## 1.8.0
 
 - Metin, bağlantı ve pano gönderme: karşı taraf kopyalar ya da açar. Tarayıcıdan Androp'a bağlantı paylaşmak artık çalışıyor.
