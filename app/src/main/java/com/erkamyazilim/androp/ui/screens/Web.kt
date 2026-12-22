@@ -226,7 +226,7 @@ private class Haul(val photos:List<WebItem>,val videos:List<WebItem>,val files:L
     row("contact",R.drawable.phone,"Kişiler",if(people>=0) "$people kişi" else "Dokun ve izin ver",people>0) {
         if(people>0) flip("contact") else if(ctx.checkSelfPermission(READ_CONTACTS)==0) scope.launch { people=withContext(Dispatchers.IO) { app.contactCount() }; if(people>0) on=on+"contact" } else contacts.launch(READ_CONTACTS)
     }
-    row("app",R.drawable.search,"Uygulama listesi","${h.apps.size} uygulamanın App Store karşılığı aranır",h.apps.isNotEmpty())
+    row("app",R.drawable.search,"Uygulama listesi",if(h.apps.isEmpty()) "Uygulama bulunamadı" else "${h.apps.size} uygulamanın App Store karşılığı aranır",h.apps.isNotEmpty())
     if("app" in on) Note("Uygulama adları arama için Apple'a gönderilir ve internet kullanır. Uygulamaları iPhone'da sen indirirsin.")
     val rows=(if("photo" in on) h.photos else emptyList())+(if("video" in on) h.videos else emptyList())+(if("file" in on) docs else emptyList())
     AnaButon(if(busy) "Hazırlanıyor…" else "Devam et",Modifier.fillMaxWidth(),enabled=!busy && (rows.isNotEmpty() || "contact" in on && people>0 || "app" in on && h.apps.isNotEmpty())) {
