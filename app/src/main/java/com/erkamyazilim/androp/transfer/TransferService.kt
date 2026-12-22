@@ -17,19 +17,24 @@ class Androp:Application() {
     val repo by lazy { TransferRepository(this) }
     val web by lazy { WebShare(this) }
     val updater by lazy { Updater(this) }
+    /** Uygulama kapalıyken görünür tutan hizmet çalışıyor mu? */
+    var standby=false
     override fun onCreate() {
         super.onCreate()
+        readLanguage(resources.configuration)
         if(sdk>=26) {
+            manager.createNotificationChannel(NotificationChannel("standby",L("Uygulama kapalıyken görün","Reachable when closed"),NotificationManager.IMPORTANCE_MIN).apply { setShowBadge(false) })
             manager.createNotificationChannel(NotificationChannel("transfer",getString(R.string.active),NotificationManager.IMPORTANCE_LOW))
             manager.createNotificationChannel(NotificationChannel("offer",getString(R.string.incoming),NotificationManager.IMPORTANCE_HIGH).apply {
                 enableVibration(false)
                 setSound(null,null)
             })
         }
+        scope.launch { data.ready.first { it }; data.settings.map { it.waiting() }.distinctUntilChanged().collect { syncStandby() } }
         scope.launch {
             data.ready.first { it }
             data.settings.collectLatest {
-                if(repo.permitted) repo.scan()
+                if(repo.permitted || standby) repo.scan()
                 if(it.enabled && it.visible!=Long.MAX_VALUE) {
                     delay((it.visible-System.currentTimeMillis()).coerceAtLeast(1))
                     data.change { old -> old.copy(visible=0) }
@@ -39,7 +44,7 @@ class Androp:Application() {
     }
 }
 val Context.manager get()=getSystemService(NotificationManager::class.java)!!
-private fun Context.action(name:String)=PendingIntent.getBroadcast(this,0,
+fun Context.action(name:String)=PendingIntent.getBroadcast(this,0,
     Intent(this,Actions::class.java).setAction(name),PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
 fun Context.notice(channel:String)=NotificationCompat.Builder(this,channel)
     .setSmallIcon(R.drawable.drop).setContentIntent(PendingIntent.getActivity(this,0,
@@ -56,6 +61,7 @@ class Actions:BroadcastReceiver() {
     override fun onReceive(context:Context,intent:Intent) {
         val repo=(context.applicationContext as Androp).repo
         when(intent.action) {
+            "standby-off" -> repo.data.change { it.copy(back=BACK_OFF) }
             "web-stop" -> repo.app.web.stop()
             "toggle" -> repo.pause()
             "accept" -> repo.accept(false)
@@ -72,6 +78,16 @@ class Actions:BroadcastReceiver() {
         }
     }
 }
+fun Context.transferNotice(repo:TransferRepository,s:State):Notification {
+    val pct=(s.progress*100).toInt()
+    val group=repo.group.state.value
+    return notice("transfer")
+        .setContentTitle(if(group!=null) "${group.done+1}. kişiye gönderiliyor · "+(s.peer?.name ?: "Bağlanılıyor") else getString(if(s.stage==Stage.Lost) R.string.disconnected else R.string.active)+" · "+s.peer?.name)
+        .setContentText(if(s.full) "Yer bitti · yer açıp devam et" else "$pct% · "+mb(s.bytes)+" / "+mb(s.total)+" · "+mb(s.speed.toLong())+"/s")
+        .setProgress(100,pct,false).setOngoing(true)
+        .apply { if(s.stage==Stage.Active) addAction(0,if(s.paused) "Devam et" else "Duraklat",action("toggle")) }
+        .addAction(0,getString(R.string.cancel),action("cancel")).build()
+}
 class TransferService:Service() {
     private val scope=CoroutineScope(SupervisorJob()+Dispatchers.Main.immediate)
     override fun onBind(intent:Intent):IBinder?=null
@@ -80,14 +96,7 @@ class TransferService:Service() {
         val repo=(application as Androp).repo
         scope.launch {
             repo.state.collect { s ->
-                val pct=(s.progress*100).toInt()
-                val group=repo.group.state.value
-                startForeground(1,notice("transfer")
-                    .setContentTitle(if(group!=null) "${group.done+1}. kişiye gönderiliyor · "+(s.peer?.name ?: "Bağlanılıyor") else getString(if(s.stage==Stage.Lost) R.string.disconnected else R.string.active)+" · "+s.peer?.name)
-                    .setContentText(if(s.full) "Yer bitti · yer açıp devam et" else "$pct% · "+mb(s.bytes)+" / "+mb(s.total)+" · "+mb(s.speed.toLong())+"/s")
-                    .setProgress(100,pct,false).setOngoing(true)
-                    .apply { if(s.stage==Stage.Active) addAction(0,if(s.paused) "Devam et" else "Duraklat",action("toggle")) }
-                    .addAction(0,getString(R.string.cancel),action("cancel")).build())
+                startForeground(1,transferNotice(repo,s))
             }
         }
     }

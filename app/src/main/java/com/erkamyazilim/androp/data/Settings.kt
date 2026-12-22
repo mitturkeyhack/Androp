@@ -20,7 +20,9 @@ import java.io.File
     /** Hatırlanan tarayıcılar: anahtarın özeti -> cihaz. */
     val browsers:Map<String,TrustedDevice> = emptyMap(),
     /** Bize güvenen cihazların verdiği anahtarlar. */
-    val keys:Map<String,String> = emptyMap()
+    val keys:Map<String,String> = emptyMap(),
+    /** Uygulama kapalıyken görünme: 0 kapalı, 1 güvenilenler, 2 herkes. */
+    val back:Int=1
 ) {
     val enabled get()=visible>System.currentTimeMillis()
     val endpoint get()="${name.replace('|',' ')}|$color|$id"

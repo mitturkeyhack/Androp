@@ -38,7 +38,8 @@ import kotlin.math.*
         DropdownMenu(menu,{ menu=false },containerColor=surface) {
             modes.forEachIndexed { i,id ->
                 DropdownMenuItem({ Text(t(id)) },{ feedback.play("select");
-                    repo.data.change { it.copy(visible=when(i) { 0->0L; 1->System.currentTimeMillis()+600000; else->Long.MAX_VALUE }) }
+                    repo.data.change { it.copy(back=if(i==0) BACK_OFF else it.back,visible=when(i) { 0->0L; 1->System.currentTimeMillis()+600000; else->Long.MAX_VALUE }) }
+                    if(i==0 && cfg.back!=BACK_OFF) repo.files.notices.tryEmit(L("Uygulama kapalıyken de görünmeyeceksin","You're hidden, even when the app is closed"))
                     menu=false
                 })
             }
@@ -53,7 +54,16 @@ import kotlin.math.*
     val feedback=feedback()
     Switch(on,{ feedback.play("select"); change(it) },colors=SwitchDefaults.colors(checkedTrackColor=blue,checkedThumbColor=Color(0xFF061329),uncheckedTrackColor=Color(0xFF394860),uncheckedThumbColor=Color.White,uncheckedBorderColor=Color.Transparent))
 }
-@Composable fun Preferences(repo:TransferRepository,cfg:Settings) {
+@Composable fun BackChoice(cfg:Settings,repo:TransferRepository) {
+    val feedback=feedback()
+    var menu by remember { mutableStateOf(false) }
+    val names=listOf(L("Kapalı","Off"),L("Güvendiklerim","People I trust"),L("Herkes","Everyone"))
+    Box {
+        TextButton({ feedback.play("select"); menu=true },colors=ButtonDefaults.textButtonColors(containerColor=soft)) { Line(names[cfg.back.coerceIn(0,2)],color=blue); Symbol(R.drawable.down,16) }
+        DropdownMenu(menu,{ menu=false },containerColor=surface) { names.forEachIndexed { i,n -> DropdownMenuItem({ Text(n) },{ feedback.play("select"); menu=false; repo.data.change { it.copy(back=i) } }) } }
+    }
+}
+@Composable fun Preferences(repo:TransferRepository,cfg:Settings,tour:()->Unit={}) {
     val feedback=feedback()
     val data=repo.data
     var edit by remember { mutableStateOf(false) }
@@ -84,6 +94,12 @@ import kotlin.math.*
         Label("GÖRÜNÜRLÜK")
         Group {
             Entry { Text("Kim görebilir",Modifier.weight(1f)); Visibility(cfg,repo,true) }
+            Entry(1) { Column(Modifier.weight(1f)) { Text(L("Uygulama kapalıyken","When the app is closed")); Caption(when {
+                cfg.back==BACK_OFF -> L("Yalnızca Androp açıkken gönderilebilir","Only reachable while Androp is open")
+                cfg.back==BACK_ALL -> L("Yakındaki herkes gönderebilir, sen onaylarsın","Anyone nearby can send, you approve")
+                cfg.waiting() -> L("Güvendiğin cihazlar gönderebilir","Devices you trust can send")
+                else -> L("Bir cihaza güvenince çalışmaya başlar","Starts once you trust a device")
+            }) }; BackChoice(cfg,repo) }
             Toggle(t(R.string.auto_accept),cfg.auto) { on -> data.change { it.copy(auto=on) } }
         }
         Label("AKTARIM")
@@ -110,6 +126,7 @@ import kotlin.math.*
                 },if(update.phase==Fetch.none) muted else blue)
             }
         }
+        Group { Entry(click=tour) { Text(L("Tanıtımı izle","Watch the intro"),Modifier.weight(1f)); Symbol(R.drawable.drop,18) } }
         Caption("Androp ${BuildConfig.VERSION_NAME} · Reklamsız")
     }
 }

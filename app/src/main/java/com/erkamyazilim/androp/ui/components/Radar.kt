@@ -12,6 +12,7 @@ import androidx.compose.ui.geometry.*
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.drawscope.*
 import androidx.compose.ui.graphics.painter.Painter
+import androidx.compose.ui.layout.*
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -191,7 +192,7 @@ private fun birth(n:Node,clock:Float)=((clock-n.born)/BIRTH).coerceIn(0f,1f)
             val s=size.minDimension/SCENE
             withTransform({ translate(center.x,center.y); scale(s,s,Offset.Zero) }) { scene(weave,pens,look,config.trusted.keys,path,chosen) }
         }
-        Box(Modifier.size(74.dp*k).background(surface,CircleShape).border(1.5.dp,blue,CircleShape),contentAlignment=Alignment.Center) {
+        Box(Modifier.size(74.dp*k).onGloballyPositioned { radarSpot=it.boundsInRoot() }.background(surface,CircleShape).border(1.5.dp,blue,CircleShape),contentAlignment=Alignment.Center) {
             val logo=remember { LogoShape() }
             val blue=blue
             Canvas(Modifier.fillMaxSize()) { weave.clock; spinLogo(logo,weave.spin.u,k.dp.toPx(),blue) }

@@ -31,13 +31,17 @@ class MainActivity:ComponentActivity() {
     private val app get()=application as Androp
     override fun onCreate(savedInstanceState:Bundle?) {
         super.onCreate(savedInstanceState)
+        readLanguage(resources.configuration)
         if(savedInstanceState==null) receiveShare(intent)
+        // Damla açılışı yalnızca uygulama simgesinden sıfırdan açılınca; paylaşırken ya da bildirimden gelince bekletmez.
+        val fresh=savedInstanceState==null && intent.action==Intent.ACTION_MAIN && !intent.hasExtra("androp_demo")
         enableEdgeToEdge(SystemBarStyle.dark(0),SystemBarStyle.dark(0))
-        setContent { Theme { Root(model) } }
+        setContent { Theme { Root(model,fresh) } }
     }
     override fun onNewIntent(intent:Intent) { super.onNewIntent(intent); receiveShare(intent) }
     @Suppress("DEPRECATION")
     private fun receiveShare(intent:Intent) {
+        app.repo.aim.value=intent.getStringExtra("android.intent.extra.shortcut.ID")?.takeIf { it.startsWith("peer-") }?.removePrefix("peer-")
         if(BuildConfig.DEBUG) {
             val demo=intent.getStringExtra("androp_demo")
             if(demo!=null) { model.repo.demo(demo); return }
@@ -64,6 +68,8 @@ class MainActivity:ComponentActivity() {
         super.onResume()
         model.repo.foreground=true
         model.repo.haptic.view=window.decorView
+        app.syncStandby()
+        app.manager.cancel(3)
     }
     override fun onPause() {
         model.repo.foreground=false

@@ -51,6 +51,8 @@ class TransferRepository(val app:Androp) {
     private var text=""
     private var step=0
     private var buzz=0L
+    /** Paylaş menüsünde doğrudan seçilen cihaz; yakında görününce kendiliğinden gönderilir. */
+    val aim=MutableStateFlow<String?>(null)
     val shared=MutableStateFlow<List<Item>>(emptyList())
     /** Ekranda okunan metin. */
     val reading=MutableStateFlow<Record?>(null)
@@ -105,8 +107,11 @@ class TransferRepository(val app:Androp) {
         // Androp Web açıkken arama durur: ikisi aynı Wi‑Fi radyosunu paylaşır.
         val home=current.stage==Stage.Home && current.peer==null && !app.web.running
         val retrying=current.stage==Stage.Lost && !current.connected
-        engine.scan(permitted && ((home && config.enabled && !group.active) || (retrying && current.incoming)),
-            permitted && ((home && (config.enabled || group.active)) || (retrying && !current.incoming)))
+        val open=permitted && home && config.enabled && !group.active
+        // Uygulama kapalıyken ya da süreli görünürlük bitince: yalnızca izin verilenler için, az güçle.
+        val quiet=!open && app.standby && config.waiting() && home && !group.active && radios.state.value.ready
+        engine.scan(open || quiet || (permitted && retrying && current.incoming),
+            permitted && ((home && (config.enabled || group.active)) || (retrying && !current.incoming)),quiet)
     }
     fun found(p:Peer) {
         if(current.stage==Stage.Home && current.peers.none { it.id==p.id }) haptic.play("found")
@@ -126,7 +131,7 @@ class TransferRepository(val app:Androp) {
         timeout=scope.launch { delay(20000); if(!current.connected) { ending="Bağlanılamadı"; warn(R.string.connection_failed); reset() } }
     }
     fun allow(p:Peer,inbound:Boolean):Boolean {
-        if(current.stage==Stage.Home && inbound && config.enabled && current.peer==null && !group.active) {
+        if(current.stage==Stage.Home && inbound && current.peer==null && !group.active && (permitted && config.enabled || app.standby && config.admits(p.id))) {
             current=State(peer=p,incoming=true)
             scan()
             return true
@@ -208,6 +213,8 @@ class TransferRepository(val app:Androp) {
                 timeout?.cancel()
                 transfer=m.transferId
                 manifest=m.items
+                // Güvenilen bir cihazın kimliğini kopyalayan, uygulama kapalıyken ekrana bildirim bile düşüremez.
+                if(!(permitted && config.enabled) && config.back!=BACK_ALL && !current.verified) { cancel(); return }
                 if(manifest.any { it.note.isNotEmpty() && (it.kind!="file" || it.size>NOTE_LIMIT || it.note.length>200) }) return fail()
                 sending=scope.launch {
                     val skip=withContext(Dispatchers.IO) { manifest.filter(received::has) }
@@ -284,7 +291,8 @@ class TransferRepository(val app:Androp) {
         if(start==0L) start=last
         current=current.copy(stage=Stage.Active,safe=offset,bytes=offset,speed=0.0)
         haptic.play("start")
-        runCatching { ContextCompat.startForegroundService(app,Intent(app,TransferService::class.java)) }
+        // Arkadayken yeni hizmet başlatmaya izin yok; zaten çalışan dinleme hizmeti bildirimi üstlenir.
+        if(!app.standby) runCatching { ContextCompat.startForegroundService(app,Intent(app,TransferService::class.java)) }
             .onFailure { fail(); return }
         if(current.incoming) request()
     }
@@ -488,6 +496,7 @@ class TransferRepository(val app:Androp) {
     private fun finish() {
         current=current.copy(stage=Stage.Done,bytes=current.total,seconds=((SystemClock.elapsedRealtime()-start)/1000).coerceAtLeast(1))
         haptic.play("done")
+        if(!current.incoming) current.peer?.let { app.suggest(it) }
         if(!group.active) app.stopService(Intent(app,TransferService::class.java))
     }
     fun lost(id:String) {
@@ -573,6 +582,13 @@ fun TransferRepository.demo(mode:String) {
     scope.launch {
         data.ready.first { it }
         val peer=Peer("demo","Demo cihaz",0,"demo")
+        if(mode=="back") {
+            // Uygulama kapalıyken görünme: güvenilen bir cihaz varmış gibi dinlemeyi açar.
+            data.change { it.copy(back=BACK_TRUSTED,trusted=it.trusted+("deneme01" to TrustedDevice("Ece",key=newKey()))) }
+            app.suggest(Peer("x","Ece",3,"deneme01")); app.suggest(Peer("x","Sadullah",0,"deneme02"))
+            return@launch
+        }
+        if(mode=="intro") { demoTab.send(8); return@launch }
         if(mode.startsWith("update")) {
             app.updater.demo(when(mode) { "update-offer"->0f; "update-half"->.55f; "update-ready"->1f; else->2f })
             demoTab.send(0); return@launch

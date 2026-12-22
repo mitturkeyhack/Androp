@@ -88,7 +88,9 @@ class NearbyEngine(val app:Androp,val repo:TransferRepository) {
         }
         override fun onEndpointLost(id:String) { if(token==generation && discovering) lostLater(id) }
     }
-    fun scan(show:Boolean,find:Boolean) {
+    /** [low]: uygulama kapalıyken yalnızca düşük güçlü Bluetooth ile görünür. */
+    fun scan(show:Boolean,find:Boolean,low:Boolean=false) {
+        val sign=if(low) "$name|az" else name
         if(!find) {
             watchdog?.cancel()
             watchdog=null
@@ -111,7 +113,7 @@ class NearbyEngine(val app:Androp,val repo:TransferRepository) {
                 }
             }
         }
-        if(advertising!=null && (!show || advertising!=name)) {
+        if(advertising!=null && (!show || advertising!=sign)) {
             client.stopAdvertising()
             advertising=null
         }
@@ -121,8 +123,8 @@ class NearbyEngine(val app:Androp,val repo:TransferRepository) {
         }
         if(show && advertising==null) {
             val token=++adGeneration
-            advertising=name
-            client.startAdvertising(name,app.packageName,lifecycle,AdvertisingOptions.Builder().setStrategy(strategy).build())
+            advertising=sign
+            client.startAdvertising(name,app.packageName,lifecycle,AdvertisingOptions.Builder().setStrategy(strategy).setLowPower(low).build())
                 .addOnFailureListener { if(token==adGeneration) advertising=null }
         }
         if(find && !discovering) {
