@@ -37,7 +37,9 @@ class Stagehand(val shape:LogoShape,regular:android.graphics.Typeface?,bold:andr
                 haze(0f,-ih*.06f,min(iw,ih)*.6f,sky,.42f*a)
                 mark(shape,0f,-ih*.04f,min(iw,ih)*.36f,pale,alpha=a)
             }
-            drawRect(Brush.linearGradient(0f to Color(0x24FFFFFF),.5f to Color(0x0AFFFFFF),.51f to Color.Transparent,start=Offset(-iw/2,-ih/2),end=Offset(iw*.3f,ih*.1f)),Offset(-iw/2,-ih/2),Size(iw,ih),a)
+            // Camdaki eğik parlama. Aynı yerde biten iki durağı olan geçiş bazı ekran sürücülerini çökertiyor; kenarı üçgenin kendisi keser.
+            val shine=Path().apply { moveTo(-iw/2,-ih/2); lineTo(iw*.42f,-ih/2); lineTo(-iw/2,ih*.12f); close() }
+            drawPath(shine,Brush.linearGradient(listOf(Color(0x26FFFFFF),Color(0x0DFFFFFF)),Offset(-iw/2,-ih/2),Offset(0f,-ih*.1f)),a)
         }
         when(kind) {
             "iphone" -> box(-w*.15f,-h/2+b+h*.022f,w*.3f,h*.036f,h*.018f,Color.Black,a)
