@@ -34,6 +34,14 @@ class TransferRepository(val app:Androp) {
     private var success:Long?=null
     private val received=Received(app)
     private val checkpoints=Checkpoints(app)
+    private var reader=BlockReader { app.input(it) }
+    private val limit=blockLimit()
+    private var theirs=0
+    private var block=BLOCK
+    private var sentAt=0L
+    /** Boş alan; sınamada değiştirilir. */
+    var room:()->Long={ freeSpace }
+    init { scope.launch(Dispatchers.IO) { runCatching { checkpoints.expire() } } }
     private var partial:String?=null
     private var position=0L
     private var expected=0L
@@ -91,7 +99,8 @@ class TransferRepository(val app:Androp) {
     private var timeout:Job?=null
     private val item get()=current.items.getOrNull(index)
     fun warn(id:Int) { messages.tryEmit(id) }
-    fun fail() { haptic.play("error"); warn(R.string.error); cancel() }
+    /** Beklenmeyen hata: inen kısım saklanır, aynı dosya yeniden gönderilince kaldığı yerden sürer. */
+    fun fail() { haptic.play("error"); warn(R.string.error); stop(true) }
     fun scan() {
         // Androp Web açıkken arama durur: ikisi aynı Wi‑Fi radyosunu paylaşır.
         val home=current.stage==Stage.Home && current.peer==null && !app.web.running
@@ -101,7 +110,11 @@ class TransferRepository(val app:Androp) {
     }
     fun found(p:Peer) {
         if(current.stage==Stage.Home && current.peers.none { it.id==p.id }) haptic.play("found")
-        if(current.stage==Stage.Lost && p.id==current.peer?.id) current=current.copy(peer=p)
+        if(current.stage==Stage.Lost && p.id==current.peer?.id) {
+            current=current.copy(peer=p)
+            // Denemeler bittikten sonra cihaz yeniden yaklaşırsa kendiliğinden bağlan.
+            if(!current.incoming && !current.connected && current.attempt>=3) { current=current.copy(attempt=1); retry() }
+        }
         else if(current.stage==Stage.Home) current=current.copy(peers=current.peers.filterNot { it.id==p.id }+p)
     }
     fun removePeer(id:String) { current=current.copy(peers=current.peers.filterNot { it.endpoint==id }) }
@@ -128,7 +141,8 @@ class TransferRepository(val app:Androp) {
         retry?.cancel()
         current=current.copy(connected=true)
         scan()
-        engine.send(Message("hello",name=config.name,color=config.color,deviceId=config.id))
+        engine.send(Message("hello",name=config.name,color=config.color,deviceId=config.id,block=limit,
+            proof=if(current.incoming) "" else proof(config.keys[current.peer?.id].orEmpty(),engine.link,config.id)))
         if(current.stage==Stage.Lost && !current.incoming) offer()
         else if(current.stage==Stage.Pick) {
             val rows=group.rows.ifEmpty { shared.value }
@@ -168,7 +182,10 @@ class TransferRepository(val app:Androp) {
     fun receive(m:Message) {
         val peer=current.peer ?: return
         when(m.type) {
-            "hello" -> if(m.deviceId!=peer.id) reset()
+            "hello" -> if(m.deviceId!=peer.id) reset() else {
+                theirs=m.block
+                if(current.incoming) current=current.copy(verified=proven(config.trusted[peer.id]?.key.orEmpty(),engine.link,peer.id,m.proof))
+            }
             "pkgQuery" -> if(current.incoming && current.stage==Stage.Home && m.packages.size<=80)
                 engine.send(Message("pkgInfo",pkg=m.packages.associateWith { app.version(it) }))
             "pkgInfo" -> if(current.stage==Stage.Pick) current=current.copy(versions=current.versions+m.pkg)
@@ -195,8 +212,9 @@ class TransferRepository(val app:Androp) {
                 sending=scope.launch {
                     val skip=withContext(Dispatchers.IO) { manifest.filter(received::has) }
                     current=current.copy(stage=Stage.Offer,items=manifest-skip.toSet(),skipped=skip)
-                    if(current.total>freeSpace) { warn(R.string.space); cancel(); return@launch }
-                    if(config.auto && config.trusted[peer.id]?.auto==true) accept(false)
+                    val held=withContext(Dispatchers.IO) { checkpoints.held(current.items) }
+                    if(current.total-held>room()) { warn(R.string.space); cancel(); return@launch }
+                    if(config.auto && current.verified && config.trusted[peer.id]?.auto==true) accept(false)
                     else {
                         haptic.play("offer")
                         if(!foreground) app.notifyOffer(current)
@@ -207,10 +225,11 @@ class TransferRepository(val app:Androp) {
                 val skipped=m.skip.toSet()
                 current=current.copy(paused=m.paused,items=manifest.filterNot { it.id in skipped },skipped=manifest.filter { it.id in skipped })
                 saved.addAll(m.completed)
+                if(m.key.length==64) data.change { it.copy(keys=it.keys+(peer.id to m.key)) }
                 begin()
             }
-            "reject","cancel" -> if(transfer==m.transferId) { ending=if(m.type=="reject") "Kabul etmedi" else "Aktarımı durdurdu"; warn(R.string.rejected); reset() }
-            "pause","continue" -> if(current.stage==Stage.Active && transfer==m.transferId) pause(m.type=="pause",false)
+            "reject","cancel" -> if(transfer==m.transferId) { ending=if(m.type=="reject") "Kabul etmedi" else "Aktarımı durdurdu"; warn(R.string.rejected); reset(m.name=="keep") }
+            "pause","continue" -> if(current.stage==Stage.Active && transfer==m.transferId) { pause(m.type=="pause",false); if(m.name=="full") current=current.copy(full=true) }
             "resume" -> if(!current.incoming && current.stage==Stage.Active && transfer==m.transferId && active==null) {
                 if(item==null) { engine.send(Message("done",transfer)); return }
                 if(m.total !in 0..current.total || m.itemId!=item?.id || m.part !in item!!.parts.indices || m.offset !in 0..item!!.size) return fail()
@@ -224,14 +243,14 @@ class TransferRepository(val app:Androp) {
                 m.itemId==item?.id && m.partName==item?.parts?.getOrNull(part)) {
                 val row=item ?: return
                 if(part==0) remaining=row.size-position
-                if(m.total !in 0..BLOCK.toLong() || m.total>remaining || (!m.finalPart && m.total!=BLOCK.toLong()) ||
+                if(m.total !in 0..MAX_BLOCK.toLong() || m.total>remaining || (!m.finalPart && m.total==0L) ||
                     (m.finalPart && part==row.parts.lastIndex && m.total!=remaining)) return fail()
                 expected=m.total
                 endPart=m.finalPart
                 active=m.payloadId
                 saveReady()
             }
-            "ack" -> if(!current.incoming && current.stage==Stage.Active && transfer==m.transferId && active==m.payloadId && m.total==expected) advance(m.total)
+            "ack" -> if(!current.incoming && current.stage==Stage.Active && transfer==m.transferId && active==m.payloadId && m.total==expected) { if(theirs>0 && !endPart) block=nextBlock(block,SystemClock.elapsedRealtime()-sentAt,minOf(limit,theirs)); advance(m.total) }
             "done" -> if(current.incoming && current.stage==Stage.Active && transfer==m.transferId && item==null) {
                 engine.send(Message("finished",transfer))
                 finish()
@@ -241,11 +260,15 @@ class TransferRepository(val app:Androp) {
     }
     fun accept(trust:Boolean) {
         if(!current.incoming || current.stage !in listOf(Stage.Offer,Stage.Lost)) return
-        if(current.total-current.safe>freeSpace) { warn(R.string.space); cancel(); return }
+        // Kopan aktarım, yer kalmadı diye silinmez; yer açılana kadar bekler.
+        val short=current.total-current.safe-(if(current.stage==Stage.Offer) checkpoints.held(current.items) else 0L)>room()
+        if(short && current.stage==Stage.Offer) { warn(R.string.space); cancel(); return }
+        if(short) current=current.copy(paused=true,full=true)
         val p=current.peer ?: return
-        if(trust) data.change { it.copy(trusted=it.trusted+(p.id to TrustedDevice(p.name))) }
+        val key=if(trust) newKey() else ""
+        if(trust) data.change { it.copy(trusted=it.trusted+(p.id to TrustedDevice(p.name,key=key))) }
         app.clearOffer()
-        engine.send(Message("accept",transfer,paused=current.paused,completed=saved.toList(),skip=current.skipped.map { it.id }))
+        engine.send(Message("accept",transfer,paused=current.paused,completed=saved.toList(),skip=current.skipped.map { it.id },key=key))
         begin()
     }
     private fun begin() {
@@ -267,7 +290,7 @@ class TransferRepository(val app:Androp) {
     }
     fun pause(on:Boolean=!current.paused,notify:Boolean=true) {
         if(current.stage!=Stage.Active || current.paused==on) return
-        current=current.copy(paused=on,speed=0.0)
+        current=current.copy(paused=on,speed=0.0,full=false)
         if(notify) engine.send(Message(if(on) "pause" else "continue",transfer))
         if(!on && current.incoming && !requested) request()
     }
@@ -289,6 +312,22 @@ class TransferRepository(val app:Androp) {
             engine.send(Message("resume",transfer,itemId=row?.id.orEmpty(),part=part,offset=position,total=offset))
         }
     }
+    /** Yer bitince elindeki parçayı atmadan durur; yer açılıp devam edilince aynı parçayı yazar. */
+    private suspend fun <T> whenRoom(bytes:Int,write:suspend ()->T):T {
+        while(true) {
+            try {
+                if(room()<bytes) throw java.io.IOException("ENOSPC")
+                return withContext(Dispatchers.IO) { write() }
+            } catch(e:java.io.IOException) {
+                if(!outOfSpace(e)) throw e
+                haptic.play("error")
+                current=current.copy(paused=true,full=true,speed=0.0)
+                engine.send(Message("pause",transfer,name="full"))
+                state.first { !it.paused || it.stage!=Stage.Active }
+                currentCoroutineContext().ensureActive()
+            }
+        }
+    }
     private suspend fun cool() {
         val hot=config.cool && sdk>=29 && app.getSystemService(android.os.PowerManager::class.java)!!.currentThermalStatus>=3
         current=current.copy(hot=hot)
@@ -302,22 +341,14 @@ class TransferRepository(val app:Androp) {
         sending=scope.launch {
             try {
                 cool()
-                val bytes=ByteArray(BLOCK)
-                val (length,final)=withContext(Dispatchers.IO) {
-                    app.input(path).use { input ->
-                        input.seekTo(at)
-                        var n=0
-                        while(n<BLOCK) {
-                            val count=input.read(bytes,n,BLOCK-n)
-                            if(count<0) break
-                            n+=count
-                        }
-                        n to (n<BLOCK || input.read()<0)
-                    }
-                }
+                // Eski sürüm yalnızca 4 MiB'lık parça kabul eder.
+                val source=reader; val size=if(theirs>0) block.coerceAtMost(minOf(limit,theirs)) else BLOCK
+                val (bytes,final)=withContext(Dispatchers.IO) { source.read(path,at,size) }
+                val length=bytes.size
+                sentAt=SystemClock.elapsedRealtime()
                 endPart=final
                 expected=length.toLong()
-                val payload=Payload.fromStream(java.io.ByteArrayInputStream(bytes,0,length))
+                val payload=Payload.fromStream(java.io.ByteArrayInputStream(bytes))
                 active=payload.id
                 engine.send(Message("fileMeta",transfer,payloadId=payload.id,itemId=row.id,partName=row.parts[part],
                     total=length.toLong(),finalPart=endPart))
@@ -335,12 +366,12 @@ class TransferRepository(val app:Androp) {
             try {
                 buffer=withContext(Dispatchers.IO) {
                     p.asStream()!!.asInputStream().use { input ->
-                        val out=java.io.ByteArrayOutputStream()
+                        val out=java.io.ByteArrayOutputStream(if(active==p.id) expected.toInt()+1 else BLOCK)
                         val bytes=ByteArray(65536)
                         while(true) {
                             val n=input.read(bytes)
                             if(n<0) break
-                            check(out.size()+n<=BLOCK)
+                            check(out.size()+n<=MAX_BLOCK)
                             out.write(bytes,0,n)
                         }
                         out.toByteArray()
@@ -387,7 +418,7 @@ class TransferRepository(val app:Androp) {
                 val at=position
                 val final=endPart
                 val partIndex=part
-                val published=withContext(Dispatchers.IO) {
+                val published=whenRoom(bytes.size) {
                     app.contentResolver.openFileDescriptor(Uri.parse(path),"rw")!!.let { fd ->
                         android.os.ParcelFileDescriptor.AutoCloseOutputStream(fd).use { out ->
                             out.channel.truncate(at).position(at)
@@ -396,16 +427,17 @@ class TransferRepository(val app:Androp) {
                         }
                     }
                     if(final && row.sha256.isNotEmpty() && row.kind!="app") {
-                        check(app.prepare(listOf(row.copy(sources=listOf(path)))).single().sha256==row.sha256)
+                        // Bozuk dosyanın yarısı saklanmaz; bir sonraki deneme sıfırdan başlar.
+                        if(app.input(path).use(::sha)!=row.sha256) { checkpoints.clear(path); throw IllegalStateException("özet tutmadı") }
                     }
-                    ensureActive()
+                    currentCoroutineContext().ensureActive()
                     if(final) {
-                        checkpoints.clear()
+                        checkpoints.clear(path)
                         if(row.note.isNotEmpty()) {
                             text=app.input(path).use { it.readBytes().decodeToString() }
                             app.erase(path)
                             "text:"+uuid()
-                        } else app.publish(path,name,row.folder)
+                        } else app.publish(path,name,row.folder,row.time)
                     } else {
                         checkpoints.mark(row,partIndex,path,at+bytes.size)
                         null
@@ -470,6 +502,9 @@ class TransferRepository(val app:Androp) {
         success=null
         requested=false
         buffer=null
+        freshReader()
+        // Uygulama arkadayken de yeniden bağlanabilsin; bildirim zaten açık.
+        if(!permitted && !foreground) permitted=radios.state.value.ready
         current=current.copy(stage=Stage.Lost,connected=false,bytes=current.safe,attempt=0)
         engine.client.disconnectFromEndpoint(id)
         haptic.play("error")
@@ -486,13 +521,22 @@ class TransferRepository(val app:Androp) {
                 if(!current.incoming) engine.connect(current.peer!!.endpoint)
                 else scan()
             }
+            // Kimse dönmezse bildirim sonsuza dek açık kalmasın; inen kısım yine saklanır.
+            delay(600000)
+            if(current.stage==Stage.Lost && !current.connected && !group.active) { warn(R.string.disconnected); reset(true) }
         }
     }
-    fun cancel() {
-        if(current.connected) engine.send(Message(if(current.stage==Stage.Offer) "reject" else "cancel",transfer))
-        reset()
+    private fun freshReader() { val old=reader; reader=BlockReader { app.input(it) }; scope.launch(Dispatchers.IO) { old.close() } }
+    fun cancel()=stop(false)
+    private fun stop(keep:Boolean) {
+        if(current.connected) engine.send(Message(if(current.stage==Stage.Offer) "reject" else "cancel",transfer,name=if(keep) "keep" else ""))
+        reset(keep)
     }
-    fun reset() {
+    fun reset(keep:Boolean=false) {
+        if(!foreground && !group.active && current.stage in listOf(Stage.Active,Stage.Lost)) permitted=false
+        freshReader()
+        theirs=0
+        block=BLOCK
         val id=current.peer?.endpoint
         // Çoklu gönderimde sıradaki kişiler hâlâ yakında; listeyi koru ki yeniden aranmasınlar.
         current=State(peers=if(group.active) current.peers.filterNot { it.endpoint==id } else emptyList())
@@ -504,7 +548,7 @@ class TransferRepository(val app:Androp) {
         active=null
         incomingFile=null
         success=null
-        partial?.let { checkpoints.clear(); app.erase(it) }
+        partial?.let { if(!keep || !checkpoints.holds(it)) { checkpoints.clear(it); app.erase(it) } }
         partial=null
         position=0
         offset=0
@@ -530,6 +574,12 @@ fun TransferRepository.demo(mode:String) {
     scope.launch {
         data.ready.first { it }
         val peer=Peer("demo","Demo cihaz",0,"demo")
+        if(mode=="self") {
+            val out=java.io.File(app.getExternalFilesDir(null),"sinama.txt"); out.delete()
+            val text=runCatching { app.selfTest() }.getOrElse { "KALDI $it" }
+            withContext(Dispatchers.IO) { out.writeText(text+"\nBİTTİ\n") }
+            return@launch
+        }
         if(mode.startsWith("web")) {
             val rows=withContext(Dispatchers.IO) { app.webMedia("photo") }
             when(mode) {
@@ -588,9 +638,9 @@ fun TransferRepository.demo(mode:String) {
             }
             return@launch
         }
-        if(mode in listOf("active","paused","lost")) {
-            state.value=State(stage=if(mode=="lost") Stage.Lost else Stage.Active,peer=peer,bytes=64000000,safe=64000000,speed=18e6,
-                paused=mode=="paused",connected=mode!="lost",items=listOf(Item("Demo uygulama",102700000,"app","demo")))
+        if(mode in listOf("active","paused","lost","full")) {
+            state.value=State(stage=if(mode=="lost") Stage.Lost else Stage.Active,peer=peer,incoming=mode=="full",full=mode=="full",bytes=64000000,safe=64000000,speed=18e6,
+                paused=mode=="paused" || mode=="full",connected=mode!="lost",items=listOf(Item("Demo uygulama",102700000,"app","demo")))
             demoTab.send(0)
             return@launch
         }

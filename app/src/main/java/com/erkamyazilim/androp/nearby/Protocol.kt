@@ -15,7 +15,9 @@ data class Item(
     val apkParts:List<String> = emptyList(),
     @Transient val sources:List<String> = emptyList(), val sha256:String="",
     // Eski sürümler bu iki alanı yok sayar: metin .txt dosyası, klasör düz dosya listesi olarak iner.
-    val folder:String="", val note:String=""
+    val folder:String="", val note:String="",
+    /** Dosyanın özgün tarihi (ms); bilinmiyorsa 0. */
+    val time:Long=0
 ) {
     val parts get() = apkParts.ifEmpty { listOf(name) }
 }
@@ -26,7 +28,11 @@ data class Message(
     val deviceId:String="", val packages:List<String> = emptyList(),
     val pkg:Map<String,Long> = emptyMap(), val items:List<Item> = emptyList(),
     val total:Long=0, val payloadId:Long=0, val itemId:String="", val partName:String="",
-    val part:Int=0,val offset:Long=0,val finalPart:Boolean=false,val paused:Boolean=false,val skip:List<String> = emptyList(),val completed:List<String> = emptyList()
+    val part:Int=0,val offset:Long=0,val finalPart:Boolean=false,val paused:Boolean=false,val skip:List<String> = emptyList(),val completed:List<String> = emptyList(),
+    /** Alabildiği en büyük parça; 0 ise eski sürüm. */
+    val block:Int=0,
+    /** Güven kanıtı ve güvenilince verilen anahtar. */
+    val proof:String="",val key:String=""
 )
 
 data class Peer(val endpoint:String,val name:String,val color:Int,val id:String)
@@ -35,7 +41,11 @@ data class State(
     val stage:Stage=Stage.Home, val peer:Peer?=null, val peers:List<Peer> = emptyList(),
     val items:List<Item> = emptyList(), val versions:Map<String,Long> = emptyMap(),
     val incoming:Boolean=false, val bytes:Long=0, val safe:Long=0, val speed:Double=0.0,
-    val paused:Boolean=false,val hot:Boolean=false,val preparing:Boolean=false,val skipped:List<Item> = emptyList(),val seconds:Long=0, val attempt:Int=0, val connected:Boolean=false
+    val paused:Boolean=false,val hot:Boolean=false,val preparing:Boolean=false,val skipped:List<Item> = emptyList(),val seconds:Long=0, val attempt:Int=0, val connected:Boolean=false,
+    /** Yer bittiği için beklemede. */
+    val full:Boolean=false,
+    /** Karşı cihaz, güvenilen cihaz olduğunu kanıtladı. */
+    val verified:Boolean=false
 ) {
     val total get()=items.sumOf { it.size }
     val progress get()=if(stage==Stage.Done) 1f else (bytes.toFloat()/total.coerceAtLeast(1)).coerceIn(0f,1f)

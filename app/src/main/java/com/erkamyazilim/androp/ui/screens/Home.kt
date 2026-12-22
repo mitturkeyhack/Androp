@@ -70,7 +70,7 @@ import androidx.lifecycle.compose.*
             if(missing && radio.ready) repo.haptic.play("select")
             missing=!radio.ready
         }
-        repo.permitted=(active || repo.group.active) && radio.ready
+        repo.permitted=(active || repo.group.active || repo.current.stage==Stage.Lost) && radio.ready
         repo.scan()
     }
     LaunchedEffect(state.peers,cfg.trusted.keys,state.peer,cfg.started) {

@@ -100,6 +100,7 @@ for m in note note-done folder folder-offer group group-end; do demo $m; shot 42
 ( adb shell screenrecord --time-limit 14 /sdcard/yeni.mp4 ) & sleep 1; demo note; sleep 6; demo folder; sleep 6; wait; adb pull /sdcard/yeni.mp4 "$OUT/yeni.mp4" >/dev/null 2>&1
 demo search-6; sleep 3; tap "Birden çok kişiye gönder"; sleep 1; for n in "Sadullah" "SM-X520" "Huawei Y7"; do tap "$n"; done; shot 43-kisi-sec 2; tap "3 kişiye gönder"; shot 44-dosya-sec 4; tap "Dosya"; shot 45-dosya-klasor-metin 2; adb shell input keyevent BACK; sleep 1
 demo store; sleep 3; echo "KLASÖR içerik: $(adb shell cat /sdcard/Android/data/$PKG/files/klasor.txt | tr '\r\n' ' |')" >> "$OUT/steps.txt"; echo "KLASÖR düzen: $(adb shell find /sdcard/Download/Androp -type f | sort | tr '\r\n' '  ')" >> "$OUT/steps.txt"
+demo self; for n in $(seq 60); do sleep 5; adb shell cat /sdcard/Android/data/$PKG/files/sinama.txt 2>/dev/null | grep -q BİTTİ && break; done; adb shell cat /sdcard/Android/data/$PKG/files/sinama.txt | tr -d '\r' | sed 's/^/MOTOR /' >> "$OUT/steps.txt"
 demo search-empty; sleep 1; tap "Cihazlar"; shot 46-cihazlar-hatirlanan 3
 demo web-move; shot 25-eski-yeni 4; tap "Devam et"; shot 26-neleri 5; adb shell input keyevent BACK; sleep 1
 tap "Yeni telefonum"; tap "Android"; tap "Devam et"; shot 27-yeni-android 3
@@ -111,7 +112,7 @@ tap "Herkese görünür · 10 dk"; tap "Kapalı"; sleep 3
 for n in 1 2 3; do adb exec-out screencap -p > "$OUT/13-kapali-$n.png"; sleep 2; done
 tap "Kapalı"; tap "Herkese görünür · 10 dk"; sleep 2
 for m in search-6 search-connect search-empty; do adb shell am start -n $PKG/.MainActivity --es androp_demo $m >/dev/null 2>&1; shot 13-$m 3; done
-for m in active paused lost; do adb shell am start -n $PKG/.MainActivity --es androp_demo $m >/dev/null 2>&1; shot 13-akis-$m 4; done
+for m in active paused full lost; do adb shell am start -n $PKG/.MainActivity --es androp_demo $m >/dev/null 2>&1; shot 13-akis-$m 4; done
 adb shell am start -n $PKG/.MainActivity --es androp_demo active >/dev/null 2>&1; sleep 2
 adb shell screenrecord --time-limit 5 /sdcard/akis.mp4; adb pull /sdcard/akis.mp4 "$OUT/akis.mp4" >/dev/null 2>&1
 adb shell dumpsys gfxinfo $PKG | grep -E "Total frames|Janky frames|percentile" | head -8 > "$OUT/akis-kare.txt"
@@ -126,7 +127,7 @@ pidof_out=$(adb shell pidof $PKG); echo "pid: ${pidof_out:-YOK}" >> "$OUT/steps.
 
 # Kullanıcının yaptığı gibi: imzalı sürümler sırayla üst üste kurulur ve açılır.
 adb uninstall $PKG >/dev/null 2>&1
-for v in 1.2.0 1.8.0 1.8.1; do
+for v in 1.2.0 1.8.1 1.9.0; do
   curl -sfL -o /tmp/$v.apk "https://github.com/mitturkeyhack/Androp/raw/yayin/apk/Androp-$v.apk"
   r=$(adb install -r /tmp/$v.apk 2>&1 | tail -1)
   adb logcat -c; adb shell monkey -p $PKG -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1; sleep 8

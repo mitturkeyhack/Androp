@@ -1,0 +1,109 @@
+package com.erkamyazilim.androp
+
+import android.net.Uri
+import android.os.SystemClock
+import kotlinx.coroutines.*
+import kotlinx.coroutines.flow.*
+import java.io.File
+
+/**
+ * Yalnızca geliştirme sürümünde: iki aktarım motorunu aynı telefonda birbirine bağlar ve gerçek depolamayla
+ * kopma, yer bitmesi, yineleme ve güven akışlarını baştan sona çalıştırır. Radyo dışındaki her şey gerçektir.
+ */
+suspend fun Androp.selfTest():String {
+    if(!BuildConfig.DEBUG) return ""
+    val log=ArrayList<String>()
+    val a=TransferRepository(this); val b=TransferRepository(this)
+    a.engine.loop=b; b.engine.loop=a
+    a.foreground=true; b.foreground=true
+    val me=data.settings.value.id
+    val before=data.settings.value
+    val dir=File(cacheDir,"sinama").apply { deleteRecursively(); mkdirs() }
+    fun make(name:String,size:Int,kind:String="file",time:Long=0):Item {
+        val f=File(dir,name)
+        f.outputStream().buffered().use { o -> val r=java.util.Random(); val buf=ByteArray(65536); var left=size; while(left>0) { r.nextBytes(buf); val n=minOf(left,buf.size); o.write(buf,0,n); left-=n } }
+        return Item(name,size.toLong(),kind,sources=listOf(Uri.fromFile(f).toString()),time=time)
+    }
+    fun link(code:Byte) { val l=ByteArray(32) { code }; a.engine.link=l; b.engine.link=l }
+    suspend fun join(rows:List<Item>,code:Byte=1) {
+        a.reset(); b.reset(); delay(100); link(code)
+        a.shared.value=rows
+        a.state.value=State(Stage.Pick,Peer("uç-b","B",0,me)); b.state.value=State(peer=Peer("uç-a","A",0,me),incoming=true)
+        b.connected("uç-a"); a.connected("uç-b")
+    }
+    suspend fun wait(what:String,ms:Long=90000,test:()->Boolean) { if(withTimeoutOrNull(ms) { while(!test()) delay(20); true }==null) error("$what olmadı (A ${a.current.stage}, B ${b.current.stage}, ${b.current.safe}/${b.current.total})") }
+    fun last(name:String)=data.history.value.first { it.item.name==name && it.direction=="received" }
+    suspend fun same(name:String)=withContext(Dispatchers.IO) { input(last(name).paths[0]).use(::sha)==File(dir,name).inputStream().use(::sha) }
+    suspend fun step(title:String,run:suspend ()->String) {
+        log+=try { "GEÇTİ $title: "+run() } catch(e:CancellationException) { throw e } catch(e:Throwable) { "KALDI $title: $e" }
+        a.engine.loop=b; b.engine.loop=a; b.room={ freeSpace }
+    }
+    val old=1561975200000L
+    step("üç dosya") {
+        val rows=withContext(Dispatchers.IO) { listOf(make("s-buyuk.bin",90_000_000),make("s-bos.txt",0),make("s-foto.jpg",400_000,"image",old)) }
+        join(rows); wait("teklif") { b.current.stage==Stage.Offer }
+        val t=SystemClock.elapsedRealtime(); b.accept(false); wait("bitiş") { a.current.stage==Stage.Done && b.current.stage==Stage.Done }
+        val ms=SystemClock.elapsedRealtime()-t
+        check(same("s-buyuk.bin") && same("s-bos.txt") && same("s-foto.jpg")) { "içerik farklı" }
+        delay(1500)
+        val seen=withContext(Dispatchers.IO) { contentResolver.openFileDescriptor(Uri.parse(last("s-foto.jpg").paths[0]),"r")!!.use { android.system.Os.fstat(it.fileDescriptor).st_mtime } }
+        check(seen==old/1000) { "tarih $seen" }
+        "$ms ms, tarih korundu"
+    }
+    step("yineleme") {
+        val rows=listOf("s-buyuk.bin","s-foto.jpg").map { n -> last(n).item.copy(sources=listOf(Uri.fromFile(File(dir,n)).toString())) }
+        delay(500)
+        withContext(Dispatchers.IO) { contentResolver.openFileDescriptor(Uri.parse(last("s-foto.jpg").paths[0]),"rw")!!.use { fd -> android.system.Os.pwrite(fd.fileDescriptor,byteArrayOf(1,2,3,4,5,6,7,8),0,8,100) } }
+        join(rows); wait("teklif") { b.current.stage==Stage.Offer }
+        check(b.current.skipped.map { it.name }==listOf("s-buyuk.bin")) { "atlanan ${b.current.skipped.map { it.name }}" }
+        b.cancel(); wait("ret") { a.current.stage==Stage.Home }
+        "düzenlenen dosya atlanmadı, değişmeyen atlandı"
+    }
+    step("hata sonrası devam") {
+        val row=withContext(Dispatchers.IO) { make("s-yarim.bin",80_000_000) }
+        join(listOf(row)); wait("teklif") { b.current.stage==Stage.Offer }; b.accept(false)
+        wait("ilerleme") { b.current.safe>8_000_000 }; a.fail(); wait("durma") { b.current.stage==Stage.Home }
+        join(listOf(row)); wait("teklif") { b.current.stage==Stage.Offer }
+        var from=-1L
+        val watch=scope.launch { b.state.collect { if(from<0 && it.stage==Stage.Active && it.safe>0) from=it.safe } }
+        b.accept(false); wait("bitiş") { b.current.stage==Stage.Done }; watch.cancel()
+        check(from>=4_000_000 && same("s-yarim.bin")) { "başlangıç $from" }
+        "$from bayttan sürdü"
+    }
+    step("kopma") {
+        val row=withContext(Dispatchers.IO) { make("s-kopan.bin",80_000_000) }
+        join(listOf(row)); wait("teklif") { b.current.stage==Stage.Offer }; b.accept(false)
+        wait("ilerleme") { b.current.safe>8_000_000 }
+        a.engine.loop=null; b.engine.loop=null; a.lost("uç-b"); b.lost("uç-a"); val safe=b.current.safe; delay(300)
+        a.engine.loop=b; b.engine.loop=a; link(2)
+        a.state.value=a.current.copy(peer=Peer("uç-b","B",0,me)); b.state.value=b.current.copy(peer=Peer("uç-a","A",0,me))
+        b.connected("uç-a"); a.connected("uç-b"); wait("bitiş") { a.current.stage==Stage.Done && b.current.stage==Stage.Done }
+        check(same("s-kopan.bin")); "$safe bayttan sürdü"
+    }
+    step("yer bitmesi") {
+        val row=withContext(Dispatchers.IO) { make("s-dolu.bin",80_000_000) }
+        join(listOf(row)); wait("teklif") { b.current.stage==Stage.Offer }; b.accept(false)
+        wait("ilerleme") { b.current.safe>8_000_000 }; b.room={ 0 }
+        wait("bekleme") { b.current.full && a.current.full && a.current.paused }
+        val safe=b.current.safe; a.pause(false); delay(400); wait("yine bekleme") { b.current.full }
+        b.room={ freeSpace }; b.pause(false); wait("bitiş") { a.current.stage==Stage.Done && b.current.stage==Stage.Done }
+        check(same("s-dolu.bin")); "$safe baytta bekledi, silinmeden bitti"
+    }
+    step("güven") {
+        suspend fun offer(code:Byte):Stage { val row=withContext(Dispatchers.IO) { make("s-guven$code.bin",2000) }; join(listOf(row),code); wait("teklif") { b.current.stage!=Stage.Home }; delay(200); return b.current.stage }
+        data.change { it.copy(auto=true,trusted=it.trusted+(me to TrustedDevice("A")),keys=emptyMap()) }
+        check(offer(3)==Stage.Offer && !b.current.verified) { "anahtarsız kabul edildi" }
+        b.accept(true); wait("bitiş") { a.current.stage==Stage.Done }
+        check(offer(4)!=Stage.Offer && b.current.verified) { "doğru anahtar tanınmadı" }
+        wait("bitiş") { a.current.stage==Stage.Done }
+        data.change { it.copy(keys=mapOf(me to newKey())) }
+        check(offer(5)==Stage.Offer && !b.current.verified) { "taklitçi kabul edildi" }
+        "sahte kimlik soruldu, gerçek cihaz tanındı"
+    }
+    a.reset(); b.reset(); a.engine.loop=null; b.engine.loop=null
+    data.change { it.copy(auto=before.auto,trusted=before.trusted,keys=before.keys) }
+    val mine=data.history.value.filter { it.item.name.startsWith("s-") }
+    withContext(Dispatchers.IO) { mine.flatMap { it.paths }.forEach { erase(it) }; dir.deleteRecursively() }
+    data.markDeleted(mine)
+    return log.joinToString("\n")
+}

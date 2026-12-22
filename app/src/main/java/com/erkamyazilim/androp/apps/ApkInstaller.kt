@@ -40,7 +40,16 @@ fun Context.createPart(part:String):String {
 fun folderPath(folder:String)=folder.split('/','\\').map { it.replace(Regex("[^\\p{L}\\p{N}._ ()-]"),"_").trim().trimStart('.').trimEnd('.',' ').take(80) }
     .filter { it.isNotEmpty() }.take(10).joinToString("/")
 
-fun Context.publish(path:String,part:String,folder:String="") : String {
+/** Dosyaya özgün tarihini geri verir; galeride doğru günde görünsün. */
+fun Context.stamp(path:String,time:Long) {
+    if(time !in 1..System.currentTimeMillis()+86_400_000) return
+    runCatching {
+        val uri=Uri.parse(path)
+        val file=if(uri.scheme=="file") uri.path else contentResolver.query(uri,arrayOf("_data"),null,null,null)?.use { if(it.moveToFirst()) it.getString(0) else null }
+        if(file!=null && File(file).setLastModified(time)) MediaScannerConnection.scanFile(this,arrayOf(file),null,null)
+    }
+}
+fun Context.publish(path:String,part:String,folder:String="",time:Long=0) : String {
     val sub=folderPath(folder)
     val target=Uri.parse(path)
     val name=File(part).name.replace(Regex("[^\\p{L}0-9._ -]"),"_").takeLast(100)
@@ -52,6 +61,7 @@ fun Context.publish(path:String,part:String,folder:String="") : String {
             if(sub.isNotEmpty()) put("relative_path","Download/Androp/$sub/")
             put("is_pending",0)
         },null,null)>0)
+        stamp(path,time)
         return path
     }
     val file=File(target.path!!)
@@ -59,6 +69,7 @@ fun Context.publish(path:String,part:String,folder:String="") : String {
     var final=File(dir,name)
     if(final.exists()) final=File(dir,uuid()+"-"+name)
     check(file.renameTo(final))
+    if(time>0) final.setLastModified(time)
     MediaScannerConnection.scanFile(this,arrayOf(final.path),null,null)
     return Uri.fromFile(final).toString()
 }

@@ -166,6 +166,7 @@ class WebShare(private val app:Androp) {
         server=null; host=null
         app.scope.launch(Dispatchers.IO) {
             web?.close()
+            phone?.discard()
             withContext(Dispatchers.Main) { phone?.flush() }
             if(!running) app.clearWebCache()
         }

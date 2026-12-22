@@ -27,13 +27,13 @@ import android.content.ContentUris
 
 fun Androp.documents()=buildList {
     val uri=MediaStore.Files.getContentUri("external")
-    contentResolver.query(uri,arrayOf("_id","_display_name","_size"),
+    contentResolver.query(uri,arrayOf("_id","_display_name","_size","date_modified"),
         "media_type=0 AND (mime_type LIKE 'text/%' OR mime_type LIKE 'application/%')",null,null)?.use { c ->
         while(c.moveToNext()) {
             val path=ContentUris.withAppendedId(uri,c.getLong(0)).toString()
             val name=c.getString(1) ?: continue
             if(!name.endsWith(".apk",true) && !name.endsWith(".part"))
-                add(Item(name,c.getLong(2),"file",path,sources=listOf(path)))
+                add(Item(name,c.getLong(2),"file",path,sources=listOf(path),time=c.getLong(3)*1000))
         }
     }
 }

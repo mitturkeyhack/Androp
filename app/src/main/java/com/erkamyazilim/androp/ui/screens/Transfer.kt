@@ -34,6 +34,13 @@ import kotlin.math.*
                 Scene(s,p,Modifier.fillMaxWidth())
                 IlerlemeHalkasi(s)
                 Stats(s)
+                if(s.full) CamKart {
+                    Symbol(R.drawable.disk,24)
+                    Column(Modifier.weight(1f)) {
+                        Line(if(s.incoming) "Hafıza doldu" else "Karşı telefonda yer bitti",size=16)
+                        Caption(if(s.incoming) "İnenler duruyor. Yer açıp Devam et'e bas, kaldığı yerden sürer." else "İnenler duruyor. Yer açılınca kaldığı yerden sürer.")
+                    }
+                }
                 if(s.hot) Pill("Telefon ısındı, hız düşürüldü")
                 if(s.skipped.isNotEmpty()) Caption("Onda zaten olan ${s.skipped.size} dosya atlandı · "+mb(s.skipped.sumOf { it.size })+" tasarruf")
                 if(s.stage==Stage.Active) AnaButon(if(s.paused) "Devam et" else "Duraklat",Modifier.fillMaxWidth(),false) { repo.pause() }

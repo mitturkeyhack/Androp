@@ -29,7 +29,9 @@ interface WebHost {
     fun thumb(item:WebItem):ByteArray?
     fun free():Long
     /** Tam [size] bayt okuyup kaydeder, kaydedilen adı döndürür. */
-    fun receive(name:String,size:Long,input:InputStream,from:String):String
+    fun receive(name:String,size:Long,input:InputStream,from:String,time:Long=0,key:String="",at:Long=0):String
+    /** Yarım kalan yüklemeden telefonda duran bayt sayısı. */
+    fun have(key:String):Long=0
     /** Daha önce "hatırla" denmiş tarayıcının adı; tanınmıyorsa null. */
     fun known(token:String):String?=null
     fun remember(token:String,name:String) {}
@@ -55,6 +57,7 @@ class WebServer(private val host:WebHost,private val port:Int=8899):Closeable {
     private val json=Json { ignoreUnknownKeys=true; encodeDefaults=true }
     private val sockets=ConcurrentHashMap.newKeySet<Socket>()
     private val pool=ThreadPoolExecutor(0,MAX_SOCKETS+2,20,TimeUnit.SECONDS,SynchronousQueue()) { r -> Thread(r,"androp-web").apply { isDaemon=true } }
+    private val promised=AtomicLong()
     private val picks=ConcurrentHashMap<String,List<Int>>()
     private val saved=ConcurrentHashMap<String,String>()
     private val denials=ConcurrentHashMap<String,Int>()
@@ -194,6 +197,11 @@ class WebServer(private val host:WebHost,private val port:Int=8899):Closeable {
                 host.note(text,client.name)
                 reply.json("{\"ok\":true}")
             }
+            get && r.path=="/api/up" -> {
+                val key=client.token+r.query["f"].orEmpty()
+                val done=saved[key]
+                reply.json(buildJsonObject { put("done",done!=null); put("have",if(done!=null) 0 else host.have(key)) }.toString())
+            }
             r.method=="POST" && r.path=="/api/pick" -> pick(r,reply)
             r.method=="POST" && r.path=="/api/up" -> upload(r,reply,client)
             else -> throw missing()
@@ -326,8 +334,12 @@ class WebServer(private val host:WebHost,private val port:Int=8899):Closeable {
     }
     private fun zip(reply:Reply,ids:List<Int>,name:String) {
         val items=host.items
-        val plan=ids.mapNotNull { i -> val x=items[i]; val size=host.size(x); if(size<0) null else ZipEntryPlan(i,x.name,size,x.time) }
+        val lost=ArrayList<String>()
+        var plan=ids.mapNotNull { i -> val x=items[i]; val size=host.size(x); if(size<0) { lost+=x.name; null } else ZipEntryPlan(i,x.name,size,x.time) }
         if(plan.isEmpty()) throw missing()
+        // Okunamayanlar sessizce kaybolmasın: adları zip'in içindeki listede durur.
+        val note=("Bu ${lost.size} dosya telefonda okunamadı, zip'e giremedi:\r\n\r\n"+lost.joinToString("\r\n")+"\r\n").toByteArray()
+        if(lost.isNotEmpty()) plan=listOf(ZipEntryPlan(-1,"EKSİK DOSYALAR.txt",note.size.toLong(),System.currentTimeMillis()))+plan
         val zip=WebZip(plan)
         reply.head("200 OK","application/zip",zip.length,"Cache-Control: no-store\r\n"+attachment("$name.zip"))
         if(reply.quiet) return
@@ -335,10 +347,10 @@ class WebServer(private val host:WebHost,private val port:Int=8899):Closeable {
             zip.write(object:FilterOutputStream(reply.out) {
                 override fun write(b:ByteArray,off:Int,len:Int) { out.write(b,off,len); moved(sent,len) }
                 override fun write(b:Int) { out.write(b) }
-            }) { host.open(items[it],0) }
+            }) { if(it<0) note.inputStream() else host.open(items[it],0) }
             reply.out.flush()
         }
-        stats.update { it.copy(downloaded=it.downloaded+plan.map { p -> p.index }) }
+        stats.update { it.copy(downloaded=it.downloaded+plan.map { p -> p.index }.filter { i -> i>=0 }) }
     }
     private fun upload(r:Request,reply:Reply,client:WebClient) {
         if(host.mode=="to") throw Refuse("403 Forbidden","Bu bağlantı yalnızca telefondan göndermek için")
@@ -348,16 +360,24 @@ class WebServer(private val host:WebHost,private val port:Int=8899):Closeable {
         val key=r.headers["x-file"]?.takeIf { it.length in 1..64 }?.let { client.token+it }
         fun ok(saved:String)=reply.json(buildJsonObject { put("ok",true); put("name",saved) }.toString())
         saved[key ?: ""]?.let { done -> val sink=ByteArray(65536); while(r.input.read(sink)>=0) { }; return ok(done) }
-        if(r.length+SPARE>host.free()) throw Refuse("507 Insufficient Storage","Telefonda yeterli yer yok")
+        val at=r.headers["x-offset"]?.toLongOrNull()?.takeIf { it>0 && key!=null } ?: 0
+        val time=r.headers["x-time"]?.toLongOrNull() ?: 0
+        // Aynı anda gelen dosyaların henüz yazılmamış kısmı da hesaba katılır.
+        val left=AtomicLong(r.length)
+        if(promised.addAndGet(r.length)+SPARE>host.free()) { promised.addAndGet(-r.length); throw Refuse("507 Insufficient Storage","Telefonda yeterli yer yok") }
+        try {
         if(r.headers["expect"]?.lowercase()=="100-continue") { reply.out.write("HTTP/1.1 100 Continue\r\n\r\n".toByteArray()); reply.out.flush() }
         val done=busy(name) {
-            host.receive(name,r.length,object:FilterInputStream(r.input) {
-                override fun read(b:ByteArray,off:Int,len:Int)=super.read(b,off,len).also { if(it>0) moved(got,it) }
-            },client.name)
+            host.receive(name,at+r.length,object:FilterInputStream(r.input) {
+                override fun read(b:ByteArray,off:Int,len:Int)=super.read(b,off,len).also { if(it>0) { moved(got,it); left.addAndGet(-it.toLong()); promised.addAndGet(-it.toLong()) } }
+            },client.name,time,key.orEmpty(),at)
         }
         if(key!=null) saved[key]=done
         stats.update { it.copy(files=it.files+1) }
         ok(done)
+        } catch(e:StalePart) { throw Refuse("409 Conflict","Aktarım yeniden eşitleniyor") }
+        catch(e:Exception) { if(outOfSpace(e)) throw Refuse("507 Insufficient Storage","Telefonda yer bitti. Yer açıp yeniden dene, kaldığı yerden sürer."); throw e }
+        finally { promised.addAndGet(-left.get()) }
     }
 
     private inline fun <T> busy(name:String,work:()->T):T {

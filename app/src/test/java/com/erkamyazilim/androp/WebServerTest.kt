@@ -27,9 +27,13 @@ class FakeHost(override var mode:String="web",count:Int=30):WebHost {
     override fun open(item:WebItem,from:Long)=data(item.source.toInt()).inputStream().also { it.skip(from) }
     override fun thumb(item:WebItem)=byteArrayOf(1,2,3)
     override fun free()=space
-    override fun receive(name:String,size:Long,input:InputStream,from:String):String {
-        val bytes=DataInputStream(input).let { d -> ByteArray(size.toInt()).also(d::readFully) }
-        got[name]=bytes
+    val parts=UploadParts<Array<ByteArray>>(); var dropped=0
+    override fun have(key:String)=parts.have(key)
+    override fun receive(name:String,size:Long,input:InputStream,from:String,time:Long,key:String,at:Long):String {
+        got[name]=parts.fill(key,at,size,input,{ arrayOf(ByteArray(0)) },{ t,n -> object:ByteArrayOutputStream() {
+            init { write(t[0],0,n.toInt()) }
+            override fun write(b:ByteArray,off:Int,len:Int) { super.write(b,off,len); t[0]=toByteArray() }
+        } },{ dropped++ })[0]
         return name
     }
 }
@@ -134,14 +138,15 @@ class WebServerTest {
         assertEquals(a.c.contentLengthLong,a.body.size.toLong())
         val file=File.createTempFile("androp",".zip").apply { writeBytes(a.body); deleteOnExit() }
         ZipFile(file).use { z ->
-            assertEquals(29,z.size())
-            assertEquals(29,z.entries().toList().map { it.name }.toSet().size)
+            assertEquals(30,z.size())
+            assertEquals(30,z.entries().toList().map { it.name }.toSet().size)
+            assertTrue(host.items[4].name in z.getInputStream(z.getEntry("EKSİK DOSYALAR.txt")).readBytes().decodeToString())
             z.getInputStream(z.getEntry("Çığ & ş 3.jpg")).use { assertArrayEquals(host.data(3),it.readBytes()) }
             assertArrayEquals(host.data(2),z.getInputStream(z.getEntry("IMG (2).jpg")).readBytes())
         }
         var n=0
         ZipInputStream(a.body.inputStream()).use { z -> while(z.nextEntry!=null) { z.readBytes(); n++ } }
-        assertEquals(29,n)
+        assertEquals(30,n)
         if(File("/usr/bin/unzip").exists()) assertEquals(0,ProcessBuilder("unzip","-tqq",file.path).redirectErrorStream(true).start().waitFor())
     }
     @Test fun emptyFileFitsInZip() {
@@ -170,6 +175,24 @@ class WebServerTest {
         call("/api/up?name=..%2F..%2Fetc%2Fpasswd",cookie,byteArrayOf(1)); assertEquals(setOf("passwd"),host.got.keys)
         assertEquals(200,call("/api/up?name=bos.txt",cookie,ByteArray(0)).code)
         call("/api/up?name=a+b.txt",cookie,byteArrayOf(1)); assertTrue(host.got.containsKey("a+b.txt"))
+    }
+    @Test fun cutUploadContinues() {
+        val cookie=join(); val all=ByteArray(3_000_000) { (it*13 shr 2).toByte() }
+        fun have()=call("/api/up?f=k9",cookie).json
+        assertEquals(0L,have()["have"]!!.jsonPrimitive.long)
+        // Bağlantı ortada kesilir.
+        Socket("127.0.0.1",URL(base).port).use { s ->
+            s.getOutputStream().write("POST /api/up?name=film.mp4 HTTP/1.1\r\nHost: 127.0.0.1\r\nCookie: $cookie\r\nX-Androp: 1\r\nX-File: k9\r\nContent-Length: ${all.size}\r\n\r\n".toByteArray())
+            s.getOutputStream().write(all,0,1_200_000); s.getOutputStream().flush(); Thread.sleep(400)
+        }
+        Thread.sleep(200)
+        val at=have()["have"]!!.jsonPrimitive.long
+        assertEquals(1_200_000L,at)
+        fun rest(from:Int)=call("/api/up?name=film.mp4",cookie,all.copyOfRange(from,all.size),mapOf("X-Androp" to "1","X-File" to "k9","X-Offset" to "$from"))
+        assertEquals(409,rest(500).code)
+        assertEquals(200,rest(at.toInt()).code)
+        assertArrayEquals(all,host.got["film.mp4"]); assertEquals("true",have()["done"]!!.jsonPrimitive.content); assertEquals(0,host.dropped)
+        assertEquals(409,call("/api/up?name=b",cookie,byteArrayOf(1),mapOf("X-Androp" to "1","X-File" to "yok","X-Offset" to "5")).code)
     }
     @Test fun fullPhoneExplainsItself() {
         val cookie=join(); host.space=1000
@@ -203,7 +226,7 @@ class WebServerTest {
                 override fun open(item:WebItem,from:Long)=pics[item.source.toInt()].inputStream().also { it.skip(from) }
                 override fun thumb(item:WebItem)=pics[item.source.toInt()].readBytes()
                 override fun free()=10_000_000_000L
-                override fun receive(name:String,size:Long,input:InputStream,from:String):String { File(dir,"gelen-$mode-$name").outputStream().use { o -> val b=ByteArray(65536); while(true) { val n=input.read(b); if(n<0) break; o.write(b,0,n) } }; return name }
+                override fun receive(name:String,size:Long,input:InputStream,from:String,time:Long,key:String,at:Long):String { File(dir,"gelen-$mode-$name").outputStream().use { o -> val b=ByteArray(65536); while(true) { val n=input.read(b); if(n<0) break; o.write(b,0,n) } }; return name }
             }
             val s=WebServer(fake,port); s.say("Tarif burada: https://androp.app/tarif"); s.listen(InetAddress.getByName("127.0.0.1"))
             Thread { while(true) { Thread.sleep(1500); s.clients.value.filter { it.access==Access.pending }.forEach { s.answer(it.token,true) } } }.apply { isDaemon=true; start() }

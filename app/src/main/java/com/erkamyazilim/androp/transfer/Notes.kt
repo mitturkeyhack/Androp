@@ -35,11 +35,11 @@ fun Context.folderItems(tree:Uri):List<Item> {
     val queue=ArrayDeque(listOf(top to name))
     while(queue.isNotEmpty() && out.size<FOLDER_LIMIT) {
         val (id,path)=queue.removeFirst()
-        contentResolver.query(DocumentsContract.buildChildDocumentsUriUsingTree(tree,id),arrayOf("document_id","_display_name","mime_type","_size"),null,null,null)?.use { c ->
+        contentResolver.query(DocumentsContract.buildChildDocumentsUriUsingTree(tree,id),arrayOf("document_id","_display_name","mime_type","_size","last_modified"),null,null,null)?.use { c ->
             while(c.moveToNext() && out.size<FOLDER_LIMIT) {
                 val child=c.getString(1) ?: continue
                 if(c.getString(2)==DocumentsContract.Document.MIME_TYPE_DIR) queue.add(c.getString(0) to "$path/$child")
-                else out+=Item(child,c.getLong(3).coerceAtLeast(0),"file",folder=path,sources=listOf(DocumentsContract.buildDocumentUriUsingTree(tree,c.getString(0)).toString()))
+                else out+=Item(child,c.getLong(3).coerceAtLeast(0),"file",folder=path,sources=listOf(DocumentsContract.buildDocumentUriUsingTree(tree,c.getString(0)).toString()),time=if(c.isNull(4)) 0L else c.getLong(4))
             }
         }
     }

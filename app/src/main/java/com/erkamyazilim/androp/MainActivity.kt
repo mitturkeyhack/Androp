@@ -67,7 +67,7 @@ class MainActivity:ComponentActivity() {
     }
     override fun onPause() {
         model.repo.foreground=false
-        if(!model.repo.group.active) model.repo.permitted=false
+        if(!model.repo.group.active && model.repo.current.stage!=Stage.Lost) model.repo.permitted=false
         model.repo.scan()
         model.repo.haptic.view=null
         super.onPause()

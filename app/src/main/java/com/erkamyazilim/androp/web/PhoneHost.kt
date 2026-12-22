@@ -38,14 +38,15 @@ fun Androp.webDocuments(uris:List<Uri>):List<WebItem> = uris.mapNotNull { uri ->
     val size=runCatching { contentResolver.openFileDescriptor(uri,"r")?.use { it.statSize } }.getOrNull() ?: -1
     val type=contentResolver.getType(uri) ?: mime(item.name)
     val kind=when { type.startsWith("image/") -> "photo"; type.startsWith("video/") -> "video"; else -> "file" }
-    if(size>=0) WebItem(item.name,size,kind,type,System.currentTimeMillis(),uri.toString()) else {
+    val time=item.time.takeIf { it>0 } ?: System.currentTimeMillis()
+    if(size>=0) WebItem(item.name,size,kind,type,time,uri.toString()) else {
         val copy=File(webDir(),uuid())
         try { contentResolver.openInputStream(uri)!!.use { i -> copy.outputStream().use { i.copyTo(it,262144) } } } catch(e:Exception) { copy.delete(); throw e }
-        WebItem(item.name,copy.length(),kind,type,System.currentTimeMillis(),Uri.fromFile(copy).toString())
+        WebItem(item.name,copy.length(),kind,type,time,Uri.fromFile(copy).toString())
     }
 }.getOrNull() }
 fun Androp.webItem(item:Item)=WebItem(item.name.let { if(item.kind=="app") "$it.apk" else it },item.size,
-    when(item.kind) { "image"->"photo"; "video"->"video"; else->"file" },mime(if(item.kind=="app") "a.apk" else item.name),System.currentTimeMillis(),item.sources.first())
+    when(item.kind) { "image"->"photo"; "video"->"video"; else->"file" },mime(if(item.kind=="app") "a.apk" else item.name),item.time.takeIf { it>0 } ?: System.currentTimeMillis(),item.sources.first())
 
 fun Androp.contactCount()=runCatching { contentResolver.query(ContactsContract.Contacts.CONTENT_URI,arrayOf("_id"),null,null,null)?.use { it.count } }.getOrNull() ?: 0
 /** Rehberi iPhone'un tek dokunuşla ekleyebildiği tek bir vCard dosyasına yazar. */
@@ -117,38 +118,44 @@ class PhoneHost(private val app:Androp,override val mode:String,first:List<WebIt
 
     private val fresh=ConcurrentLinkedQueue<Record>()
     @Volatile private var flushing=false
-    override fun receive(name:String,size:Long,input:InputStream,from:String):String {
+    private class Spot(val path:String,val file:File?=null)
+    private val parts=UploadParts<Spot>()
+    private fun drop(s:Spot) { runCatching { if(s.file!=null) s.file.delete() else app.contentResolver.delete(Uri.parse(s.path),null,null) } }
+    override fun have(key:String)=parts.have(key)
+    /** Oturum kapanınca yarım yüklemeler telefonda yer tutmasın. */
+    fun discard()=parts.clear(::drop)
+    override fun receive(name:String,size:Long,input:InputStream,from:String,time:Long,key:String,at:Long):String {
         val clean=name.replace(Regex("[\\\\/:*?\"<>|\\p{Cntrl}]"),"_").trimStart('.').takeLast(120).ifBlank { "dosya" }
         val type=mime(clean)
-        fun fill(out:OutputStream) {
-            val buf=ByteArray(262144); var left=size
-            while(left>0) { val n=input.read(buf,0,minOf(left,buf.size.toLong()).toInt()); if(n<0) throw EOFException(); out.write(buf,0,n); left-=n }
-        }
+        fun fill(create:()->Spot)=parts.fill(key,at,size,input,create,{ s,from ->
+            if(s.file!=null) FileOutputStream(s.file,true).also { it.channel.truncate(from) }
+            else ParcelFileDescriptor.AutoCloseOutputStream(app.contentResolver.openFileDescriptor(Uri.parse(s.path),"rw") ?: throw IOException()).also { it.channel.truncate(from).position(from) }
+        },::drop)
         val (path,saved)=if(sdk>=29) {
             // Ad baştan verilir: aynı adlı ikinci fotoğraf öncekinin üstüne yazılmaz, sistem numara ekler.
             fun create(base:Uri,dir:String)=app.contentResolver.insert(base,ContentValues().apply { put("_display_name",clean); put("mime_type",type); put("relative_path","$dir/Androp"); put("is_pending",1) })
-            val target=runCatching { when {
+            val target=Uri.parse(fill { Spot((runCatching { when {
                 type.startsWith("image/") -> create(MediaStore.Images.Media.EXTERNAL_CONTENT_URI,"Pictures")
                 type.startsWith("video/") -> create(MediaStore.Video.Media.EXTERNAL_CONTENT_URI,"Movies")
                 else -> null
-            } }.getOrNull() ?: create(MediaStore.Downloads.EXTERNAL_CONTENT_URI,"Download") ?: throw IOException()
+            } }.getOrNull() ?: create(MediaStore.Downloads.EXTERNAL_CONTENT_URI,"Download") ?: throw IOException()).toString()) }.path)
             try {
-                app.contentResolver.openOutputStream(target)!!.use(::fill)
                 check(app.contentResolver.update(target,ContentValues().apply { put("is_pending",0) },null,null)>0)
             } catch(e:Exception) { runCatching { app.contentResolver.delete(target,null,null) }; throw e }
+            app.stamp(target.toString(),time)
             val real=app.contentResolver.query(target,arrayOf("_display_name"),null,null,null)?.use { if(it.moveToFirst()) it.getString(0) else null }
             target.toString() to (real ?: clean)
         } else {
             val kind=when { type.startsWith("image/") -> Environment.DIRECTORY_PICTURES; type.startsWith("video/") -> Environment.DIRECTORY_MOVIES; else -> Environment.DIRECTORY_DOWNLOADS }
             val dir=File(Environment.getExternalStoragePublicDirectory(kind),"Androp").apply { mkdirs() }
-            val part=File(dir,".${uuid()}.part")
-            try { part.outputStream().use(::fill) } catch(e:Exception) { part.delete(); throw e }
+            val part=fill { Spot("",File(dir,".${uuid()}.part")) }.file!!
             val final=synchronized(this) {
                 val stem=clean.substringBeforeLast('.',clean); val end=clean.removePrefix(stem)
                 var file=File(dir,clean); var n=2
                 while(file.exists()) file=File(dir,"$stem ($n)$end").also { n++ }
                 check(part.renameTo(file)); file
             }
+            if(time>0) final.setLastModified(time)
             MediaScannerConnection.scanFile(app,arrayOf(final.path),null,null)
             Uri.fromFile(final).toString() to final.name
         }

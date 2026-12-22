@@ -15,6 +15,10 @@ class NearbyEngine(val app:Androp,val repo:TransferRepository) {
     private var advertising:String?=null
     private var discovering=false
     val fragments=Fragments()
+    /** Bu bağlantıya özgü, iki uçta aynı olan şifreleme kodu. */
+    var link=ByteArray(0)
+    /** Yalnızca sınamada: iletiler radyo yerine aynı telefondaki ikinci motora gider. */
+    var loop:TransferRepository?=null
     private fun decode(bytes:ByteArray) {
         val text=bytes.decodeToString()
         val m=codec.decodeFromString<Message>(text)
@@ -50,6 +54,7 @@ class NearbyEngine(val app:Androp,val repo:TransferRepository) {
                 client.rejectConnection(id)
                 return
             }
+            link=info.rawAuthenticationToken
             client.acceptConnection(id,payloads).addOnFailureListener { repo.lost(id) }
         }
         override fun onConnectionResult(id:String,result:ConnectionResolution) {
@@ -132,6 +137,7 @@ class NearbyEngine(val app:Androp,val repo:TransferRepository) {
     }
     fun send(msg:Message) {
         val id=repo.current.peer?.endpoint ?: return
+        loop?.let { other -> val text=codec.encodeToString(msg); app.scope.launch { yield(); if(other.current.peer!=null) other.receive(codec.decodeFromString(text)) }; return }
         val bytes=codec.encodeToString(msg).encodeToByteArray()
         fun write(frame:ByteArray) {
             client.sendPayload(id,Payload.fromBytes(frame)).addOnFailureListener { repo.lost(id) }
@@ -146,5 +152,8 @@ class NearbyEngine(val app:Androp,val repo:TransferRepository) {
             write(codec.encodeToString(Chunk(type="chunk",id=token,index=i,count=count,data=data)).encodeToByteArray())
         }
     }
-    suspend fun sendFile(id:String,p:Payload) { client.sendPayload(id,p).await() }
+    suspend fun sendFile(id:String,p:Payload) {
+        loop?.let { it.file(p); it.update(PayloadTransferUpdate.Builder().setPayloadId(p.id).setStatus(PayloadTransferUpdate.Status.SUCCESS).build()); return }
+        client.sendPayload(id,p).await()
+    }
 }

@@ -588,25 +588,34 @@ function summary(){
   for(const b of document.querySelectorAll('#choices button,#drop'))b.disabled=busy
   progress()
 }
-function upload(file,id,onprogress){
+async function upload(file,id,onprogress,again){
+  let at=0
+  // Yeniden denerken telefonda duran kısım sorulur, yalnızca kalanı gönderilir.
+  if(again){
+    let r
+    try{r=await fetch('/api/up?f='+encodeURIComponent(id),{cache:'no-store',signal:AbortSignal.timeout?AbortSignal.timeout(10000):undefined})}catch{throw {network:true,message:'Ağ hatası'}}
+    if(r.ok){const s=await r.json();if(s.done)return;at=Math.min(s.have||0,file.size)}
+  }
   return new Promise((resolve,reject)=>{
     const xhr=new XMLHttpRequest()
     xhr.open('POST','/api/up?name='+encodeURIComponent(file.name))
     xhr.setRequestHeader('X-Androp','1')
     xhr.setRequestHeader('X-File',id)
+    if(at)xhr.setRequestHeader('X-Offset',at)
+    if(file.lastModified)xhr.setRequestHeader('X-Time',Math.round(file.lastModified))
     // 30 saniye hiç ilerlemezse bağlantı takılmıştır; kesip yeniden denenir.
     let timer
     const alive=()=>{clearTimeout(timer);timer=setTimeout(()=>xhr.abort(),30000)}
     alive()
-    xhr.upload.onprogress=e=>{alive();onprogress(e.loaded)}
+    xhr.upload.onprogress=e=>{alive();onprogress(at+e.loaded)}
     xhr.onloadend=()=>clearTimeout(timer)
     xhr.responseType='json'
     xhr.onload=()=>{
       if(xhr.status>=200&&xhr.status<300&&xhr.response?.ok)resolve()
-      else reject({message:xhr.response?.error||'Gönderilemedi'})
+      else reject({network:xhr.status===409,message:xhr.response?.error||'Gönderilemedi'})
     }
     xhr.onerror=xhr.onabort=()=>reject({network:true,message:'Ağ hatası'})
-    xhr.send(file)
+    xhr.send(at?file.slice(at):file)
   })
 }
 const sleep=ms=>new Promise(resolve=>setTimeout(resolve,ms))
@@ -638,7 +647,7 @@ async function send(retry){
             $('eta').textContent='Kalan süre yaklaşık '+(sec>=60?Math.ceil(sec/60)+' dk':sec+' sn')
           }
           status.textContent='Gönderiliyor · %'+Math.floor(100*bytes/(file.size||1))
-        })
+        },attempt>0||j.tried)
         doneCount++;doneBytes+=file.size;j.state='done'
         status.className='good';status.textContent='✓ Gönderildi'
         break
@@ -648,7 +657,7 @@ async function send(retry){
           status.textContent='Yeniden deneniyor · '+(attempt+1)+' / 6'
           await sleep(Math.min(15000,1000*2**attempt));continue
         }
-        failed++;j.state='failed';status.className='bad'
+        j.tried=true;failed++;j.state='failed';status.className='bad'
         status.textContent='Başarısız · '+e.message
         break
       }

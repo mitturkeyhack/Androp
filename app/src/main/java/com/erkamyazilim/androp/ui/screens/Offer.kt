@@ -30,10 +30,10 @@ import kotlin.math.*
         val phase=cycle(2400)
         Box(Modifier.scale(1f+.04f*sin(phase*2*PI).toFloat())) { DeviceIcon(p,64) }
         Heading(p.name)
-        if(p.id in cfg.trusted) Row(verticalAlignment=Alignment.CenterVertically) {
+        if(s.verified) Row(verticalAlignment=Alignment.CenterVertically) {
             Symbol(R.drawable.shield,16)
-            Pill("Güvenilen cihaz")
-        }
+            Pill("Güvenilen cihaz · doğrulandı")
+        } else if(p.id in cfg.trusted) Caption("Bu ad kayıtlı ama cihazın kimliği doğrulanmadı. Karşındakini tanıyorsan aşağıdaki kutuyu işaretleyip bir kez onayla.")
         Text(stringResource(R.string.request,s.items.size))
         if(s.skipped.isNotEmpty()) Pill("${s.skipped.size} kopya atlanacak")
         Group {

@@ -83,7 +83,7 @@ class TransferService:Service() {
                 val group=repo.group.state.value
                 startForeground(1,notice("transfer")
                     .setContentTitle(if(group!=null) "${group.done+1}. kişiye gönderiliyor · "+(s.peer?.name ?: "Bağlanılıyor") else getString(if(s.stage==Stage.Lost) R.string.disconnected else R.string.active)+" · "+s.peer?.name)
-                    .setContentText("$pct% · "+mb(s.bytes)+" / "+mb(s.total)+" · "+mb(s.speed.toLong())+"/s")
+                    .setContentText(if(s.full) "Yer bitti · yer açıp devam et" else "$pct% · "+mb(s.bytes)+" / "+mb(s.total)+" · "+mb(s.speed.toLong())+"/s")
                     .setProgress(100,pct,false).setOngoing(true)
                     .apply { if(s.stage==Stage.Active) addAction(0,if(s.paused) "Devam et" else "Duraklat",action("toggle")) }
                     .addAction(0,getString(R.string.cancel),action("cancel")).build())
