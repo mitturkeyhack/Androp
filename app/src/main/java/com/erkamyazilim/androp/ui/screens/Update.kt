@@ -33,7 +33,7 @@ fun waterLine(p:Float)=39.5f-39.5f*p.coerceIn(0f,1f)
     val pen=remember { Stroke(2.7f,cap=StrokeCap.Round,join=StrokeJoin.Round) }
     val sea=remember { Brush.linearGradient(0f to Color(0xFF9DEAFF),.46f to Color(0xFF4DA3FF),1f to Color(0xFF1264EE),start=Offset(6f,2f),end=Offset(20f,38f)) }
     val water=remember { Path() }
-    Canvas(modifier.size(112.dp,128.dp).semantics { contentDescription=if(done) "İndirildi" else "Yüzde ${(progress*100).toInt()} indi" }) {
+    Canvas(modifier.size(112.dp,128.dp).semantics { contentDescription=if(done) L("İndirildi","Downloaded") else L("Yüzde ${(progress*100).toInt()} indi","${(progress*100).toInt()}% downloaded") }) {
         val unit=size.height/42f
         val y=waterLine(level)
         // Tam dolunca ve boşken dalga olmaz.
@@ -62,16 +62,16 @@ fun waterLine(p:Float)=39.5f-39.5f*p.coerceIn(0f,1f)
     ModalBottomSheet({ updater.close() },sheetState=rememberModalBottomSheetState(true),containerColor=surface,shape=RoundedCornerShape(topStart=32.dp,topEnd=32.dp)) {
         Column(Modifier.align(Alignment.CenterHorizontally).widthIn(max=480.dp).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal=20.dp).padding(bottom=20.dp).navigationBarsPadding(),
             Arrangement.spacedBy(8.dp),Alignment.CenterHorizontally) {
-            Heading("Yeni sürüm hazır",22)
-            Caption("Androp ${r.name} · ${megabytes(r.size)}"+if(s.phase==Fetch.offer && updater.metered) " · mobil verinle iner" else "")
+            Heading(L("Yeni sürüm hazır","Update ready"),22)
+            Caption("Androp ${r.name} · ${megabytes(r.size)}"+if(s.phase==Fetch.offer && updater.metered) L(" · mobil verinle iner"," · Uses mobile data") else "")
             FillingDrop(s.progress,s.phase==Fetch.ready,Modifier.padding(vertical=8.dp))
             r.notes.take(3).forEach { Text(it.take(90),Modifier.fillMaxWidth(),color=muted,fontSize=14.sp,lineHeight=19.sp,textAlign=TextAlign.Center) }
             if(s.error.isNotEmpty()) Text(s.error,Modifier.fillMaxWidth(),color=ink,fontSize=14.sp,lineHeight=19.sp,textAlign=TextAlign.Center)
             Spacer(Modifier.height(4.dp))
             when(s.phase) {
-                Fetch.loading -> AnaButon("İndiriliyor · %${(s.progress*100).toInt()}",Modifier.fillMaxWidth(),false,false) {}
-                Fetch.ready -> AnaButon("Kur",Modifier.fillMaxWidth()) { updater.install(context) }
-                else -> AnaButon(if(s.error.isEmpty()) "İndir" else "Yeniden dene",Modifier.fillMaxWidth()) { updater.start() }
+                Fetch.loading -> AnaButon(L("İndiriliyor · %${(s.progress*100).toInt()}","Downloading · ${(s.progress*100).toInt()}%"),Modifier.fillMaxWidth(),false,false) {}
+                Fetch.ready -> AnaButon(L("Kur","Install"),Modifier.fillMaxWidth()) { updater.install(context) }
+                else -> AnaButon(if(s.error.isEmpty()) L("İndir","Download") else L("Yeniden dene","Try again"),Modifier.fillMaxWidth()) { updater.start() }
             }
         }
     }

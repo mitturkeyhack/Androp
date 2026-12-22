@@ -128,7 +128,7 @@ class WebServer(private val host:WebHost,private val port:Int=8899):Closeable {
                 catch(e:Refuse) { if(reply.started) return; reply.error(e) }
                 catch(e:SocketException) { return }
                 catch(e:SocketTimeoutException) { return }
-                catch(e:Exception) { if(reply.started) return; reply.error(Refuse("500 Internal Server Error","Telefon dosyayı işleyemedi")) }
+                catch(e:Exception) { if(reply.started) return; reply.error(Refuse("500 Internal Server Error",L("Telefon dosyayı işleyemedi","Your phone couldn’t process the file"))) }
                 out.flush()
                 if(body.left>0) {
                     // Gövdenin kalanı okunmadan kapatılırsa tarayıcı hata açıklamasını göremez.
@@ -148,23 +148,23 @@ class WebServer(private val host:WebHost,private val port:Int=8899):Closeable {
             val b=input.read()
             if(b<0) throw EOFException()
             if(b==10) return bytes.toString("UTF-8").trimEnd('\r')
-            if(bytes.size()>=8192) throw Refuse("431 Request Header Fields Too Large","İstek çok uzun")
+            if(bytes.size()>=8192) throw Refuse("431 Request Header Fields Too Large",L("İstek çok uzun","Request too long"))
             bytes.write(b)
         }
     }
     private fun read(input:InputStream):Request {
         val start=line(input).split(' ')
-        if(start.size!=3 || !start[1].startsWith("/")) throw Refuse("400 Bad Request","Geçersiz istek")
+        if(start.size!=3 || !start[1].startsWith("/")) throw Refuse("400 Bad Request",L("Geçersiz istek","Invalid request"))
         val headers=HashMap<String,String>()
         while(true) {
             val l=line(input)
             if(l.isEmpty()) break
-            if(headers.size>=64) throw Refuse("431 Request Header Fields Too Large","İstek çok uzun")
+            if(headers.size>=64) throw Refuse("431 Request Header Fields Too Large",L("İstek çok uzun","Request too long"))
             headers[l.substringBefore(':').trim().lowercase()]=l.substringAfter(':',"").trim()
         }
-        if("transfer-encoding" in headers) throw Refuse("411 Length Required","Dosya boyutu bilinmiyor")
-        val length=headers["content-length"]?.let { it.toLongOrNull()?.takeIf { n -> n>=0 } ?: throw Refuse("400 Bad Request","Geçersiz istek") } ?: 0
-        fun plain(s:String)=try { URLDecoder.decode(s.replace("+","%2B"),"UTF-8") } catch(_:IllegalArgumentException) { throw Refuse("400 Bad Request","Geçersiz istek") }
+        if("transfer-encoding" in headers) throw Refuse("411 Length Required",L("Dosya boyutu bilinmiyor","Unknown file size"))
+        val length=headers["content-length"]?.let { it.toLongOrNull()?.takeIf { n -> n>=0 } ?: throw Refuse("400 Bad Request",L("Geçersiz istek","Invalid request")) } ?: 0
+        fun plain(s:String)=try { URLDecoder.decode(s.replace("+","%2B"),"UTF-8") } catch(_:IllegalArgumentException) { throw Refuse("400 Bad Request",L("Geçersiz istek","Invalid request")) }
         val query=start[1].substringAfter('?',"").split('&').filter { it.isNotEmpty() }.associate { plain(it.substringBefore('=')) to plain(it.substringAfter('=',"")) }
         return Request(start[0],start[1].substringBefore('?'),query,headers,input,length)
     }
@@ -172,16 +172,16 @@ class WebServer(private val host:WebHost,private val port:Int=8899):Closeable {
     private fun route(r:Request,reply:Reply,socket:Socket) {
         // Başka bir sitenin alan adını bu telefona yönlendirip içeriği okumasını engeller.
         val name=r.headers["host"].orEmpty().substringBefore(':')
-        if(name!=socket.localAddress.hostAddress && (alias.isEmpty() || !name.equals(alias,true))) throw Refuse("403 Forbidden","Adresi telefondaki gibi yaz")
+        if(name!=socket.localAddress.hostAddress && (alias.isEmpty() || !name.equals(alias,true))) throw Refuse("403 Forbidden",L("Adresi telefondaki gibi yaz","Enter the address exactly as shown on your phone"))
         val get=r.method=="GET" || r.method=="HEAD"
-        if(!get && r.method!="POST") throw Refuse("405 Method Not Allowed","Geçersiz istek")
-        if(!get && r.headers["x-androp"]==null) throw Refuse("403 Forbidden","Geçersiz istek")
+        if(!get && r.method!="POST") throw Refuse("405 Method Not Allowed",L("Geçersiz istek","Invalid request"))
+        if(!get && r.headers["x-androp"]==null) throw Refuse("403 Forbidden",L("Geçersiz istek","Invalid request"))
         if(get && r.path=="/") return reply.send(host.page(),"text/html; charset=utf-8","Content-Security-Policy: default-src 'none'; img-src 'self' data: blob:; media-src 'self' blob:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'\r\nX-Frame-Options: DENY\r\n")
         val token=r.headers["cookie"].orEmpty().split(';').map { it.trim() }.firstOrNull { it.startsWith("androp=") }?.substring(7)
         val client=clients.value.firstOrNull { it.token==token }
         if(!get && r.path=="/api/hello") return hello(r,reply,client,token.orEmpty(),socket.inetAddress.hostAddress.orEmpty())
         if(get && r.path=="/api/state") return reply.json(state(client))
-        if(client?.access!=Access.ok) throw Refuse(if(r.path.startsWith("/api/")) "401 Unauthorized" else "404 Not Found","Önce telefonda izin ver")
+        if(client?.access!=Access.ok) throw Refuse(if(r.path.startsWith("/api/")) "401 Unauthorized" else "404 Not Found",L("Önce telefonda izin ver","Allow access on your phone first"))
         val parts=r.path.trim('/').split('/')
         when {
             get && r.path=="/api/items" -> list(r,reply)
@@ -192,8 +192,8 @@ class WebServer(private val host:WebHost,private val port:Int=8899):Closeable {
             get && parts.size==3 && parts[0]=="zip" -> zip(reply,parts(parts[1]).getOrNull((parts[2].toIntOrNull() ?: 0)-1) ?: throw missing(),"Androp ${TITLES[parts[1]]} ${parts[2]}")
             r.method=="POST" && r.path=="/api/note" -> {
                 val text=(body(r)["text"] as? JsonPrimitive)?.contentOrNull.orEmpty().trim()
-                if(text.isEmpty()) throw Refuse("400 Bad Request","Önce bir şey yaz")
-                if(text.length>100_000) throw Refuse("413 Content Too Large","Yazı çok uzun, dosya olarak gönder")
+                if(text.isEmpty()) throw Refuse("400 Bad Request",L("Önce bir şey yaz","Enter some text first"))
+                if(text.length>100_000) throw Refuse("413 Content Too Large",L("Yazı çok uzun, dosya olarak gönder","Text too long. Send it as a file."))
                 notes.update { (it+WebNote((it.lastOrNull()?.id ?: 0)+1,text,true)).takeLast(50) }
                 host.note(text,client.name)
                 reply.json("{\"ok\":true}")
@@ -208,17 +208,17 @@ class WebServer(private val host:WebHost,private val port:Int=8899):Closeable {
             else -> throw missing()
         }
     }
-    private fun missing()=Refuse("404 Not Found","Dosya bulunamadı")
+    private fun missing()=Refuse("404 Not Found",L("Dosya bulunamadı","File not found"))
     private fun item(i:String)=i.toIntOrNull()?.let { host.items.getOrNull(it) } ?: throw missing()
     private fun body(r:Request):JsonObject {
-        if(r.length>262144) throw Refuse("413 Content Too Large","İstek çok uzun")
+        if(r.length>262144) throw Refuse("413 Content Too Large",L("İstek çok uzun","Request too long"))
         val bytes=ByteArray(r.length.toInt())
         DataInputStream(r.input).readFully(bytes)
-        return try { json.parseToJsonElement(bytes.decodeToString()).jsonObject } catch(_:Exception) { throw Refuse("400 Bad Request","Geçersiz istek") }
+        return try { json.parseToJsonElement(bytes.decodeToString()).jsonObject } catch(_:Exception) { throw Refuse("400 Bad Request",L("Geçersiz istek","Invalid request")) }
     }
 
     private fun hello(r:Request,reply:Reply,old:WebClient?,sent:String,address:String) {
-        val name=(body(r)["name"] as? JsonPrimitive)?.contentOrNull.orEmpty().filter { it>=' ' }.trim().take(24).ifEmpty { "Tarayıcı" }
+        val name=(body(r)["name"] as? JsonPrimitive)?.contentOrNull.orEmpty().filter { it>=' ' }.trim().take(24).ifEmpty { L("Tarayıcı","Browser") }
         if(old!=null && old.access!=Access.denied) return reply.json(state(old))
         // Hatırlanan tarayıcı: kod sorulmadan tanınır.
         if(old==null && sent.length==36) host.known(sent)?.let { who ->
@@ -238,7 +238,7 @@ class WebServer(private val host:WebHost,private val port:Int=8899):Closeable {
             do code=(100+random.nextInt(900)).toString() while(kept.any { it.code==code })
             kept+WebClient(token,name,code,Access.pending,address).also { made=it }
         }
-        reply.json(state(made ?: throw Refuse("429 Too Many Requests","Çok fazla cihaz bağlanmaya çalışıyor")),"Set-Cookie: androp=$token; Path=/; Max-Age=31536000; HttpOnly; SameSite=Lax\r\n")
+        reply.json(state(made ?: throw Refuse("429 Too Many Requests",L("Çok fazla cihaz bağlanmaya çalışıyor","Too many devices are trying to connect"))),"Set-Cookie: androp=$token; Path=/; Max-Age=31536000; HttpOnly; SameSite=Lax\r\n")
     }
     private fun state(c:WebClient?)=buildJsonObject {
         put("state",c?.access?.name ?: "none")
@@ -286,9 +286,9 @@ class WebServer(private val host:WebHost,private val port:Int=8899):Closeable {
     private fun pick(r:Request,reply:Reply) {
         val count=host.items.size
         val ids=(body(r)["items"] as? JsonArray).orEmpty().mapNotNull { (it as? JsonPrimitive)?.intOrNull }.filter { it in 0 until count }.distinct()
-        if(ids.isEmpty()) throw Refuse("400 Bad Request","Önce dosya seç")
-        if(ids.size>500) throw Refuse("413 Content Too Large","Tek seferde en çok 500 dosya seçilebilir")
-        if(ids.size>1 && ids.sumOf { host.items[it].bytes }>PICK) throw Refuse("413 Content Too Large","Seçilenler 2 GB'ı geçiyor, daha az dosya seç")
+        if(ids.isEmpty()) throw Refuse("400 Bad Request",L("Önce dosya seç","Select files first"))
+        if(ids.size>500) throw Refuse("413 Content Too Large",L("Tek seferde en çok 500 dosya seçilebilir","Select up to 500 files at a time"))
+        if(ids.size>1 && ids.sumOf { host.items[it].bytes }>PICK) throw Refuse("413 Content Too Large",L("Seçilenler 2 GB'ı geçiyor, daha az dosya seç","Selection exceeds 2 GB. Select fewer files."))
         val url=if(ids.size==1) "/d/${ids[0]}" else {
             if(picks.size>=64) picks.clear()
             uuid().take(8).let { picks[it]=ids; "/zip/s/$it" }
@@ -339,7 +339,7 @@ class WebServer(private val host:WebHost,private val port:Int=8899):Closeable {
         var plan=ids.mapNotNull { i -> val x=items[i]; val size=host.size(x); if(size<0) { lost+=x.name; null } else ZipEntryPlan(i,x.name,size,x.time) }
         if(plan.isEmpty()) throw missing()
         // Okunamayanlar sessizce kaybolmasın: adları zip'in içindeki listede durur.
-        val note=("Bu ${lost.size} dosya telefonda okunamadı, zip'e giremedi:\r\n\r\n"+lost.joinToString("\r\n")+"\r\n").toByteArray()
+        val note=(L("Bu ${lost.size} dosya telefonda okunamadı, zip'e giremedi:\r\n\r\n","Couldn’t read ${lost.size} file${if(lost.size==1) "" else "s"} on the phone. Excluded from the ZIP:\r\n\r\n")+lost.joinToString("\r\n")+"\r\n").toByteArray()
         if(lost.isNotEmpty()) plan=listOf(ZipEntryPlan(-1,"EKSİK DOSYALAR.txt",note.size.toLong(),System.currentTimeMillis()))+plan
         val zip=WebZip(plan)
         reply.head("200 OK","application/zip",zip.length,"Cache-Control: no-store\r\n"+attachment("$name.zip"))
@@ -354,8 +354,8 @@ class WebServer(private val host:WebHost,private val port:Int=8899):Closeable {
         stats.update { it.copy(downloaded=it.downloaded+plan.map { p -> p.index }.filter { i -> i>=0 }) }
     }
     private fun upload(r:Request,reply:Reply,client:WebClient) {
-        if(host.mode=="to") throw Refuse("403 Forbidden","Bu bağlantı yalnızca telefondan göndermek için")
-        if("content-length" !in r.headers) throw Refuse("411 Length Required","Dosya boyutu bilinmiyor")
+        if(host.mode=="to") throw Refuse("403 Forbidden",L("Bu bağlantı yalnızca telefondan göndermek için","This connection only supports sending from the phone"))
+        if("content-length" !in r.headers) throw Refuse("411 Length Required",L("Dosya boyutu bilinmiyor","Unknown file size"))
         val name=File(r.query["name"].orEmpty().replace('\\','/')).name.filter { it>=' ' }.trim().ifEmpty { "dosya" }
         // Yanıt yolda kaybolup dosya yeniden gönderilirse ikinci kopya oluşmasın.
         val key=r.headers["x-file"]?.takeIf { it.length in 1..64 }?.let { client.token+it }
@@ -365,7 +365,7 @@ class WebServer(private val host:WebHost,private val port:Int=8899):Closeable {
         val time=r.headers["x-time"]?.toLongOrNull() ?: 0
         // Aynı anda gelen dosyaların henüz yazılmamış kısmı da hesaba katılır.
         val left=AtomicLong(r.length)
-        if(promised.addAndGet(r.length)+SPARE>host.free()) { promised.addAndGet(-r.length); throw Refuse("507 Insufficient Storage","Telefonda yeterli yer yok") }
+        if(promised.addAndGet(r.length)+SPARE>host.free()) { promised.addAndGet(-r.length); throw Refuse("507 Insufficient Storage",L("Telefonda yeterli yer yok","Not enough space on your phone")) }
         try {
         if(r.headers["expect"]?.lowercase()=="100-continue") { reply.out.write("HTTP/1.1 100 Continue\r\n\r\n".toByteArray()); reply.out.flush() }
         val done=busy(name) {
@@ -376,8 +376,8 @@ class WebServer(private val host:WebHost,private val port:Int=8899):Closeable {
         if(key!=null) saved[key]=done
         stats.update { it.copy(files=it.files+1) }
         ok(done)
-        } catch(e:StalePart) { throw Refuse("409 Conflict","Aktarım yeniden eşitleniyor") }
-        catch(e:Exception) { if(outOfSpace(e)) throw Refuse("507 Insufficient Storage","Telefonda yer bitti. Yer açıp yeniden dene, kaldığı yerden sürer."); throw e }
+        } catch(e:StalePart) { throw Refuse("409 Conflict",L("Aktarım yeniden eşitleniyor","Resyncing transfer")) }
+        catch(e:Exception) { if(outOfSpace(e)) throw Refuse("507 Insufficient Storage",L("Telefonda yer bitti. Yer açıp yeniden dene, kaldığı yerden sürer.","Your phone is out of space. Free up space and try again to pick up where you left off.")); throw e }
         finally { promised.addAndGet(-left.get()); host.settled(key.orEmpty()) }
     }
 

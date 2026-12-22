@@ -32,10 +32,10 @@ import kotlin.math.*
         Heading(p.name)
         if(s.verified) Row(verticalAlignment=Alignment.CenterVertically) {
             Symbol(R.drawable.shield,16)
-            Pill("Güvenilen cihaz · doğrulandı")
-        } else if(p.id in cfg.trusted) Caption("Bu ad kayıtlı ama cihazın kimliği doğrulanmadı. Karşındakini tanıyorsan aşağıdaki kutuyu işaretleyip bir kez onayla.")
-        Text(stringResource(R.string.request,s.items.size))
-        if(s.skipped.isNotEmpty()) Pill("${s.skipped.size} kopya atlanacak")
+            Pill(L("Güvenilen cihaz · doğrulandı","Trusted device · Verified"))
+        } else if(p.id in cfg.trusted) Caption(L("Bu ad kayıtlı ama cihazın kimliği doğrulanmadı. Karşındakini tanıyorsan aşağıdaki kutuyu işaretleyip bir kez onayla.","This name is saved, but the device is unverified. If you recognize it, check the box below and confirm once."))
+        Text((if(s.items.size==1) L(stringResource(R.string.request,s.items.size),"wants to send you 1 item") else stringResource(R.string.request,s.items.size)))
+        if(s.skipped.isNotEmpty()) Pill(L("${s.skipped.size} kopya atlanacak","Skipping ${s.skipped.size} duplicate${if(s.skipped.size==1) "" else "s"}"))
         Group {
             packs(s.items).forEachIndexed { i,pack ->
                 val row=pack.items[0]
@@ -48,7 +48,7 @@ import kotlin.math.*
                     Pill(if(row.kind=="app") t(if(repo.app.version(row.pkg)<0) R.string.install else R.string.upgrade) else mb(row.size))
                 }
             }
-            Entry(1) { Line("Toplam",Modifier.weight(1f)); Line(mb(s.total)) }
+            Entry(1) { Line(L("Toplam","Total"),Modifier.weight(1f)); Line(mb(s.total)) }
         }
         Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
             Symbol(R.drawable.disk)

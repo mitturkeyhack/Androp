@@ -46,23 +46,23 @@ fun Androp.documents()=buildList {
     if(!linked && session!=null && session?.mode!="web") return WebLive(repo) { step=0 }
     BackHandler(!linked && step>0) { step=0 }
     Page {
-        EkranBasligi("Yeni telefona taşı")
+        EkranBasligi(L("Yeni telefona taşı","Move to a new phone"))
         if(!linked && step==0) {
             PhotoFlow(Modifier.fillMaxWidth().height(170.dp),true,!old)
-            Heading("Bu telefon hangisi?",22)
+            Heading(L("Bu telefon hangisi?","Which phone is this?"),22)
             listOf(true,false).forEach { me ->
                 CamKart({ old=me },old==me) {
                     Symbol(if(me) R.drawable.send else R.drawable.receive,24)
                     Column(Modifier.weight(1f)) {
-                        Line(if(me) "Eski telefonum" else "Yeni telefonum",size=16)
-                        Caption(if(me) "İçindekiler buradan gidecek" else "Eskisindekiler buraya gelecek")
+                        Line(if(me) L("Eski telefonum","My old phone") else L("Yeni telefonum","My new phone"),size=16)
+                        Caption(if(me) L("İçindekiler buradan gidecek","Send your data from this phone") else L("Eskisindekiler buraya gelecek","Receive data from your old phone"))
                     }
                     Choice(old==me)
                 }
             }
-            Label("DİĞER TELEFON")
+            Label(L("DİĞER TELEFON","OTHER PHONE"))
             Segments(listOf("iPhone","Android"),if(iphone) 0 else 1) { iphone=it==0 }
-            AnaButon("Devam et",Modifier.fillMaxWidth()) {
+            AnaButon(L("Devam et","Continue"),Modifier.fillMaxWidth()) {
                 if(iphone && !old) repo.app.web.start("from",emptyList()) else {
                     if(!iphone && !repo.config.enabled) repo.data.change { it.copy(visible=System.currentTimeMillis()+600000) }
                     step=1
@@ -73,10 +73,10 @@ fun Androp.documents()=buildList {
         if(!linked && iphone) { MoveToIphone(repo); return@Page }
         if(!linked && !old) {
             PhotoFlow(Modifier.fillMaxWidth().height(170.dp),true,true)
-            Heading("Eski telefon bekleniyor",22)
+            Heading(L("Eski telefon bekleniyor","Waiting for your old phone"),22)
             RadioCard(repo)
             Group {
-                listOf("Eski telefonda Androp'u aç","Cihazlar > Yeni telefona taşı > Eski telefonum","Listede ${repo.config.name} adını seç").forEachIndexed { i,text ->
+                listOf(L("Eski telefonda Androp'u aç","Open Androp on your old phone"),L("Cihazlar > Yeni telefona taşı > Eski telefonum","Devices > Move to a new phone > My old phone"),L("Listede ${repo.config.name} adını seç","Select ${repo.config.name} from the list")).forEachIndexed { i,text ->
                     Entry(i) {
                         Box(Modifier.size(28.dp).background(soft,CircleShape),contentAlignment=Alignment.Center) { Line("${i+1}",size=13,color=blue) }
                         Text(text,Modifier.weight(1f),fontSize=14.sp,lineHeight=19.sp)
@@ -87,10 +87,10 @@ fun Androp.documents()=buildList {
         }
         if(!linked) {
             Pill("1/3")
-            Heading("Yeni telefonu seç",22)
+            Heading(L("Yeni telefonu seç","Select your new phone"),22)
             RadioCard(repo)
             Radar(s.peers,repo.config,repo::choose,s.peer)
-            if(s.peers.isEmpty()) Caption("Yeni telefonda Androp'u aç ve görünür ol; burada belirecek.")
+            if(s.peers.isEmpty()) Caption(L("Yeni telefonda Androp'u aç ve görünür ol; burada belirecek.","Open Androp on your new phone and make it visible. It’ll appear here."))
             s.peers.drop(6).forEach { p -> CamKart({ repo.choose(p) }) { Line(p.name) } }
             return@Page
         }
@@ -105,23 +105,23 @@ fun Androp.documents()=buildList {
         val rows=groups
         Pill(if(summary) "3/3" else "2/3")
         Caption(repo.config.name+" → "+s.peer!!.name)
-        if(rows==null) { Caption("Hazırlanıyor…"); return@Page }
+        if(rows==null) { Caption(L("Hazırlanıyor…","Preparing…")); return@Page }
         val items=remember(selected,rows) { rows.filterIndexed { i,_ -> i in selected }.flatten() }
         if(!summary) {
-            Heading("Neleri taşıyalım?",22)
-            MediaAccess("Yalnızca izin verdiğin fotoğraflar taşınır") { reload++ }
-            listOf("Uygulamalar","Fotoğraflar ve videolar","Belgeler").forEachIndexed { i,name ->
+            Heading(L("Neleri taşıyalım?","What would you like to move?"),22)
+            MediaAccess(L("Yalnızca izin verdiğin fotoğraflar taşınır","Only photos you’ve allowed access to will move")) { reload++ }
+            listOf(L("Uygulamalar","Apps"),L("Fotoğraflar ve videolar","Photos and videos"),L("Belgeler","Documents")).forEachIndexed { i,name ->
                 CamKart({ selected=if(i in selected) selected-i else selected+i },i in selected) {
                     Symbol(kindIcons[if(i==2) 3 else i])
                     Column(Modifier.weight(1f)) {
                         Line(name)
-                        Caption("${rows[i].size} öğe · "+mb(rows[i].sumOf { it.size }))
+                        Caption(L("${rows[i].size} öğe · ","${rows[i].size} item${if(rows[i].size==1) "" else "s"} · ")+mb(rows[i].sumOf { it.size }))
                     }
                     Choice(i in selected)
                 }
             }
-            CamKart { Symbol(R.drawable.shield); Column { Line("WhatsApp yedeği"); Caption("Bu sürümde yok") } }
-            AnaButon("Devam et",enabled=s.connected && items.isNotEmpty()) { summary=true }
+            CamKart { Symbol(R.drawable.shield); Column { Line(L("WhatsApp yedeği","WhatsApp backup")); Caption(L("Bu sürümde yok","Unavailable in this version")) } }
+            AnaButon(L("Devam et","Continue"),enabled=s.connected && items.isNotEmpty()) { summary=true }
         } else {
             var ready by remember { mutableStateOf<List<Item>?>(null) }
             val estimate by repo.estimate.collectAsState()
@@ -134,16 +134,16 @@ fun Androp.documents()=buildList {
             }
             val prepared=ready
             val skip=estimate
-            if(prepared==null || skip==null) Caption(repo.preparation.collectAsState().value)
-            else if(prepared.isEmpty()) Caption("Taşınabilecek okunur dosya bulunamadı") else {
+            if(prepared==null || skip==null) Caption(repo.preparationText(repo.preparation.collectAsState().value))
+            else if(prepared.isEmpty()) Caption(L("Taşınabilecek okunur dosya bulunamadı","No readable files to move")) else {
                 val bytes=remember(prepared,skip) {
                     val ids=skip.toSet()
                     prepared.sumOf { if(it.id in ids) 0L else it.size }
                 }
-                Heading("${items.size} öğe · "+mb(bytes),22)
-                Caption("Yeni telefonda zaten olan ${skip.size} öğe atlanacak")
-                Caption("Tahmini süre ~${kotlin.math.ceil(bytes/20971520.0).toLong()} sn")
-                AnaButon("Taşımayı başlat",Modifier.fillMaxWidth()) { repo.send(prepared) }
+                Heading(L("${items.size} öğe · ","${items.size} item${if(items.size==1) "" else "s"} · ")+mb(bytes),22)
+                Caption(L("Yeni telefonda zaten olan ${skip.size} öğe atlanacak","Skipping ${skip.size} item${if(skip.size==1) "" else "s"} already on your new phone"))
+                Caption(L("Tahmini süre ~${kotlin.math.ceil(bytes/20971520.0).toLong()} sn","Estimated time ~${kotlin.math.ceil(bytes/20971520.0).toLong()} sec"))
+                AnaButon(L("Taşımayı başlat","Start transfer"),Modifier.fillMaxWidth()) { repo.send(prepared) }
             }
         }
     }

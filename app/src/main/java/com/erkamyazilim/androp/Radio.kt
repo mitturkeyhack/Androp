@@ -79,18 +79,18 @@ class Radios(private val app:Androp):BroadcastReceiver() {
                 }
                 status(R.drawable.bluetooth,r.bt,"Bluetooth")
                 status(R.drawable.wifi,r.wifi,"Wi‑Fi")
-                if(r.needsLocation) status(R.drawable.location,r.location,"Konum")
+                if(r.needsLocation) status(R.drawable.location,r.location,L("Konum","Location"))
             }
             Column(Modifier.weight(1f)) {
                 Text(when {
-                    !r.bt && !r.wifi -> "Bluetooth ve Wi‑Fi kapalı"
-                    !r.bt -> "Bluetooth kapalı"
-                    !r.wifi -> "Wi‑Fi kapalı"
-                    else -> "Konum kapalı"
+                    !r.bt && !r.wifi -> L("Bluetooth ve Wi‑Fi kapalı","Bluetooth and Wi‑Fi are off")
+                    !r.bt -> L("Bluetooth kapalı","Bluetooth is off")
+                    !r.wifi -> L("Wi‑Fi kapalı","Wi‑Fi is off")
+                    else -> L("Konum kapalı","Location is off")
                 },color=ink)
-                Caption(if(!r.location) "Yakındaki cihazları bulmak için konum da açık olmalı" else "Yakındaki cihazları bulmak için ikisi de açık olmalı")
+                Caption(if(!r.location) L("Yakındaki cihazları bulmak için konum da açık olmalı","Turn on location to find nearby devices") else L("Yakındaki cihazları bulmak için ikisi de açık olmalı","Turn on both to find nearby devices"))
             }
-            Button({ step=1 },enabled=step==0,colors=ButtonDefaults.buttonColors(containerColor=blue)) { Text("Aç") }
+            Button({ step=1 },enabled=step==0,colors=ButtonDefaults.buttonColors(containerColor=blue)) { Text(L("Aç","Turn on")) }
         }
     }
 }

@@ -8,7 +8,9 @@ sleep 25; adb shell input keyevent KEYCODE_HOME; sleep 5
 adb shell settings put global window_animation_scale 1
 adb install -r "$APK" > "$OUT/install.txt" 2>&1
 for p in BLUETOOTH_SCAN BLUETOOTH_ADVERTISE BLUETOOTH_CONNECT NEARBY_WIFI_DEVICES ACCESS_FINE_LOCATION ACCESS_COARSE_LOCATION; do adb shell pm grant $PKG android.permission.$p 2>/dev/null; done
-adb logcat -c
+adb shell cmd locale set-app-locales $PKG --locales tr; adb logcat -c
+set -- $(adb shell wm size | grep -o "[0-9]*x[0-9]*" | tail -1 | tr x " " | tr -d "\r"); W=$1; H=$2; [ "$(adb shell dumpsys window displays | grep -o "cur=[0-9]*x[0-9]*" | head -1)" = "cur=${H}x${W}" ] && { W=$2; H=$1; }
+orta(){ adb shell input tap $((W/2)) $((H*30/100)); }
 # Ekran ağacı yalnızca istenince alınır: sürekli animasyonda uiautomator her seferinde 10 sn bekler.
 shot(){ sleep "${2:-3}"; adb exec-out screencap -p > "$OUT/$1.png"; [ -z "${3:-}" ] || { adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1; adb pull /sdcard/ui.xml "$OUT/$1.xml" >/dev/null 2>&1; }; }
 hold(){ # metni içeren ilk öğeye uzun bas
@@ -41,10 +43,13 @@ PY
 )
   if [ -n "$c" ]; then adb shell input tap $c; echo "tap '$1' -> $c" >> "$OUT/steps.txt"; sleep 1; elif [ "${2:-}" != quiet ]; then echo "BULUNAMADI '$1'" >> "$OUT/steps.txt"; fi
 }
+( adb shell screenrecord --time-limit 60 /sdcard/acilis.mp4 ) & sleep 1
 adb shell am start -W -n $PKG/.MainActivity > "$OUT/start.txt" 2>&1
-sleep 6; dismiss; shot 01-acilis 2
+sleep 5; dismiss; shot 01-acilis 1; orta; shot 01-iphone 2; orta; shot 01-kilitli 3; shot 01-kabul 2; orta; sleep 2
+shot 01-ad 1; adb shell input text Sadullah; sleep 2; shot 01-ad-yazili 1; adb shell input keyevent 66; shot 01-damlalar 5; sleep 5; shot 01-hazirsin 1; wait
+adb pull /sdcard/acilis.mp4 "$OUT/acilis.mp4" >/dev/null 2>&1
 # Fotoğraf ve bildirim izni bilerek reddedilir: uygulama yine de açılmalı.
-sleep 3; tap "İzin ver ve başla"; shot 01b-izin-penceresi 3
+orta; shot 01b-izin-penceresi 3
 for n in 1 2 3; do for w in "Don’t allow" "Don't allow"; do _tap "$w" quiet; done; sleep 2; done
 shot 02-sonra-izin 3 agac
 if grep -q 'text="Gelen"' "$OUT/02-sonra-izin.xml"; then echo "GEÇTİ: izin reddinde uygulama açıldı"; else echo "KALDI: izin ekranında takıldı"; fi >> "$OUT/steps.txt"
@@ -103,6 +108,15 @@ demo store; sleep 3; echo "KLASÖR içerik: $(adb shell cat /sdcard/Android/data
 demo self; for n in $(seq 60); do sleep 5; adb shell cat /sdcard/Android/data/$PKG/files/sinama.txt 2>/dev/null | grep -q BİTTİ && break; done; adb shell cat /sdcard/Android/data/$PKG/files/sinama.txt | tr -d '\r' | sed 's/^/MOTOR /' >> "$OUT/steps.txt"
 ( adb shell screenrecord --time-limit 14 /sdcard/guncelle.mp4 ) & sleep 1; demo update-offer; shot 50-guncelle 3; demo update-half; shot 51-doluyor 3; demo update-ready; shot 52-kur 3; wait; adb pull /sdcard/guncelle.mp4 "$OUT/guncelle.mp4" >/dev/null 2>&1; demo update-close; sleep 1
 tap "Ayarlar"; adb shell input swipe 500 1700 500 500 300; shot 53-ayarlar-surum 2; tap "Paylaş"
+# Uygulama kapalıyken görünme: hizmet ana ekrandayken de çalışmalı.
+demo back; sleep 3; adb shell input keyevent HOME; sleep 4; adb shell cmd statusbar expand-notifications; shot 70-gorunur-bildirim 3; adb shell cmd statusbar collapse
+echo "ARKA: hizmet=$(adb shell dumpsys activity services $PKG | grep -A25 StandbyService | grep -c 'isForeground=true') kısayol=$(adb shell dumpsys shortcut | grep -c 'id=peer-deneme')" >> "$OUT/steps.txt"
+adb shell am kill $PKG; sleep 3; echo "ARKA kill sonrası pid=$(adb shell pidof $PKG)" >> "$OUT/steps.txt"
+adb shell am start -n $PKG/.MainActivity >/dev/null 2>&1; sleep 4
+adb shell am start -n $PKG/.MainActivity -a android.intent.action.SEND -t text/plain --es android.intent.extra.TEXT "merhaba" --es android.intent.extra.shortcut.ID peer-deneme01 >/dev/null 2>&1; shot 71-dogrudan-paylas 3; tap "Vazgeç"
+demo intro; shot 72-tanitim 4; tap "Kapat"; ( adb shell screenrecord --time-limit 6 /sdcard/her.mp4 ) & sleep 1; adb shell am force-stop $PKG; adb shell am start -n $PKG/.MainActivity -a android.intent.action.MAIN -c android.intent.category.LAUNCHER >/dev/null 2>&1; wait; adb pull /sdcard/her.mp4 "$OUT/her.mp4" >/dev/null 2>&1
+adb shell cmd locale set-app-locales $PKG --locales en; sleep 2; adb shell am start -n $PKG/.MainActivity >/dev/null 2>&1; shot 80-en-share 5; tap "Received"; shot 81-en-inbox 2; tap "Devices"; shot 82-en-devices 2; tap "Settings"; shot 83-en-settings 2; demo folder-offer; shot 84-en-offer 3; demo done; shot 85-en-done 4; demo intro; shot 86-en-intro 4
+adb shell cmd locale set-app-locales $PKG --locales tr; sleep 2; adb shell am force-stop $PKG; adb shell am start -n $PKG/.MainActivity >/dev/null 2>&1; sleep 4
 demo search-empty; sleep 1; tap "Cihazlar"; shot 46-cihazlar-hatirlanan 3
 demo web-move; shot 25-eski-yeni 4; tap "Devam et"; shot 26-neleri 5; adb shell input keyevent BACK; sleep 1
 tap "Yeni telefonum"; tap "Android"; tap "Devam et"; shot 27-yeni-android 3
@@ -129,7 +143,7 @@ pidof_out=$(adb shell pidof $PKG); echo "pid: ${pidof_out:-YOK}" >> "$OUT/steps.
 
 # Kullanıcının yaptığı gibi: imzalı sürümler sırayla üst üste kurulur ve açılır.
 adb uninstall $PKG >/dev/null 2>&1
-for v in 1.2.0 1.9.0 1.9.1; do
+for v in 1.2.0 1.9.1 2.0.0; do
   curl -sfL -o /tmp/$v.apk "https://github.com/mitturkeyhack/Androp/raw/yayin/apk/Androp-$v.apk"
   r=$(adb install -r /tmp/$v.apk 2>&1 | tail -1)
   adb logcat -c; adb shell monkey -p $PKG -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1; sleep 8
@@ -143,6 +157,6 @@ kod(){ adb shell dumpsys package $PKG | grep -m1 -o 'versionCode=[0-9]*'; }
 once=$(kod); adb shell am start -W -n $PKG/.MainActivity >/dev/null 2>&1; sleep 5; tap "İzin ver ve başla"; sleep 10; shot 60-kendini-guncelle 1
 tap "İndir"; sleep 1; shot 61-iniyor 0; for n in $(seq 12); do sleep 4; _tap "Kur" quiet; sleep 4; adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1; adb shell cat /sdcard/ui.xml | grep -q 'text="Update"' && break; done
 shot 62-sistem-onayi 1; tap "Update"; for n in $(seq 15); do sleep 3; [ "$(kod)" != "$once" ] && break; done
-adb shell monkey -p $PKG -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1; sleep 8; shot 63-guncellendi 1
+adb shell monkey -p $PKG -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1; sleep 8; shot 63-guncellendi 1; adb shell cmd locale set-app-locales $PKG --locales en; sleep 1
 echo "KENDİNİ GÜNCELLEME: $once -> $(kod) | pid=$(adb shell pidof $PKG) | çökme=$(adb logcat -d | grep -c 'FATAL EXCEPTION')" >> "$OUT/steps.txt"
 exit 0

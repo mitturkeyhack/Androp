@@ -18,7 +18,7 @@ fun announced(text:String):Release? = runCatching { codec.decodeFromString(Relea
 }
 fun newer(text:String,installed:Int)=announced(text)?.takeIf { it.code>installed }
 
-class BadDownload:IOException("İnen dosya doğrulanamadı")
+class BadDownload:IOException(L("İnen dosya doğrulanamadı","Couldn’t verify the download"))
 
 /** Dosyayı indirir; yarım kaldıysa kaldığı yerden sürer. Özeti tutmayan dosya silinir. */
 fun download(url:String,file:File,size:Long,sha:String,alive:()->Boolean={ true },progress:(Long)->Unit) {
@@ -80,7 +80,7 @@ class Updater(private val app:Androp) {
     }
     /** Açılışta sessizce, günde birkaç kez bakar; [asked] ise kullanıcı istemiştir ve sonuç mutlaka söylenir. */
     fun check(asked:Boolean=false) {
-        if(fromPlay) { if(asked) say("Güncellemeler Play Store'dan gelir"); return }
+        if(fromPlay) { if(asked) say(L("Güncellemeler Play Store'dan gelir","Updates come from Google Play")); return }
         val now=state.value
         if(asked) wanted=true
         if(now.phase==Fetch.loading) { if(asked) state.update { it.copy(open=true) }; wanted=false; return }
@@ -103,7 +103,7 @@ class Updater(private val app:Androp) {
             } else {
                 state.value=UpdateState()
                 if(got!=null) withContext(Dispatchers.IO) { dir.deleteRecursively() }
-                if(ask) say(if(got==null) "Bakılamadı. İnternet bağlantını denetle." else "Androp güncel")
+                if(ask) say(if(got==null) L("Bakılamadı. İnternet bağlantını denetle.","Couldn’t check for updates. Check your internet connection.") else L("Androp güncel","Androp is up to date"))
             }
         }
     }
@@ -145,9 +145,9 @@ class Updater(private val app:Androp) {
             } catch(e:CancellationException) { throw e }
             catch(e:Exception) {
                 state.update { it.copy(phase=Fetch.offer,progress=(target.length().toFloat()/r.size).coerceIn(0f,1f),error=when {
-                    e is BadDownload -> "İnen dosya doğrulanamadı, silindi. Yeniden dene."
-                    outOfSpace(e) -> "Telefonda yeterli yer yok."
-                    else -> "Bağlantı koptu. İnen kısım duruyor, kaldığı yerden sürer."
+                    e is BadDownload -> L("İnen dosya doğrulanamadı, silindi. Yeniden dene.","Couldn’t verify the download, so it was deleted. Try again.")
+                    outOfSpace(e) -> L("Telefonda yeterli yer yok.","Not enough space on your phone.")
+                    else -> L("Bağlantı koptu. İnen kısım duruyor, kaldığı yerden sürer.","Connection lost. Your progress is saved. The download will pick up where it left off.")
                 }) }
             }
         }
@@ -155,9 +155,9 @@ class Updater(private val app:Androp) {
     fun install(context:Context) {
         val r=state.value.release ?: return
         if(sdk>=26 && !app.packageManager.canRequestPackageInstalls()) {
-            say("Androp için izni aç, sonra geri dönüp Kur'a bas")
+            say(L("Androp için izni aç, sonra geri dönüp Kur'a bas","Allow Androp to install apps, then come back and tap Install"))
             runCatching { context.startActivity(Intent(SystemSettings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,Uri.parse("package:${app.packageName}"))) }
-                .onFailure { say("Telefonun ayarlarından Androp için bilinmeyen uygulama iznini aç") }
+                .onFailure { say(L("Telefonun ayarlarından Androp için bilinmeyen uygulama iznini aç","Allow Androp to install unknown apps in your phone settings")) }
             return
         }
         // Art arda dokunuş ikinci bir kurulum başlatmasın.
@@ -166,14 +166,14 @@ class Updater(private val app:Androp) {
         app.scope.launch {
             try {
                 // Telefon önbelleği temizlemiş olabilir.
-                if(!withContext(Dispatchers.IO) { valid(r) }) { state.update { it.copy(phase=Fetch.offer,progress=0f,error="Dosya telefondan silinmiş. Yeniden indir.") }; return@launch }
+                if(!withContext(Dispatchers.IO) { valid(r) }) { state.update { it.copy(phase=Fetch.offer,progress=0f,error=L("Dosya telefondan silinmiş. Yeniden indir.","The file was deleted. Download it again.")) }; return@launch }
                 runCatching { app.installApks(listOf(Uri.fromFile(file(r)).toString())) }.onFailure { say(installError(it.message)) }
                 delay(2500)
             } finally { installing=false }
         }
     }
     fun demo(progress:Float) {
-        state.value=UpdateState(Release(999,"9.9.9",11_400_000,notes=listOf("Güncelleme artık uygulamanın içinden geliyor","Yarım kalan indirme kaldığı yerden sürüyor")),
+        state.value=UpdateState(Release(999,"9.9.9",11_400_000,notes=listOf(L("Güncelleme artık uygulamanın içinden geliyor","You can now update Androp right in the app"),L("Yarım kalan indirme kaldığı yerden sürüyor","Picking up where the download left off"))),
             if(progress<=0f) Fetch.offer else if(progress<1f) Fetch.loading else Fetch.ready,progress,progress<2f)
         if(progress>=2f) state.value=UpdateState()
     }

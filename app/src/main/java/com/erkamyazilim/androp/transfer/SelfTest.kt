@@ -16,9 +16,10 @@ suspend fun Androp.selfTest():String {
     val begun=System.currentTimeMillis()
     val a=TransferRepository(this); val b=TransferRepository(this)
     a.engine.loop=b; b.engine.loop=a
-    a.foreground=true; b.foreground=true
+    a.foreground=true; b.foreground=true; b.permitted=true
     val me=data.settings.value.id
     val before=data.settings.value
+    data.change { it.copy(visible=Long.MAX_VALUE) }
     val dir=File(cacheDir,"sinama").apply { deleteRecursively(); mkdirs() }
     fun make(name:String,size:Int,kind:String="file",time:Long=0):Item {
         val f=File(dir,name)
@@ -120,8 +121,22 @@ suspend fun Androp.selfTest():String {
         check(offer(5)==Stage.Offer && !b.current.verified) { "taklitçi kabul edildi" }
         "sahte kimlik soruldu, gerçek cihaz tanındı"
     }
+    step("uygulama kapalıyken") {
+        suspend fun offer(code:Byte):Stage { val row=withContext(Dispatchers.IO) { make("s-arka$code.bin",2000) }; join(listOf(row),code); delay(1500); return b.current.stage }
+        b.permitted=false; b.foreground=false
+        val key=newKey(); data.change { it.copy(back=BACK_TRUSTED,auto=true,trusted=mapOf(me to TrustedDevice("A",key=key)),keys=mapOf(me to newKey())) }
+        check(offer(6)==Stage.Home) { "taklitçi ${b.current.stage}" }
+        data.change { it.copy(keys=mapOf(me to key)) }
+        val got=offer(7); check(got==Stage.Done || got==Stage.Active) { "güvenilen $got" }
+        data.change { it.copy(auto=false) }
+        check(offer(8)==Stage.Offer) { "elle onay ${b.current.stage}" }
+        val asked=manager.activeNotifications.any { it.id==2 }
+        b.accept(false); wait("bitiş") { b.current.stage==Stage.Done || b.current.stage==Stage.Home }
+        b.permitted=true; b.foreground=true
+        "taklitçi sessizce geri çevrildi, güvenilen alındı, bildirim=$asked"
+    }
     a.reset(); b.reset(); a.engine.loop=null; b.engine.loop=null
-    data.change { it.copy(auto=before.auto,trusted=before.trusted,keys=before.keys) }
+    data.change { it.copy(auto=before.auto,trusted=before.trusted,keys=before.keys,back=before.back,visible=before.visible) }
     val mine=data.history.value.filter { it.time>=begun && it.from in listOf("A","B") }
     withContext(Dispatchers.IO) { mine.flatMap { it.paths }.forEach { erase(it) }; dir.deleteRecursively() }
     data.markDeleted(mine)

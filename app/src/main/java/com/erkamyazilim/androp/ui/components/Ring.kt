@@ -36,7 +36,7 @@ import kotlin.math.*
         }
         Column(horizontalAlignment=Alignment.CenterHorizontally) {
             Heading("%"+(progress*100).toInt(),60)
-            Text(if(s.incoming) "ALINIYOR" else "GÖNDERİLİYOR",fontSize=11.sp,letterSpacing=1.4.sp,color=label,fontWeight=FontWeight.SemiBold)
+            Text(if(s.incoming) L("ALINIYOR","RECEIVING") else L("GÖNDERİLİYOR","SENDING"),fontSize=11.sp,letterSpacing=1.4.sp,color=label,fontWeight=FontWeight.SemiBold)
         }
     }
 }

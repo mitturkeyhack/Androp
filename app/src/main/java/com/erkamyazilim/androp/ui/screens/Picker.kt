@@ -44,7 +44,7 @@ import java.util.Calendar
         textStyle=body,singleLine=true,cursorBrush=SolidColor(blue),decorationBox={ input ->
             Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)) {
                 Symbol(R.drawable.search,color=muted)
-                Box { if(query.isEmpty()) Caption("Ara"); input() }
+                Box { if(query.isEmpty()) Caption(L("Ara","Search")); input() }
             }
         })
 }
@@ -70,8 +70,8 @@ import java.util.Calendar
             walking=true
             val found=withContext(Dispatchers.IO) { runCatching { ctx.folderItems(uri) }.getOrDefault(emptyList()) }
             walking=false
-            if(found.isEmpty()) repo.files.notices.tryEmit("Bu klasörde gönderilecek dosya yok") else {
-                if(found.size>=FOLDER_LIMIT) repo.files.notices.tryEmit("Klasör çok büyük, ilk $FOLDER_LIMIT dosya alındı")
+            if(found.isEmpty()) repo.files.notices.tryEmit(L("Bu klasörde gönderilecek dosya yok","No files to send in this folder")) else {
+                if(found.size>=FOLDER_LIMIT) repo.files.notices.tryEmit(L("Klasör çok büyük, ilk $FOLDER_LIMIT dosya alındı","Folder too large. Selected the first $FOLDER_LIMIT files"))
                 docs.add(packs(found).first()); chosen.addAll(found)
             }
         }
@@ -92,15 +92,15 @@ import java.util.Calendar
     Box(Modifier.fillMaxSize().padding(vertical=12.dp)) {
     Column(Modifier.fillMaxSize(),Arrangement.spacedBy(12.dp)) {
         EkranBasligi(t(R.string.pick),true)
-        if(s.preparing) Caption(repo.preparation.collectAsState().value)
+        if(s.preparing) Caption(repo.preparationText(repo.preparation.collectAsState().value))
         Segments(categories.map { t(it) },tab) { tab=it; query="" }
         if(tab==0) Search(query) { query=it }
-        if(tab in 1..2) MediaAccess("Yalnızca izin verdiğin öğeler görünüyor") { reload++ }
+        if(tab in 1..2) MediaAccess(L("Yalnızca izin verdiğin öğeler görünüyor","Only items you’ve allowed access to are shown")) { reload++ }
         if(tab==3) {
             Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-                AnaButon("Dosya",Modifier.weight(1f)) { launcher.launch(arrayOf("*/*")) }
-                AnaButon(if(walking) "Taranıyor…" else "Klasör",Modifier.weight(1f),false,!walking) { folders.launch(null) }
-                AnaButon("Metin",Modifier.weight(1f),false) { writing=true }
+                AnaButon(L("Dosya","File"),Modifier.weight(1f)) { launcher.launch(arrayOf("*/*")) }
+                AnaButon(if(walking) L("Taranıyor…","Scanning…") else L("Klasör","Folder"),Modifier.weight(1f),false,!walking) { folders.launch(null) }
+                AnaButon(L("Metin","Text"),Modifier.weight(1f),false) { writing=true }
             }
         }
         if(tab in 1..2) LazyVerticalGrid(GridCells.Fixed(3),Modifier.weight(1f),contentPadding=PaddingValues(bottom=100.dp),

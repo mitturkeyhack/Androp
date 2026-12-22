@@ -43,7 +43,7 @@ val title @Composable get()=body.copy(fontFamily=manrope,fontWeight=FontWeight.E
     }
 }
 fun mb(bytes:Long):String {
-    val tr=java.util.Locale.forLanguageTag("tr-TR")
+    val tr=java.util.Locale.getDefault()
     val b=bytes.coerceAtLeast(0)
     return when {
         b<1024 -> "$b B"

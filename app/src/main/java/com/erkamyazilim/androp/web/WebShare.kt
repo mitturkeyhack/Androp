@@ -58,14 +58,14 @@ class WebShare(private val app:Androp) {
                 val c=new.lastOrNull()
                 if(c!=null) {
                     app.repo.haptic.play("found")
-                    if(!app.repo.foreground) runCatching { app.manager.notify(4,app.notice("offer").setContentTitle("${c.name} bağlanmak istiyor").setContentText("Kod ${c.code} · onaylamak için dokun").setAutoCancel(true).setPriority(1).build()) }
+                    if(!app.repo.foreground) runCatching { app.manager.notify(4,app.notice("offer").setContentTitle(L("${c.name} bağlanmak istiyor","${c.name} wants to connect")).setContentText(L("Kod ${c.code} · onaylamak için dokun","Code ${c.code} · Tap to approve")).setAutoCancel(true).setPriority(1).build()) }
                 }
                 if(next.none { it.access==Access.pending }) app.manager.cancel(4)
             } }
             while(true) {
                 delay(60000)
                 // Unutulan bağlantı pili tüketmesin ve açık kapı kalmasın.
-                if(!stats.value.busy && System.nanoTime()/1000000-web.lastSeen>1_800_000) { app.repo.files.notices.tryEmit("Androp Web yarım saat kullanılmadığı için kapandı"); stop() }
+                if(!stats.value.busy && System.nanoTime()/1000000-web.lastSeen>1_800_000) { app.repo.files.notices.tryEmit(L("Androp Web yarım saat kullanılmadığı için kapandı","Androp Web closed after 30 minutes of inactivity")); stop() }
             }
         }
         connect(wifiAddress()==null)
@@ -99,42 +99,42 @@ class WebShare(private val app:Androp) {
             val dns=LocalName(app,ip).also { names=it }
             val name=withContext(Dispatchers.IO) { dns.claim("androp","androp-"+app.data.settings.value.id.take(3)) } ?: return
             if(id==round) { web.alias=name; session.update { it?.copy(name="http://$name:"+url.substringAfterLast(':')) } }
-        } catch(e:CancellationException) { throw e } catch(e:Exception) { fail(id,"Bağlantı açılamadı. Yeniden dene.") }
+        } catch(e:CancellationException) { throw e } catch(e:Exception) { fail(id,L("Bağlantı açılamadı. Yeniden dene.","Couldn’t connect. Try again.")) }
     }
     // VPN de kendini Wi‑Fi gibi gösterir; onun adresine karşı cihaz ulaşamaz.
     private fun wifiNetwork()=cm.allNetworks.firstOrNull { n -> cm.getNetworkCapabilities(n)?.let { it.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) && it.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN) }==true }
     private fun ip(p:LinkProperties?)=p?.linkAddresses?.map { it.address }?.filterIsInstance<Inet4Address>()?.firstOrNull { !it.isLinkLocalAddress }
     private fun wifiAddress()=wifiNetwork()?.let { ip(cm.getLinkProperties(it)) }
     private fun useWifi(id:Int) {
-        if(wifiAddress()==null) return fail(id,"Telefon bir Wi‑Fi ağına bağlı değil.")
+        if(wifiAddress()==null) return fail(id,L("Telefon bir Wi‑Fi ağına bağlı değil.","Your phone isn’t connected to Wi‑Fi."))
         var last:InetAddress?=null
         val callback=object:ConnectivityManager.NetworkCallback() {
             override fun onLinkPropertiesChanged(network:Network,p:LinkProperties) {
                 val next=ip(p) ?: return
                 app.scope.launch { if(id==round && (next!=last || session.value?.error?.isNotEmpty()==true)) { last=next; listen(id,next) } }
             }
-            override fun onLost(network:Network) { app.scope.launch { if(id==round && wifiAddress()==null) { last=null; fail(id,"Wi‑Fi bağlantısı kesildi. Bağlanınca kaldığı yerden sürer.") } } }
+            override fun onLost(network:Network) { app.scope.launch { if(id==round && wifiAddress()==null) { last=null; fail(id,L("Wi‑Fi bağlantısı kesildi. Bağlanınca kaldığı yerden sürer.","Wi‑Fi disconnected. The transfer will resume when you reconnect.")) } } }
         }
         watch=callback
         cm.registerNetworkCallback(NetworkRequest.Builder().addTransportType(NetworkCapabilities.TRANSPORT_WIFI).build(),callback)
     }
     private suspend fun openSpot(id:Int) {
-        if(sdk<26) return fail(id,"Bu Android sürümü kendi ağını açamıyor. İki cihazı aynı Wi‑Fi'ye bağla.")
+        if(sdk<26) return fail(id,L("Bu Android sürümü kendi ağını açamıyor. İki cihazı aynı Wi‑Fi'ye bağla.","This Android version can’t create a hotspot. Connect both devices to the same Wi‑Fi network."))
         val before=addresses().map { it.second }.toSet()
         val result=CompletableDeferred<Any>()
         try {
             wifi.startLocalOnlyHotspot(object:WifiManager.LocalOnlyHotspotCallback() {
                 override fun onStarted(r:WifiManager.LocalOnlyHotspotReservation) { if(id!=round || !result.complete(r)) r.close() else spot=r }
                 override fun onFailed(reason:Int) { result.complete(reason) }
-                override fun onStopped() { spot=null; fail(id,"Telefonun ağı kapandı. Yeniden dene.") }
+                override fun onStopped() { spot=null; fail(id,L("Telefonun ağı kapandı. Yeniden dene.","Hotspot turned off. Try again.")) }
             },null)
-        } catch(e:SecurityException) { return fail(id,if(sdk<33) "Telefonun ağını açmak için konum açık ve konum izni verilmiş olmalı." else "Yakındaki cihazlar izni gerekli.") }
-        catch(e:IllegalStateException) { return fail(id,"Önceki ağ henüz kapanmadı. Birkaç saniye sonra yeniden dene.") }
-        val r=withTimeoutOrNull(20000) { result.await() } ?: return fail(id,"Telefon ağını açamadı. Wi‑Fi'yi kapatıp açarak yeniden dene.")
+        } catch(e:SecurityException) { return fail(id,if(sdk<33) L("Telefonun ağını açmak için konum açık ve konum izni verilmiş olmalı.","Turn on location and allow location access to start the hotspot.") else L("Yakındaki cihazlar izni gerekli.","Nearby devices permission required.")) }
+        catch(e:IllegalStateException) { return fail(id,L("Önceki ağ henüz kapanmadı. Birkaç saniye sonra yeniden dene.","The previous hotspot is still closing. Try again in a few seconds.")) }
+        val r=withTimeoutOrNull(20000) { result.await() } ?: return fail(id,L("Telefon ağını açamadı. Wi‑Fi'yi kapatıp açarak yeniden dene.","Couldn’t start the hotspot. Turn Wi‑Fi off and back on, then try again."))
         if(r !is WifiManager.LocalOnlyHotspotReservation) return fail(id,when(r) {
-            WifiManager.LocalOnlyHotspotCallback.ERROR_INCOMPATIBLE_MODE -> "Kişisel erişim noktası açık. Onu kapatıp yeniden dene."
-            WifiManager.LocalOnlyHotspotCallback.ERROR_TETHERING_DISALLOWED -> "Bu telefonda ağ açmak engellenmiş. İki cihazı aynı Wi‑Fi'ye bağla."
-            else -> "Telefon ağını açamadı. Wi‑Fi'yi kapatıp açarak yeniden dene."
+            WifiManager.LocalOnlyHotspotCallback.ERROR_INCOMPATIBLE_MODE -> L("Kişisel erişim noktası açık. Onu kapatıp yeniden dene.","Personal hotspot is on. Turn it off and try again.")
+            WifiManager.LocalOnlyHotspotCallback.ERROR_TETHERING_DISALLOWED -> L("Bu telefonda ağ açmak engellenmiş. İki cihazı aynı Wi‑Fi'ye bağla.","Hotspots are blocked on this phone. Connect both devices to the same Wi‑Fi network.")
+            else -> L("Telefon ağını açamadı. Wi‑Fi'yi kapatıp açarak yeniden dene.","Couldn’t start the hotspot. Turn Wi‑Fi off and back on, then try again.")
         })
         val (ssid,pass)=if(sdk>=30) r.softApConfiguration.let { it.ssid.orEmpty() to it.passphrase.orEmpty() } else (r.wifiConfiguration?.SSID.orEmpty() to r.wifiConfiguration?.preSharedKey.orEmpty())
         repeat(48) {
@@ -145,7 +145,7 @@ class WebShare(private val app:Androp) {
             if(ip!=null) return listen(id,ip,ssid.trim('"'),pass.trim('"'))
             delay(250)
         }
-        fail(id,"Telefonun ağı açıldı ama adres alınamadı. Yeniden dene.")
+        fail(id,L("Telefonun ağı açıldı ama adres alınamadı. Yeniden dene.","Hotspot started, but no address was available. Try again."))
     }
     private fun release() {
         round++
@@ -186,14 +186,14 @@ class WebService:Service() {
     private fun show(s:WebSession?,w:WebStats,clients:List<WebClient>) {
         val who=clients.firstOrNull { it.access==Access.ok }?.name
         val text=when {
-            s==null || s.url.isEmpty() -> "Hazırlanıyor…"
-            who==null -> "Cihazın bağlanması bekleniyor"
+            s==null || s.url.isEmpty() -> L("Hazırlanıyor…","Preparing…")
+            who==null -> L("Cihazın bağlanması bekleniyor","Waiting for a device to connect")
             w.busy -> w.current
-            w.sent+w.received>0 -> mb(w.sent+w.received)+" aktarıldı"
-            else -> "Bağlı"
+            w.sent+w.received>0 -> mb(w.sent+w.received)+L(" aktarıldı"," transferred")
+            else -> L("Bağlı","Connected")
         }
         startForeground(3,notice("transfer").setContentTitle("Androp Web"+(who?.let { " · $it" } ?: "")).setContentText(text).setOngoing(true)
-            .addAction(0,"Durdur",PendingIntent.getBroadcast(this,3,Intent(this,Actions::class.java).setAction("web-stop"),PendingIntent.FLAG_IMMUTABLE)).build())
+            .addAction(0,L("Durdur","Stop"),PendingIntent.getBroadcast(this,3,Intent(this,Actions::class.java).setAction("web-stop"),PendingIntent.FLAG_IMMUTABLE)).build())
     }
     override fun onCreate() {
         super.onCreate()

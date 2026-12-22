@@ -42,7 +42,7 @@ class FileActions(private val repo:TransferRepository) {
     private fun success(rows:List<Record>) {
         if(rows.isEmpty()) return
         repo.data.markDeleted(rows)
-        notices.tryEmit("${mb(rows.sumOf { it.item.size })} yer açıldı")
+        notices.tryEmit(L("${mb(rows.sumOf { it.item.size })} yer açıldı","${mb(rows.sumOf { it.item.size })} freed"))
     }
     fun delete(input:List<Record>) {
         val rows=input.filter { it.removable }.distinctBy { it.locations }
@@ -103,7 +103,7 @@ class FileActions(private val repo:TransferRepository) {
             val ok=withContext(Dispatchers.IO) { runCatching {
                 DocumentsContract.deleteDocument(resolver,Uri.parse(row.sources.first()))
             }.getOrDefault(false) }
-            if(ok) success(listOf(row)) else notices.emit("Bu dosya Dosyalar uygulamasından silinmeli")
+            if(ok) success(listOf(row)) else notices.emit(L("Bu dosya Dosyalar uygulamasından silinmeli","Delete this file in the Files app"))
         }
         if(media.isEmpty()) return
         if(sdk>=30) {
