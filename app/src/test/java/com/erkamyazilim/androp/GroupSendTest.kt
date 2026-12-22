@@ -97,7 +97,7 @@ class NoteTest {
     @Test fun packsKeepFoldersTogether() {
         val rows=listOf(Item("1","Okul/Notlar"),Item("x",""),Item("2","Okul/Foto"),Item("3.pdf","Okul"),Item("y",""))
         val p=packs(rows); assertEquals(listOf(3,1,1),p.map { it.items.size }); assertEquals("Okul",p[0].name)
-        assertEquals(listOf("1" to true,"1" to true,"PDF" to false),branches(p[0].items))
+        assertEquals(listOf(3 to "",1 to "PDF",3 to "",1 to "PDF"),papers(p[0].items)); assertEquals(4,papers(emptyList()).size)
     }
     private fun Item(name:String,folder:String)=Item(name,1,"file",folder=folder)
     @Test fun oldVersionsStillUnderstandUs() {

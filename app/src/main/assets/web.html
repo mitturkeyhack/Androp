@@ -207,10 +207,10 @@ function paint(t){
     c.globalAlpha=1;c.fillStyle=g;c.fillRect(x-r,75-r,r*2,r*2)
   }
   function phone(x){
-    box(x-21,36,42,78,10,night)
-    box(x-21,36,42,78,10,blue,.07)
-    box(x-21,36,42,78,10,blue,1,2.4)
-    box(x-6,41,12,3,1.5);box(x-6,107,12,2,1)
+    box(x-33.5,17.5,67,115,15,night)
+    box(x-33.5,17.5,67,115,15,blue,.05)
+    box(x-33.5,17.5,67,115,15,blue,1,2.4)
+    box(x-9,122.5,18,3,1.5)
   }
   function photo([x,y,k],a=1){
     if(a<=.01)return
@@ -232,7 +232,7 @@ function paint(t){
     for(let i=0;i<3;i++)dot(198+i*6,46,1.6)
     box(222,44,58,4,2,blue,.22)
   }
-  const left=[49,75,.44],right=compact.matches?[240,75,.44]:[240,83,1]
+  const left=[49,72,.86],right=compact.matches?[240,72,.86]:[240,83,1]
   const [src,dst]=mode==='from'?[right,left]:[left,right]
   const [X,Y,k]=dst
   photo(src);photo(dst,1-smooth(t,0,.09))

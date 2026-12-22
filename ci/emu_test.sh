@@ -9,7 +9,8 @@ adb shell settings put global window_animation_scale 1
 adb install -r "$APK" > "$OUT/install.txt" 2>&1
 for p in BLUETOOTH_SCAN BLUETOOTH_ADVERTISE BLUETOOTH_CONNECT NEARBY_WIFI_DEVICES ACCESS_FINE_LOCATION ACCESS_COARSE_LOCATION; do adb shell pm grant $PKG android.permission.$p 2>/dev/null; done
 adb logcat -c
-shot(){ sleep "${2:-3}"; adb exec-out screencap -p > "$OUT/$1.png"; adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1; adb pull /sdcard/ui.xml "$OUT/$1.xml" >/dev/null 2>&1; }
+# Ekran ağacı yalnızca istenince alınır: sürekli animasyonda uiautomator her seferinde 10 sn bekler.
+shot(){ sleep "${2:-3}"; adb exec-out screencap -p > "$OUT/$1.png"; [ -z "${3:-}" ] || { adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1; adb pull /sdcard/ui.xml "$OUT/$1.xml" >/dev/null 2>&1; }; }
 hold(){ # metni içeren ilk öğeye uzun bas
   adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1; adb pull /sdcard/ui.xml /tmp/ui.xml >/dev/null 2>&1
   c=$(python3 - "$1" <<'PY'
@@ -25,7 +26,7 @@ PY
   if [ -n "$c" ]; then adb shell input swipe $c $c 900; echo "hold '$1' -> $c" >> "$OUT/steps.txt"; else echo "BULUNAMADI(hold) '$1'" >> "$OUT/steps.txt"; fi
 }
 dismiss(){ for w in "Close app" "Wait" "Uygulamayı kapat" "Bekle"; do _tap "$w" quiet; done; }
-tap(){ dismiss; _tap "$1"; }
+tap(){ _tap "$1"; }
 _tap(){ # metne göre dokun
   adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1; adb pull /sdcard/ui.xml /tmp/ui.xml >/dev/null 2>&1
   c=$(python3 - "$1" <<'PY'
@@ -45,7 +46,7 @@ sleep 6; dismiss; shot 01-acilis 2
 # Fotoğraf ve bildirim izni bilerek reddedilir: uygulama yine de açılmalı.
 sleep 3; tap "İzin ver ve başla"; shot 01b-izin-penceresi 3
 for n in 1 2 3; do for w in "Don’t allow" "Don't allow"; do _tap "$w" quiet; done; sleep 2; done
-shot 02-sonra-izin 3
+shot 02-sonra-izin 3 agac
 if grep -q 'text="Gelen"' "$OUT/02-sonra-izin.xml"; then echo "GEÇTİ: izin reddinde uygulama açıldı"; else echo "KALDI: izin ekranında takıldı"; fi >> "$OUT/steps.txt"
 for p in POST_NOTIFICATIONS READ_MEDIA_IMAGES READ_MEDIA_VIDEO; do adb shell pm grant $PKG android.permission.$p 2>/dev/null; done
 for t in "Gelen:03-gelen" "Cihazlar:04-cihazlar" "Ayarlar:05-ayarlar" "Paylaş:06-paylas"; do tap "${t%%:*}"; shot "${t##*:}" 3; done
@@ -83,7 +84,7 @@ adb shell input keyevent WAKEUP; sleep 1; adb shell wm dismiss-keyguard; sleep 2
 demo web-to; sleep 5; tap "Aynı ağda değiller: telefonun ağını aç"; shot 24-kendi-agi 12
 demo web-stop; sleep 2; w durunca
 # Hatırlanan bilgisayar: hatırla, oturumu kapat, yeniden aç; kod sorulmamalı.
-demo web; sleep 6; rm -f /tmp/androp-cerez; w hello; shot 30-hatirla-kapali 2; adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1; adb pull /sdcard/ui.xml /tmp/ui.xml >/dev/null 2>&1
+demo web; sleep 6; rm -f /tmp/androp-cerez; IP=$(adb shell ip -4 addr show wlan0 | grep -o 'inet [0-9.]*' | cut -d' ' -f2 | tr -d '\r'); w hello; shot 30-hatirla-kapali 2; adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1; adb pull /sdcard/ui.xml /tmp/ui.xml >/dev/null 2>&1
 c=$(python3 - <<'PY'
 import re
 t=open('/tmp/ui.xml',encoding='utf-8').read(); b=[re.search(r'bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"',n) for n in re.findall(r'<node [^>]*checkable="true"[^>]*>',t)]

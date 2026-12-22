@@ -55,9 +55,3 @@ fun packs(items:List<Item>):List<Pack> {
     items.forEach { roots.getOrPut(if(it.folder.isEmpty()) "\u0000"+it.id else it.folder.substringBefore('/')) { mutableListOf() }+=it }
     return roots.map { (key,rows) -> if(key[0]=='\u0000') Pack(rows[0].note.ifEmpty { rows[0].name },false,rows) else Pack(key,true,rows) }
 }
-/** Klasörün animasyonda görünen ilk üç dalı: alt klasörler dosya sayısıyla, dosyalar uzantısıyla. */
-fun branches(items:List<Item>):List<Pair<String,Boolean>> {
-    val root=items.firstOrNull()?.folder?.substringBefore('/') ?: return emptyList()
-    val inner=items.filter { it.folder.startsWith("$root/") }.groupBy { it.folder.removePrefix("$root/").substringBefore('/') }
-    return (inner.map { it.value.size.toString() to true }+items.filter { it.folder==root }.map { it.name.substringAfterLast('.',"•").uppercase().take(4) to false }).take(3)
-}

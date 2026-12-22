@@ -65,7 +65,7 @@ import kotlin.math.*
     val moving=!s.paused
     when {
         s.items.isNotEmpty() && s.items.all { it.note.isNotEmpty() } -> NoteFlow(from,to,modifier.height(170.dp),moving)
-        s.items.any { it.folder.isNotEmpty() } -> FolderFlow(s.items.filter { it.folder.isNotEmpty() },from,to,modifier.height(210.dp),moving)
+        s.items.any { it.folder.isNotEmpty() } -> FolderFlow(s.items.filter { it.folder.isNotEmpty() },from,to,modifier.height(200.dp),moving)
         else -> Connection(p,s.incoming,s.speed,s.paused)
     }
 }

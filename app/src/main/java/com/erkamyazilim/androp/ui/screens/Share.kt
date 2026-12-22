@@ -53,7 +53,7 @@ import androidx.lifecycle.compose.*
                 AnaButon("Vazgeç",Modifier.weight(1f),false) { many=false; chosen=emptyMap() }
                 AnaButon(if(chosen.isEmpty()) "Kişi seç" else "${chosen.size} kişiye gönder",Modifier.weight(1.5f),enabled=chosen.isNotEmpty()) { val list=chosen.values.toList(); many=false; chosen=emptyMap(); group(list) }
             }
-        } else if(state.peers.size>1 && state.peer==null) TextButton({ many=true }) { Symbol(R.drawable.phones,18); Text("  Birden çok kişiye gönder",color=blue) }
+        } else if(state.peers.size>1 && state.peer==null) TextButton({ many=true }) { Symbol(R.drawable.phones,18); Spacer(Modifier.width(8.dp)); Text("Birden çok kişiye gönder",color=blue) }
         if(state.peers.isEmpty() && cfg.enabled) {
             val alpha=.65f+.35f*cos(cycle(2000)*2*PI).toFloat()
             Row(Modifier.background(glass,CircleShape).padding(12.dp,7.dp),verticalAlignment=Alignment.CenterVertically) {

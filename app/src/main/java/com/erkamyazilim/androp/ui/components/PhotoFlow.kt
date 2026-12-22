@@ -74,21 +74,21 @@ private fun DrawScope.photo(shapes:PhotoShapes,x:Float,y:Float,size:Float,blue:C
         val t=phase.floatValue
         val k=min(size.width/320,size.height/150)
         withTransform({ translate((size.width-320*k)/2,(size.height-150*k)/2); scale(k,k,Offset.Zero); if(reverse) scale(-1f,1f,Offset(if(phone) 144.5f else 160f,75f)) }) {
-            halo(49f,75f,68f,blue)
-            box(28f,36f,42f,78f,10f,ground)
-            box(28f,36f,42f,78f,10f,blue,.07f)
-            box(28f,36f,42f,78f,10f,blue,width=2.4f)
-            box(43f,41f,12f,3f,1.5f,blue)
-            drawLine(blue,Offset(44f,108f),Offset(54f,108f),2f,StrokeCap.Round)
+            // Telefon bütün sahnelerde aynı oran ve boydadır (Pano örgüsündeki 54 x 92); fotoğraf ekranı doldurur.
+            fun phone(x:Float) {
+                box(x-33.5f,17.5f,67f,115f,15f,ground); box(x-33.5f,17.5f,67f,115f,15f,blue,.05f); box(x-33.5f,17.5f,67f,115f,15f,blue,width=2.4f)
+                box(x-9,122.5f,18f,3f,1.5f,blue)
+            }
+            halo(49f,75f,72f,blue)
+            phone(49f)
 
             halo(240f,75f,75f,blue)
             // Karşı cihaz telefonsa fotoğraf biraz küçülerek ekrana sığar.
-            val fit=if(phone) .72f else 1f
+            val fit=if(phone) .86f else 1f
             fun fx(x:Float,u:Float)=if(phone) mix(x,240+(x-240)*fit,u) else x
-            fun fy(y:Float,u:Float)=if(phone) mix(y,76+(y-83)*fit,u) else y
+            fun fy(y:Float,u:Float)=if(phone) mix(y,72+(y-83)*fit,u) else y
             if(phone) {
-                box(215f,36f,50f,78f,11f,ground); box(215f,36f,50f,78f,11f,blue,.07f); box(215f,36f,50f,78f,11f,blue,width=2.4f)
-                box(231f,41f,18f,4f,2f,blue)
+                phone(240f)
             } else {
             box(188f,37f,104f,76f,10f,ground)
             box(188f,37f,104f,76f,10f,blue,.045f)
@@ -98,7 +98,7 @@ private fun DrawScope.photo(shapes:PhotoShapes,x:Float,y:Float,size:Float,blue:C
             box(222f,44f,58f,4f,2f,blue,.22f)
             }
 
-            photo(shapes,49f,75f,.44f,blue,ground)
+            photo(shapes,49f,72f,.86f,blue,ground)
             photo(shapes,240f,fy(83f,1f),fit,blue,ground,1-smooth(t,0f,.09f))
             val tiles=1-smooth(t,.81f,.85f)
             repeat(24) { i ->
