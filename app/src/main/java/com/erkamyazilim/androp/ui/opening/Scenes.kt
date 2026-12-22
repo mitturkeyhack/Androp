@@ -21,13 +21,13 @@ class Stagehand(val shape:LogoShape,regular:android.graphics.Typeface?,bold:andr
     private fun DrawScope.box(x:Float,y:Float,w:Float,h:Float,r:Float,brush:Brush,alpha:Float=1f)=drawRoundRect(brush,Offset(x,y),Size(w,h),CornerRadius(r),alpha.coerceIn(0f,1f))
     private fun DrawScope.box(x:Float,y:Float,w:Float,h:Float,r:Float,color:Color,alpha:Float=1f)=drawRoundRect(color,Offset(x,y),Size(w,h),CornerRadius(r),alpha=alpha.coerceIn(0f,1f))
 
-    fun DrawScope.device(x:Float,y:Float,w:Float,h:Float,kind:String="phone",a:Float=1f,paint:(DrawScope.(Float,Float)->Unit)?=null)=withTransform({ translate(x,y) }) {
+    fun DrawScope.device(x:Float,y:Float,w:Float,h:Float,kind:String="phone",a:Float=1f,paint:(DrawScope.(Float,Float)->Unit)?=null)=if(tani==3) Unit else withTransform({ translate(x,y) }) {
         val phone=kind=="phone" || kind=="iphone"
         val r=if(kind=="pc") 8f else if(phone) w*.19f else w*.09f
         val b=if(kind=="pc") 4f else max(3f,w*.036f)
         haze(0f,0f,max(w,h)*.72f,Color(0xFF2F8BFF),.2f*a)
         if(phone) { box(w/2-1,-h*.2f,2.6f,h*.1f,1.3f,Color(0xFF7F9BBD),a); box(w/2-1,-h*.07f,2.6f,h*.17f,1.3f,Color(0xFF7F9BBD),a) }
-        box(-w/2,-h/2,w,h,r,Brush.linearGradient(0f to Color(0xFFC8DCF5),.16f to Color(0xFF5B7698),.42f to Color(0xFF1C2B42),.7f to Color(0xFF41597A),1f to Color(0xFFA9C4E6),start=Offset(-w/2,-h/2),end=Offset(w/2,h/2)),a)
+        box(-w/2,-h/2,w,h,r,if(tani==1) SolidColor(Color.Gray) else Brush.linearGradient(0f to Color(0xFFC8DCF5),.16f to Color(0xFF5B7698),.42f to Color(0xFF1C2B42),.7f to Color(0xFF41597A),1f to Color(0xFFA9C4E6),start=Offset(-w/2,-h/2),end=Offset(w/2,h/2)),a)
         box(-w/2+.8f,-h/2+.8f,w-1.6f,h-1.6f,r-.8f,Color(0xFF04080F),a)
         val iw=w-b*2; val ih=h-b*2
         val glass=Path().apply { addRoundRect(RoundRect(-iw/2,-ih/2,iw/2,ih/2,CornerRadius(r-b*.8f))) }
@@ -37,7 +37,7 @@ class Stagehand(val shape:LogoShape,regular:android.graphics.Typeface?,bold:andr
                 haze(0f,-ih*.06f,min(iw,ih)*.6f,sky,.42f*a)
                 mark(shape,0f,-ih*.04f,min(iw,ih)*.36f,pale,alpha=a)
             }
-            drawRect(Brush.linearGradient(0f to Color(0x24FFFFFF),.5f to Color(0x0AFFFFFF),.51f to Color.Transparent,start=Offset(-iw/2,-ih/2),end=Offset(iw*.3f,ih*.1f)),Offset(-iw/2,-ih/2),Size(iw,ih),a)
+            if(tani!=2) drawRect(Brush.linearGradient(0f to Color(0x24FFFFFF),.5f to Color(0x0AFFFFFF),.51f to Color.Transparent,start=Offset(-iw/2,-ih/2),end=Offset(iw*.3f,ih*.1f)),Offset(-iw/2,-ih/2),Size(iw,ih),a)
         }
         when(kind) {
             "iphone" -> box(-w*.15f,-h/2+b+h*.022f,w*.3f,h*.036f,h*.018f,Color.Black,a)
@@ -59,7 +59,7 @@ class Stagehand(val shape:LogoShape,regular:android.graphics.Typeface?,bold:andr
         }
     }
     fun DrawScope.flow(x0:Float,x1:Float,y:Float,t:Float,amount:Float,rise:Float) {
-        for(n in 0..2) { val f=(t*.36f+n/3f)%1f; photo(blend(x0,x1,f),y-rise*sin(PI.toFloat()*f),f,n,amount*smooth(f,0f,.15f)*(1-smooth(f,.85f,1f))) }
+        if(tani!=4) for(n in 0..2) { val f=(t*.36f+n/3f)%1f; photo(blend(x0,x1,f),y-rise*sin(PI.toFloat()*f),f,n,amount*smooth(f,0f,.15f)*(1-smooth(f,.85f,1f))) }
     }
     /** Üç sahneden [j] numaralısı; [t] sürekli saat, [local] üçüncü sahnenin kendi saati. */
     fun DrawScope.scene(j:Int,t:Float,local:Float,a:Float,near:Float) {
@@ -107,3 +107,4 @@ class Stagehand(val shape:LogoShape,regular:android.graphics.Typeface?,bold:andr
     fun DrawScope.brand(y:Float,alpha:Float) { if(alpha>.01f) words("Androp",180f,y-(thick.apply { textSize=53f }.let { it.ascent()+it.descent() })/2,53f,white,alpha,middle=true) }
 }
 const val LOCK_LOOP=6.6f
+val tani:Int by lazy { runCatching { Class.forName("android.os.SystemProperties").getMethod("get",String::class.java).invoke(null,"debug.androp.tani").toString().toInt() }.getOrDefault(0) }
