@@ -4,7 +4,7 @@ import java.io.*
 import java.util.concurrent.ConcurrentHashMap
 
 /** Tarayıcı ile telefonun bildiği konum uyuşmuyor; tarayıcı konumu yeniden sorar. */
-class StalePart:IOException("Aktarım konumu değişti")
+class StalePart:IOException(L("Aktarım konumu değişti","Transfer location changed"))
 
 /** Yarım kalan yüklemeleri tutar. [T] dosyanın telefondaki yeridir. */
 class UploadParts<T:Any> {

@@ -105,14 +105,14 @@ suspend fun Context.installApks(paths:List<String>)=withContext(Dispatchers.IO) 
             }
 }
 
-fun installError(message:String?)="Kurulamadı: "+message.orEmpty().let { m -> when {
-    "UPDATE_INCOMPATIBLE" in m || "SHARED_USER" in m -> "telefondaki sürümün imzası farklı"
-    "VERSION_DOWNGRADE" in m -> "telefonda daha yeni sürümü var"
-    "NO_MATCHING_ABIS" in m -> "uygulama bu telefonun işlemcisine uygun değil"
-    "OLDER_SDK" in m -> "bu telefonun Android sürümü eski"
-    "INSUFFICIENT_STORAGE" in m -> "telefonda yeterli yer yok"
-    "MISSING_SPLIT" in m -> "uygulamanın bir parçası eksik"
-    "INVALID_APK" in m || "PARSE" in m || "NOT_APK" in m -> "APK dosyası bozuk"
-    m.isBlank() -> "telefon sebep bildirmedi"
+fun installError(message:String?)=L("Kurulamadı: ","Installation failed: ")+message.orEmpty().let { m -> when {
+    "UPDATE_INCOMPATIBLE" in m || "SHARED_USER" in m -> L("telefondaki sürümün imzası farklı","the installed version has a different signature")
+    "VERSION_DOWNGRADE" in m -> L("telefonda daha yeni sürümü var","a newer version is already installed")
+    "NO_MATCHING_ABIS" in m -> L("uygulama bu telefonun işlemcisine uygun değil","this app doesn’t support your phone’s processor")
+    "OLDER_SDK" in m -> L("bu telefonun Android sürümü eski","this app needs a newer version of Android")
+    "INSUFFICIENT_STORAGE" in m -> L("telefonda yeterli yer yok","not enough space on your phone")
+    "MISSING_SPLIT" in m -> L("uygulamanın bir parçası eksik","part of the app is missing")
+    "INVALID_APK" in m || "PARSE" in m || "NOT_APK" in m -> L("APK dosyası bozuk","the APK is damaged")
+    m.isBlank() -> L("telefon sebep bildirmedi","your phone didn’t give a reason")
     else -> m.take(120)
 } }

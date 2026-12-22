@@ -60,8 +60,8 @@ import com.google.zxing.qrcode.decoder.ErrorCorrectionLevel
     }
     Box(Modifier.fillMaxSize()) {
         Page {
-            EkranBasligi("QR ile bağlan")
-            Segments(listOf("Kodumu göster","Kod tara"),if(scan) 1 else 0) { if(target==null) scan=it==1 }
+            EkranBasligi(L("QR ile bağlan","Connect with QR code"))
+            Segments(listOf(L("Kodumu göster","Show my code"),L("Kod tara","Scan code")),if(scan) 1 else 0) { if(target==null) scan=it==1 }
             RadioCard(repo)
             LaunchedEffect(scan) {
                 if(!cfg.enabled) repo.data.change { it.copy(visible=System.currentTimeMillis()+120000) }
@@ -73,10 +73,10 @@ import com.google.zxing.qrcode.decoder.ErrorCorrectionLevel
                 }
                 if(left>0) {
                     Code("androp://pair?d=${cfg.id}&n=${Uri.encode(cfg.name)}&c=${cfg.color}")
-                    Line(cfg.name+" (bu cihaz)")
-                    Caption("Diğer telefon bu kodu Androp ile okutsun")
+                    Line(cfg.name+L(" (bu cihaz)"," (this device)"))
+                    Caption(L("Diğer telefon bu kodu Androp ile okutsun","Scan this code with Androp on the other phone"))
                     Pill("%d:%02d".format(left/60,left%60))
-                } else Caption("Kod süresi doldu")
+                } else Caption(L("Kod süresi doldu","Code expired"))
             } else {
                 val permission=android.Manifest.permission.CAMERA
                 var granted by remember { mutableStateOf(repo.app.checkSelfPermission(permission)==0) }
@@ -98,8 +98,8 @@ import com.google.zxing.qrcode.decoder.ErrorCorrectionLevel
                 Box(Modifier.widthIn(max=360.dp).fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(28.dp)).background(glass),contentAlignment=Alignment.Center) {
                     if(!granted) Column(Modifier.padding(16.dp),Arrangement.spacedBy(12.dp),Alignment.CenterHorizontally) {
                         Symbol(R.drawable.camera,36)
-                        Line("Kamera izni gerekli")
-                        AnaButon(if(blocked) "Ayarları aç" else "İzin ver") {
+                        Line(L("Kamera izni gerekli","Camera access required"))
+                        AnaButon(if(blocked) L("Ayarları aç","Open settings") else L("İzin ver","Allow")) {
                             if(blocked) ctx.startActivity(android.content.Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,Uri.parse("package:"+ctx.packageName)))
                             else launcher.launch(permission)
                         }
@@ -110,7 +110,7 @@ import com.google.zxing.qrcode.decoder.ErrorCorrectionLevel
                             if(id!=null && id.matches(Regex("[A-Za-z0-9]{8}")) && id!=cfg.id && target==null) {
                                 val device=TrustedDevice(uri.getQueryParameter("n").orEmpty(),auto=false)
                                 repo.data.change { it.copy(trusted=it.trusted+(id to (it.trusted[id] ?: device))) }
-                                name=device.name.ifBlank { "Cihaz" }
+                                name=device.name.ifBlank { L("Cihaz","Device") }
                                 repo.haptic.play("paired")
                                 target=id
                             }
@@ -118,18 +118,18 @@ import com.google.zxing.qrcode.decoder.ErrorCorrectionLevel
                         Viewfinder(target!=null)
                     }
                 }
-                Text("Diğer telefondaki kodu çerçeveye getir",fontSize=16.sp,fontWeight=FontWeight.SemiBold,color=ink,textAlign=TextAlign.Center)
-                Caption("Androp > Cihazlar > QR ile bağlan > Kodumu göster")
+                Text(L("Diğer telefondaki kodu çerçeveye getir","Center the code from the other phone in the frame"),fontSize=16.sp,fontWeight=FontWeight.SemiBold,color=ink,textAlign=TextAlign.Center)
+                Caption(L("Androp > Cihazlar > QR ile bağlan > Kodumu göster","Androp > Devices > Connect with QR code > Show my code"))
                 Row(horizontalArrangement=Arrangement.spacedBy(16.dp)) {
                     IconButton({
                         val unit=camera ?: return@IconButton
                         torch=!torch
                         unit.cameraControl.enableTorch(torch)
                     },Modifier.background(if(torch) blue else glass,CircleShape),enabled=granted && camera?.cameraInfo?.hasFlashUnit()==true) {
-                        Symbol(R.drawable.flash,24,if(torch) Color.White else blue,description="Fener")
+                        Symbol(R.drawable.flash,24,if(torch) Color.White else blue,description=L("Fener","Flashlight"))
                     }
                     IconButton({ scan=false },Modifier.background(glass,CircleShape),enabled=target==null) {
-                        Symbol(R.drawable.qr,24,description="Kodumu göster")
+                        Symbol(R.drawable.qr,24,description=L("Kodumu göster","Show my code"))
                     }
                 }
             }
@@ -137,7 +137,7 @@ import com.google.zxing.qrcode.decoder.ErrorCorrectionLevel
         AnimatedVisibility(target!=null,Modifier.align(Alignment.BottomCenter).padding(bottom=20.dp),
             enter=slideInVertically { it }+fadeIn()) {
             Box(Modifier.background(surface,RoundedCornerShape(24.dp))) {
-                CamKart { Text("$name güvenilenlere eklendi · bağlanılıyor…",color=ink) }
+                CamKart { Text(L("$name güvenilenlere eklendi · bağlanılıyor…","Added $name to trusted devices · Connecting…"),color=ink) }
             }
         }
     }

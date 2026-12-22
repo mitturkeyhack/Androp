@@ -72,15 +72,16 @@ class TransferRepository(val app:Androp) {
     private var ending=""
     private fun removePeerId(id:String) { if(current.peer==null) current=current.copy(peers=current.peers.filterNot { it.id==id }) }
     val estimate=MutableStateFlow<List<String>?>(null)
-    val preparation=MutableStateFlow("Hazırlanıyor…")
+    val preparation=MutableStateFlow("")
+    fun preparationText(progress:String)=L("Hazırlanıyor…","Preparing…")+progress
     suspend fun prepare(items:List<Item>):List<Item> {
-        preparation.value="Hazırlanıyor…"
-        val rows=app.prepare(items) { preparation.value="Hazırlanıyor… $it/${items.size}" }
+        preparation.value=""
+        val rows=app.prepare(items) { preparation.value=" $it/${items.size}" }
         val lost=items.size-rows.size
         if(lost>0) {
             haptic.play("error")
-            files.notices.tryEmit(if(rows.isEmpty()) "Seçilen dosyalar okunamadı. Telefondan silinmiş veya yalnızca bulutta olabilir."
-                else "$lost dosya okunamadı, atlandı")
+            files.notices.tryEmit(if(rows.isEmpty()) L("Seçilen dosyalar okunamadı. Telefondan silinmiş veya yalnızca bulutta olabilir.","Couldn’t read the selected files. They may have been deleted or stored only in the cloud.")
+                else L("$lost dosya okunamadı, atlandı","Skipped $lost file${if(lost==1) "" else "s"} that couldn’t be read"))
         }
         return rows
     }
@@ -123,7 +124,7 @@ class TransferRepository(val app:Androp) {
         current=State(Stage.Pick,p,peers=listOf(p)+current.peers.filterNot { it.id==p.id })
         scan()
         engine.connect(p.endpoint)
-        timeout=scope.launch { delay(20000); if(!current.connected) { ending="Bağlanılamadı"; warn(R.string.connection_failed); reset() } }
+        timeout=scope.launch { delay(20000); if(!current.connected) { ending=L("Bağlanılamadı","Couldn’t connect"); warn(R.string.connection_failed); reset() } }
     }
     fun allow(p:Peer,inbound:Boolean):Boolean {
         if(current.stage==Stage.Home && inbound && config.enabled && current.peer==null && !group.active) {
@@ -228,7 +229,7 @@ class TransferRepository(val app:Androp) {
                 if(m.key.length==64) data.change { it.copy(keys=it.keys+(peer.id to m.key)) }
                 begin()
             }
-            "reject","cancel" -> if(transfer==m.transferId) { ending=if(m.type=="reject") "Kabul etmedi" else "Aktarımı durdurdu"; warn(R.string.rejected); reset(m.name=="keep") }
+            "reject","cancel" -> if(transfer==m.transferId) { ending=if(m.type=="reject") L("Kabul etmedi","Declined") else L("Aktarımı durdurdu","Stopped the transfer"); warn(R.string.rejected); reset(m.name=="keep") }
             "pause","continue" -> if(current.stage==Stage.Active && transfer==m.transferId) { pause(m.type=="pause",false); if(m.name=="full") current=current.copy(full=true) }
             "resume" -> if(!current.incoming && current.stage==Stage.Active && transfer==m.transferId && active==null) {
                 if(item==null) { engine.send(Message("done",transfer)); return }
@@ -493,7 +494,7 @@ class TransferRepository(val app:Androp) {
     fun lost(id:String) {
         if(current.peer?.endpoint!=id || current.stage==Stage.Done) return
         if(current.stage==Stage.Lost && !current.connected) return
-        if(current.stage !in listOf(Stage.Active,Stage.Lost)) { ending="Bağlanılamadı"; warn(if(current.stage==Stage.Pick && !current.connected) R.string.connection_failed else R.string.disconnected); reset(); return }
+        if(current.stage !in listOf(Stage.Active,Stage.Lost)) { ending=L("Bağlanılamadı","Couldn’t connect"); warn(if(current.stage==Stage.Pick && !current.connected) R.string.connection_failed else R.string.disconnected); reset(); return }
         engine.fragments.clear()
         sending?.cancel()
         active=null

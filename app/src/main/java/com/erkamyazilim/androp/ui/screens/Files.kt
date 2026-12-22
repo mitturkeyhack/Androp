@@ -71,8 +71,8 @@ import androidx.compose.ui.layout.ContentScale
 
 @Composable fun SelectionTitle(f:FileActions,rows:List<Record>) {
     Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
-        Text("${f.selected.size} seçildi",Modifier.weight(1f),style=title.copy(fontSize=21.sp))
-        TextButton({ f.selected=rows.filter { it.locations.isNotEmpty() }.toSet() }) { Text("Tümü") }
+        Text(L("${f.selected.size} seçildi","${f.selected.size} selected"),Modifier.weight(1f),style=title.copy(fontSize=21.sp))
+        TextButton({ f.selected=rows.filter { it.locations.isNotEmpty() }.toSet() }) { Text(L("Tümü","All")) }
         IconButton({ f.selected=emptySet() }) { Text("×",fontSize=26.sp) }
     }
 }
@@ -118,7 +118,7 @@ import androidx.compose.ui.layout.ContentScale
                 FileDetails(row,(if(sent) "→ " else "← ")+row.from+" · "+mb(row.item.size))
                 if(!selecting && installed) Symbol(R.drawable.tick)
                 else if(!selecting && !sent && (row.item.kind=="app" || row.item.name.endsWith(".apk",true)))
-                    AnaButon("Kur",primary=false,click=open)
+                    AnaButon(L("Kur","Install"),primary=false,click=open)
             }
         }
     }
@@ -144,8 +144,8 @@ import androidx.compose.ui.layout.ContentScale
         Group {
             if(f.pending.isNotEmpty()) {
                 Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
-                    Line("${f.pending.size} dosya silindi",Modifier.weight(1f))
-                    TextButton(f::undo) { Text("Geri al",color=blue) }
+                    Line(L("${f.pending.size} dosya silindi","Deleted ${f.pending.size} file${if(f.pending.size==1) "" else "s"}"),Modifier.weight(1f))
+                    TextButton(f::undo) { Text(L("Geri al","Undo"),color=blue) }
                 }
                 val left=remember(f.deadline) { Animatable(((f.deadline-android.os.SystemClock.elapsedRealtime())/5000f).coerceIn(0f,1f)) }
                 LaunchedEffect(left) { left.animateTo(0f,tween((left.value*5000).toInt(),easing=LinearEasing)) }
@@ -168,12 +168,12 @@ import androidx.compose.ui.layout.ContentScale
                                 }
                             })
                             Intent(Intent.ACTION_SEND_MULTIPLE).setType("*/*").putParcelableArrayListExtra(Intent.EXTRA_STREAM,uris).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                        }.let { ctx.startActivity(Intent.createChooser(it,"Paylaş")) }
+                        }.let { ctx.startActivity(Intent.createChooser(it,L("Paylaş","Share"))) }
                     }.onFailure { repo.warn(R.string.error) }
-                } }) { Symbol(R.drawable.send); Text(" Paylaş") }
+                } }) { Symbol(R.drawable.send); Text(L(" Paylaş"," Share")) }
                 TextButton({ f.sheet=f.selected.toList() }) {
                     val red=LocalAndropColors.current.danger
-                    Symbol(R.drawable.trash,20,red); Text(" Sil",color=red)
+                    Symbol(R.drawable.trash,20,red); Text(L(" Sil"," Delete"),color=red)
                 }
             }
         }
@@ -198,19 +198,19 @@ import androidx.compose.ui.layout.ContentScale
                         Symbol(R.drawable.trash,28,c.danger)
                     }
                 }
-                item { Heading("$n dosya bu telefondan silinsin mi?",22) }
+                item { Heading(L("$n dosya bu telefondan silinsin mi?","Delete $n file${if(n==1) "" else "s"} from this phone?"),22) }
                 item {
                     val peers=rows.filter { it.direction=="sent" }.map { it.from }.distinct()
                     Text(buildString {
-                        if(peers.isNotEmpty()) append("${peers.joinToString()}'e aktarılan kopyalar silinmez. $size yer açılacak. ")
-                        if(rows.any { it.direction=="received" }) append("Download/Androp içindeki kopyalar silinir.")
+                        if(peers.isNotEmpty()) append(L("${peers.joinToString()}'e aktarılan kopyalar silinmez. $size yer açılacak. ","Copies sent to ${peers.joinToString()} will stay on those devices. You’ll free up $size. "))
+                        if(rows.any { it.direction=="received" }) append(L("Download/Androp içindeki kopyalar silinir.","Copies in Download/Androp will be deleted."))
                     },color=muted,fontSize=13.sp)
                 }
-                if(rows.any { !it.removable }) item { Caption("Uygulamalar silinmez") }
+                if(rows.any { !it.removable }) item { Caption(L("Uygulamalar silinmez","Apps won’t be uninstalled")) }
                 item {
                     Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
-                        Line("$n seçili · $size",Modifier.weight(1f))
-                        TextButton({ chosen=if(chosen==all) emptySet() else all }) { Text(if(chosen==all) "Hiçbiri" else "Tümünü seç") }
+                        Line(L("$n seçili · $size","$n selected · $size"),Modifier.weight(1f))
+                        TextButton({ chosen=if(chosen==all) emptySet() else all }) { Text(if(chosen==all) L("Hiçbiri","None") else L("Tümünü seç","Select all")) }
                     }
                 }
                 items(rows) { row ->
@@ -221,12 +221,12 @@ import androidx.compose.ui.layout.ContentScale
                 }
             }
             Row(horizontalArrangement=Arrangement.spacedBy(10.dp)) {
-                AnaButon("Vazgeç",Modifier.weight(1f),false,click=close)
+                AnaButon(L("Vazgeç","Cancel"),Modifier.weight(1f),false,click=close)
                 val shape=RoundedCornerShape(18.dp)
                 val red=Color(0xFFE5484D)
                 Button({ f.delete(chosen.toList()) },Modifier.weight(1.25f).height(56.dp).shadow(if(n>0) 9.dp else 0.dp,shape,ambientColor=red,spotColor=red),
                     enabled=n>0,shape=shape,colors=ButtonDefaults.buttonColors(containerColor=red,contentColor=Color.White),contentPadding=PaddingValues(4.dp)) {
-                    Text("$n dosyayı sil")
+                    Text(L("$n dosyayı sil","Delete $n file${if(n==1) "" else "s"}"))
                 }
             }
         }

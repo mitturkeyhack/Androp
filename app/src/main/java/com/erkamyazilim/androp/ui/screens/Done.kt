@@ -29,9 +29,9 @@ import kotlin.math.*
         Box(Modifier.size(100.dp,120.dp),contentAlignment=Alignment.Center) {
             Box(Modifier.requiredSize(200.dp,240.dp).scale(.5f)) { Completion() }
         }
-        Heading("Tamamlandı",38)
-        if(s.skipped.isNotEmpty()) Pill("${s.skipped.size} kopya atlandı")
-        Line(p.name+" · "+s.items.size+" öğe · "+mb(s.total),color=muted)
+        Heading(L("Tamamlandı","Complete"),38)
+        if(s.skipped.isNotEmpty()) Pill(L("${s.skipped.size} kopya atlandı","Skipped ${s.skipped.size} duplicate${if(s.skipped.size==1) "" else "s"}"))
+        Line(p.name+" · "+s.items.size+L(" öğe · "," item${if(s.items.size==1) "" else "s"} · ")+mb(s.total),color=muted)
         Stats(s)
         val notes=s.items.filter { it.note.isNotEmpty() }
         if(notes.isNotEmpty()) {
@@ -39,8 +39,8 @@ import kotlin.math.*
             notes.forEach { n -> history.firstOrNull { it.item.id==n.id && it.text.isNotEmpty() }?.let { NoteCard(it) } }
         }
         if(notes.size<s.items.size || s.skipped.isNotEmpty()) CompletedFiles(s,p,repo)
-        AnaButon("Yeni aktarım",Modifier.fillMaxWidth()) { tab(0); repo.reset() }
-        AnaButon("Bitti",Modifier.fillMaxWidth(),false) { tab(if(s.incoming) 1 else 0); repo.reset() }
+        AnaButon(L("Yeni aktarım","New transfer"),Modifier.fillMaxWidth()) { tab(0); repo.reset() }
+        AnaButon(L("Bitti","Done"),Modifier.fillMaxWidth(),false) { tab(if(s.incoming) 1 else 0); repo.reset() }
     }
 }
 
@@ -52,15 +52,15 @@ import kotlin.math.*
     val display=rows+s.skipped.map { Record(it,emptyList(),p.name,sources=it.sources) }
     if(display.isEmpty()) return
     var expanded by remember { mutableStateOf(false) }
-    Label("AKTARILANLAR")
+    Label(L("AKTARILANLAR","TRANSFERRED"))
     Group {
         display.take(if(expanded) display.size else 4).forEachIndexed { i,row ->
             Entry(i) {
                 FileDetails(row)
-                if(i>=rows.size) Pill("Zaten vardı",false) else Symbol(R.drawable.tick,18)
+                if(i>=rows.size) Pill(L("Zaten vardı","Already on device"),false) else Symbol(R.drawable.tick,18)
             }
         }
-        if(!expanded && display.size>4) Entry(4,{ expanded=true }) { Line("+${display.size-4} öğe daha",color=blue) }
+        if(!expanded && display.size>4) Entry(4,{ expanded=true }) { Line(L("+${display.size-4} öğe daha","+${display.size-4} more item${if(display.size-4==1) "" else "s"}"),color=blue) }
     }
     if(rows.isEmpty()) return
     val c=LocalAndropColors.current
@@ -69,8 +69,8 @@ import kotlin.math.*
         Arrangement.spacedBy(8.dp,Alignment.CenterHorizontally),Alignment.CenterVertically) {
         Symbol(R.drawable.trash,20,c.danger)
         Column(horizontalAlignment=Alignment.CenterHorizontally) {
-            Line(if(s.incoming) "Alınanları sil" else "Bu telefondan sil",color=c.danger)
-            if(!s.incoming) Line("${mb(rows.filter { it.removable }.distinctBy { it.locations }.sumOf { it.item.size })} yer açılır · ${p.name}'de kopyası duruyor",size=11,color=muted)
+            Line(if(s.incoming) L("Alınanları sil","Delete received files") else L("Bu telefondan sil","Delete from this phone"),color=c.danger)
+            if(!s.incoming) Line(L("${mb(rows.filter { it.removable }.distinctBy { it.locations }.sumOf { it.item.size })} yer açılır · ${p.name}'de kopyası duruyor","Free up ${mb(rows.filter { it.removable }.distinctBy { it.locations }.sumOf { it.item.size })} · ${p.name} keeps a copy"),size=11,color=muted)
         }
     }
 }

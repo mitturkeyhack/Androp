@@ -17,8 +17,13 @@ class Androp:Application() {
     val repo by lazy { TransferRepository(this) }
     val web by lazy { WebShare(this) }
     val updater by lazy { Updater(this) }
+    override fun onConfigurationChanged(newConfig:android.content.res.Configuration) {
+        super.onConfigurationChanged(newConfig)
+        readLanguage(newConfig)
+    }
     override fun onCreate() {
         super.onCreate()
+        readLanguage(resources.configuration)
         if(sdk>=26) {
             manager.createNotificationChannel(NotificationChannel("transfer",getString(R.string.active),NotificationManager.IMPORTANCE_LOW))
             manager.createNotificationChannel(NotificationChannel("offer",getString(R.string.incoming),NotificationManager.IMPORTANCE_HIGH).apply {
@@ -46,7 +51,7 @@ fun Context.notice(channel:String)=NotificationCompat.Builder(this,channel)
         Intent(this,MainActivity::class.java),PendingIntent.FLAG_IMMUTABLE)).setOnlyAlertOnce(true)
 fun Context.notifyOffer(s:State) {
     manager.notify(2,notice("offer").setContentTitle(s.peer?.name)
-        .setContentText(getString(R.string.request,s.items.size)+" · "+mb(s.total))
+        .setContentText((if(s.items.size==1) L(getString(R.string.request,s.items.size),"wants to send you 1 item") else getString(R.string.request,s.items.size))+" · "+mb(s.total))
         .setPriority(NotificationCompat.PRIORITY_HIGH).setOngoing(true)
         .addAction(0,getString(R.string.reject),action("reject"))
         .addAction(0,getString(R.string.accept),action("accept")).build())
@@ -65,8 +70,8 @@ class Actions:BroadcastReceiver() {
                     context.startActivity(it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
                 }
                 PackageInstaller.STATUS_SUCCESS -> Toast.makeText(context,R.string.installed,Toast.LENGTH_SHORT).show()
-                PackageInstaller.STATUS_FAILURE_ABORTED -> Toast.makeText(context,"Kurulum iptal edildi",Toast.LENGTH_SHORT).show()
-                PackageInstaller.STATUS_FAILURE_BLOCKED -> Toast.makeText(context,"Kurulumu telefon engelledi. Samsung'da Ayarlar > Güvenlik ve gizlilik > Otomatik Engelleyici'ye bak.",Toast.LENGTH_LONG).show()
+                PackageInstaller.STATUS_FAILURE_ABORTED -> Toast.makeText(context,L("Kurulum iptal edildi","Installation canceled"),Toast.LENGTH_SHORT).show()
+                PackageInstaller.STATUS_FAILURE_BLOCKED -> Toast.makeText(context,L("Kurulumu telefon engelledi. Samsung'da Ayarlar > Güvenlik ve gizlilik > Otomatik Engelleyici'ye bak.","Your phone blocked installation. On Samsung, check Settings > Security and privacy > Auto Blocker."),Toast.LENGTH_LONG).show()
                 else -> Toast.makeText(context,installError(intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE)),Toast.LENGTH_LONG).show()
             }
         }
@@ -83,10 +88,10 @@ class TransferService:Service() {
                 val pct=(s.progress*100).toInt()
                 val group=repo.group.state.value
                 startForeground(1,notice("transfer")
-                    .setContentTitle(if(group!=null) "${group.done+1}. kişiye gönderiliyor · "+(s.peer?.name ?: "Bağlanılıyor") else getString(if(s.stage==Stage.Lost) R.string.disconnected else R.string.active)+" · "+s.peer?.name)
-                    .setContentText(if(s.full) "Yer bitti · yer açıp devam et" else "$pct% · "+mb(s.bytes)+" / "+mb(s.total)+" · "+mb(s.speed.toLong())+"/s")
+                    .setContentTitle(if(group!=null) L("${group.done+1}. kişiye gönderiliyor · ","Sending to recipient ${group.done+1} · ")+(s.peer?.name ?: L("Bağlanılıyor","Connecting")) else getString(if(s.stage==Stage.Lost) R.string.disconnected else R.string.active)+" · "+s.peer?.name)
+                    .setContentText(if(s.full) L("Yer bitti · yer açıp devam et","Out of space · Free up space to resume") else "$pct% · "+mb(s.bytes)+" / "+mb(s.total)+" · "+mb(s.speed.toLong())+"/s")
                     .setProgress(100,pct,false).setOngoing(true)
-                    .apply { if(s.stage==Stage.Active) addAction(0,if(s.paused) "Devam et" else "Duraklat",action("toggle")) }
+                    .apply { if(s.stage==Stage.Active) addAction(0,if(s.paused) L("Devam et","Resume") else L("Duraklat","Pause"),action("toggle")) }
                     .addAction(0,getString(R.string.cancel),action("cancel")).build())
             }
         }

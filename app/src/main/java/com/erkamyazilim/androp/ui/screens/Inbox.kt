@@ -48,9 +48,9 @@ import androidx.compose.ui.focus.focusRequester
     val focus=remember { FocusRequester() }
     val shown=rows.filter { (filter<0 || it.item.kind==kinds[filter]) && (it.item.name.contains(query,true) || it.from.contains(query,true)) }
     LazyColumn(verticalArrangement=Arrangement.spacedBy(12.dp),contentPadding=PaddingValues(top=20.dp,bottom=100.dp)) {
-        item { if(f.selected.isNotEmpty()) SelectionTitle(f,shown) else EkranBasligi("Gelen kutusu",action=R.drawable.search,description="Ara") { focus.requestFocus() } }
+        item { if(f.selected.isNotEmpty()) SelectionTitle(f,shown) else EkranBasligi(L("Gelen kutusu","Inbox"),action=R.drawable.search,description=L("Ara","Search")) { focus.requestFocus() } }
         item { Search(query,Modifier.focusRequester(focus)) { query=it } }
-        item { Segments(listOf("Alınanlar","Gönderilenler"),direction) { direction=it; f.selected=emptySet() } }
+        item { Segments(listOf(L("Alınanlar","Received"),L("Gönderilenler","Sent")),direction) { direction=it; f.selected=emptySet() } }
         items(2) { line ->
             Row(horizontalArrangement=Arrangement.spacedBy(10.dp)) {
                 for(i in line*2..line*2+1) Box(Modifier.weight(1f)) {
@@ -69,12 +69,12 @@ import androidx.compose.ui.focus.focusRequester
         if(rows.isEmpty()) item {
             Column(Modifier.fillMaxWidth().padding(top=32.dp),horizontalAlignment=Alignment.CenterHorizontally) {
                 Symbol(R.drawable.drop,80,soft)
-                Caption(if(direction==0) "Henüz bir şey gelmedi" else "Henüz bir şey gönderilmedi")
+                Caption(if(direction==0) L("Henüz bir şey gelmedi","Nothing received yet") else L("Henüz bir şey gönderilmedi","Nothing sent yet"))
             }
         }
         shown
             .groupBy { it.time>=today }.forEach { (recent,list) ->
-                item { Heading(if(recent) "Bugün" else "Daha önce",18) }
+                item { Heading(if(recent) L("Bugün","Today") else L("Daha önce","Earlier"),18) }
                 item { Group {
                     list.forEachIndexed { i,row ->
                         HistoryRow(repo,row,i) {

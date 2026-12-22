@@ -37,13 +37,13 @@ import kotlin.math.*
                 if(s.full) CamKart {
                     Symbol(R.drawable.disk,24)
                     Column(Modifier.weight(1f)) {
-                        Line(if(s.incoming) "Hafıza doldu" else "Karşı telefonda yer bitti",size=16)
-                        Caption(if(s.incoming) "İnenler duruyor. Yer açıp Devam et'e bas, kaldığı yerden sürer." else "İnenler duruyor. Yer açılınca kaldığı yerden sürer.")
+                        Line(if(s.incoming) L("Hafıza doldu","Storage full") else L("Karşı telefonda yer bitti","The other phone is out of space"),size=16)
+                        Caption(if(s.incoming) L("İnenler duruyor. Yer açıp Devam et'e bas, kaldığı yerden sürer.","Your progress is saved. Free up space and tap Resume to pick up where you left off.") else L("İnenler duruyor. Yer açılınca kaldığı yerden sürer.","Your progress is saved. The transfer will resume when space is available."))
                     }
                 }
-                if(s.hot) Pill("Telefon ısındı, hız düşürüldü")
-                if(s.skipped.isNotEmpty()) Caption("Onda zaten olan ${s.skipped.size} dosya atlandı · "+mb(s.skipped.sumOf { it.size })+" tasarruf")
-                if(s.stage==Stage.Active) AnaButon(if(s.paused) "Devam et" else "Duraklat",Modifier.fillMaxWidth(),false) { repo.pause() }
+                if(s.hot) Pill(L("Telefon ısındı, hız düşürüldü","Phone is warm. Transfer speed reduced"))
+                if(s.skipped.isNotEmpty()) Caption(L("Onda zaten olan ${s.skipped.size} dosya atlandı · ","Skipped ${s.skipped.size} file${if(s.skipped.size==1) "" else "s"} already on the other device · ")+mb(s.skipped.sumOf { it.size })+L(" tasarruf"," saved"))
+                if(s.stage==Stage.Active) AnaButon(if(s.paused) L("Devam et","Resume") else L("Duraklat","Pause"),Modifier.fillMaxWidth(),false) { repo.pause() }
                 Group {
                     var offset=0L
                     packs(s.items).forEachIndexed { i,row ->
@@ -61,14 +61,14 @@ import kotlin.math.*
                         }
                     }
                 }
-                AnaButon("İptal",Modifier.fillMaxWidth(),false) { repo.cancel() }
+                AnaButon(L("İptal","Cancel"),Modifier.fillMaxWidth(),false) { repo.cancel() }
             }
         }
     }
 }
 /** Ne gönderiliyorsa onu anlatan sahne: metin, klasör ya da genel akış. */
 @Composable fun Scene(s:State,p:Peer,modifier:Modifier) {
-    val me="Bu cihaz"; val from=if(s.incoming) p.name else me; val to=if(s.incoming) me else p.name
+    val me=L("Bu cihaz","This device"); val from=if(s.incoming) p.name else me; val to=if(s.incoming) me else p.name
     val moving=!s.paused
     when {
         s.items.isNotEmpty() && s.items.all { it.note.isNotEmpty() } -> NoteFlow(from,to,modifier.height(170.dp),moving)
@@ -87,7 +87,7 @@ import kotlin.math.*
                     Box(Modifier.graphicsLayer { val s=if(i==1) 1+flow.pulse*.045f else 1f; scaleX=s; scaleY=s }) {
                         DeviceIcon(if(local) null else p,ring=if(lost) lostColor else blue)
                     }
-                    Line(if(local) "Bu cihaz" else p.name,size=13)
+                    Line(if(local) L("Bu cihaz","This device") else p.name,size=13)
                 }
                 if(i==0) Spacer(Modifier.weight(1f))
             }
@@ -98,10 +98,10 @@ import kotlin.math.*
     val done=s.stage==Stage.Done
     val speed=if(done) s.total/s.seconds.coerceAtLeast(1) else s.speed.toLong()
     val seconds=if(done) s.seconds else if(speed>0) (s.total-s.bytes).coerceAtLeast(0)/speed else null
-    val time=seconds?.let { "$it sn" } ?: "—"
+    val time=seconds?.let { L("$it sn","$it sec") } ?: "—"
     val rate=mb(speed)+"/s"
-    val stats=if(done) listOf("SÜRE" to time,"ORT. HIZ" to rate,"TOPLAM" to mb(s.total))
-        else listOf("HIZ" to rate,"KALAN" to time,"AKTARILAN" to mb(s.bytes).removeSuffix(" MB")+"/"+mb(s.total))
+    val stats=if(done) listOf(L("SÜRE","TIME") to time,L("ORT. HIZ","AVG. SPEED") to rate,L("TOPLAM","TOTAL") to mb(s.total))
+        else listOf(L("HIZ","SPEED") to rate,L("KALAN","LEFT") to time,L("AKTARILAN","TRANSFERRED") to mb(s.bytes).removeSuffix(" MB")+"/"+mb(s.total))
     Group {
         Row(Modifier.padding(vertical=16.dp),verticalAlignment=Alignment.CenterVertically) {
             stats.forEachIndexed { i,(name,value) ->

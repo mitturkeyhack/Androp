@@ -132,7 +132,7 @@ private class Weave(private val pens:Pens) {
             if(!n.left.isInfinite()) return@forEach
             val busy=n.peer.id==connecting?.id
             if(busy) target=n.slot
-            val label=if(busy) "Bağlanılıyor…" else n.peer.name
+            val label=if(busy) L("Bağlanılıyor…","Connecting…") else n.peer.name
             if(label!=n.label) {
                 if(n.label.isNotEmpty()) n.labelAt=if(still) clock-NAME_TIME else clock
                 n.label=label
@@ -202,7 +202,7 @@ private fun birth(n:Node,clock:Float)=((clock-n.born)/BIRTH).coerceIn(0f,1f)
                     .offset { weave.clock; ((slots[n.slot]+drift(n.slot,weave.phase*TAU))*k).let { IntOffset(it.x.dp.roundToPx(),(it.y+12*k).dp.roundToPx()) } }
                     .size(92.dp*k,78.dp*k).clip(androidx.compose.foundation.shape.RoundedCornerShape(24.dp))
                     .premiumClick { choose(n.peer) }
-                    .semantics { contentDescription=n.peer.name; role=Role.Button; if(chosen!=null) selected=n.peer.id in chosen; if(n.peer.id==connecting?.id) stateDescription="Bağlanılıyor" })
+                    .semantics { contentDescription=n.peer.name; role=Role.Button; if(chosen!=null) selected=n.peer.id in chosen; if(n.peer.id==connecting?.id) stateDescription=L("Bağlanılıyor","Connecting") })
             }
         }
     }

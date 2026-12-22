@@ -192,6 +192,6 @@ fun circlePlaces(n:Int):List<Offset> = if(n==4) listOf(Offset(43f,42f),Offset(21
             val u=i/65f
             drawCircle(when(i%3) { 0->blue; 1->pale; else->mid },1.65f,Offset(79+84*u,54+(if(i%2==1) 1 else -1)*12*sin(u*TAU*2-t*TAU*2)),.17f+.83f*smooth(glow,u*.8f,u*.8f+.2f))
         }
-        words(m,"Telefon",43f,115f,muted,11f); words(m,other,207f,115f,muted,11f,90f)
+        words(m,L("Telefon","Phone"),43f,115f,muted,11f); words(m,other,207f,115f,muted,11f,90f)
     } }
 }

@@ -47,9 +47,9 @@ fun Context.mediaAccess()=when {
     CamKart {
         Symbol(R.drawable.photo)
         Column(Modifier.weight(1f)) {
-            Line(if(level==0) "Fotoğraf erişimi kapalı" else "Sınırlı fotoğraf erişimi")
-            Caption(if(level==0) "Fotoğraf ve videoları göstermek için izin ver" else limited)
+            Line(if(level==0) L("Fotoğraf erişimi kapalı","Photo access is off") else L("Sınırlı fotoğraf erişimi","Limited photo access"))
+            Caption(if(level==0) L("Fotoğraf ve videoları göstermek için izin ver","Allow access to show photos and videos") else limited)
         }
-        AnaButon(if(level==0) "İzin ver" else "Seç") { launcher.launch(mediaPermissions()) }
+        AnaButon(if(level==0) L("İzin ver","Allow") else L("Seç","Select")) { launcher.launch(mediaPermissions()) }
     }
 }

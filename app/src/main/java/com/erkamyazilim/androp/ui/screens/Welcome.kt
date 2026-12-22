@@ -54,8 +54,8 @@ import android.provider.Settings as SystemSettings
             }
             Box(Modifier.size(136.dp).background(surface,CircleShape),contentAlignment=Alignment.Center) { DamlaLogo(120) }
         }
-        Heading("Yakınındaki\ntelefonları bul",32)
-        Text(t(R.string.explain).substringBefore(" Medya"),color=muted,textAlign=TextAlign.Center)
+        Heading(L("Yakınındaki\ntelefonları bul","Find nearby\nphones"),32)
+        Text(t(R.string.explain).substringBefore(L(" Medya"," Media")),color=muted,textAlign=TextAlign.Center)
         Column(Modifier.rise(3),Arrangement.spacedBy(10.dp)) {
             t(R.string.private_info).lines().forEachIndexed { i,line ->
                 Row(horizontalArrangement=Arrangement.spacedBy(10.dp)) {
@@ -71,6 +71,6 @@ import android.provider.Settings as SystemSettings
             }
         }
         AnaButon(t(R.string.start),Modifier.fillMaxWidth()) { start() }
-        TextButton({ feedback.play("select"); (ctx as? android.app.Activity)?.moveTaskToBack(true) }) { Text("Daha sonra",color=muted) }
+        TextButton({ feedback.play("select"); (ctx as? android.app.Activity)?.moveTaskToBack(true) }) { Text(L("Daha sonra","Later"),color=muted) }
     }
 }

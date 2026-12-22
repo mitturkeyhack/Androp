@@ -48,17 +48,17 @@ import androidx.lifecycle.compose.*
         fun tap(p:Peer) { if(!many) repo.choose(p) else chosen=if(p.id in chosen) chosen-p.id else if(chosen.size<8) chosen+(p.id to p) else chosen }
         Radar(state.peers,cfg,::tap,state.peer?.takeIf { !state.connected },if(many) chosen.keys else null)
         if(many) {
-            Caption("Göndermek istediğin kişilere dokun")
+            Caption(L("Göndermek istediğin kişilere dokun","Tap the people you want to send to"))
             Row(horizontalArrangement=Arrangement.spacedBy(10.dp)) {
-                AnaButon("Vazgeç",Modifier.weight(1f),false) { many=false; chosen=emptyMap() }
-                AnaButon(if(chosen.isEmpty()) "Kişi seç" else "${chosen.size} kişiye gönder",Modifier.weight(1.5f),enabled=chosen.isNotEmpty()) { val list=chosen.values.toList(); many=false; chosen=emptyMap(); group(list) }
+                AnaButon(L("Vazgeç","Cancel"),Modifier.weight(1f),false) { many=false; chosen=emptyMap() }
+                AnaButon(if(chosen.isEmpty()) L("Kişi seç","Select people") else L("${chosen.size} kişiye gönder","Send to ${chosen.size} ${if(chosen.size==1) "person" else "people"}"),Modifier.weight(1.5f),enabled=chosen.isNotEmpty()) { val list=chosen.values.toList(); many=false; chosen=emptyMap(); group(list) }
             }
-        } else if(state.peers.size>1 && state.peer==null) TextButton({ many=true }) { Symbol(R.drawable.phones,18); Spacer(Modifier.width(8.dp)); Text("Birden çok kişiye gönder",color=blue) }
+        } else if(state.peers.size>1 && state.peer==null) TextButton({ many=true }) { Symbol(R.drawable.phones,18); Spacer(Modifier.width(8.dp)); Text(L("Birden çok kişiye gönder","Send to multiple people"),color=blue) }
         if(state.peers.isEmpty() && cfg.enabled) {
             val alpha=.65f+.35f*cos(cycle(2000)*2*PI).toFloat()
             Row(Modifier.background(glass,CircleShape).padding(12.dp,7.dp),verticalAlignment=Alignment.CenterVertically) {
                 Box(Modifier.size(7.dp).alpha(alpha).background(blue,CircleShape))
-                Text("  Görünürsün · gönderi bekleniyor",fontSize=13.sp,color=muted)
+                Text(L("  Görünürsün · gönderi bekleniyor","  Visible · Waiting for a transfer"),fontSize=13.sp,color=muted)
             }
         } else if(state.peers.isEmpty()) Caption(t(R.string.empty))
         state.peers.drop(6).forEach { p -> CamKart({ tap(p) },p.id in chosen) { Avatar(p.name,p.color); Text(p.name) } }
@@ -73,10 +73,10 @@ import androidx.lifecycle.compose.*
         }
         CamKart(note) {
             Symbol(R.drawable.edit)
-            Column(Modifier.weight(1f)) { Line("Metin, bağlantı ya da pano"); Caption("Yaz, yapıştır ve gönder") }
+            Column(Modifier.weight(1f)) { Line(L("Metin, bağlantı ya da pano","Text, link or clipboard")); Caption(L("Yaz, yapıştır ve gönder","Type, paste and send")) }
         }
         Label(t(R.string.recent))
-        if(history.isEmpty()) Caption("Henüz aktarım yok. Bir cihaza dokunarak başla.")
+        if(history.isEmpty()) Caption(L("Henüz aktarım yok. Bir cihaza dokunarak başla.","No transfers yet. Tap a device to start."))
         if(history.isNotEmpty()) Group { history.forEachIndexed { i,row ->
             HistoryRow(repo,row,i) {
                 scope.launch { runCatching { ctx.openRecord(row.copy(paths=row.locations)) }.onFailure { repo.warn(R.string.error) } }
@@ -84,12 +84,12 @@ import androidx.lifecycle.compose.*
         } }
     }
     Page(140) {
-        if(repo.files.selected.isNotEmpty()) SelectionTitle(repo.files,history) else EkranBasligi("Androp",true,R.drawable.sliders,"Ayarlar",settings)
+        if(repo.files.selected.isNotEmpty()) SelectionTitle(repo.files,history) else EkranBasligi("Androp",true,R.drawable.sliders,L("Ayarlar","Settings"),settings)
         if(ready.isNotEmpty()) CamKart(selected=true) {
             val first=packs(ready)
             Symbol(if(ready[0].note.isNotEmpty()) R.drawable.edit else R.drawable.doc)
-            Column(Modifier.weight(1f)) { Line(if(first.size==1) first[0].name else "${ready.size} öğe"); Caption("Göndermek için bir cihaza dokun",blue) }
-            TextButton({ repo.shared.value=emptyList() }) { Text("Vazgeç",color=muted) }
+            Column(Modifier.weight(1f)) { Line(if(first.size==1) first[0].name else L("${ready.size} öğe","${ready.size} item${if(ready.size==1) "" else "s"}")); Caption(L("Göndermek için bir cihaza dokun","Tap a device to send"),blue) }
+            TextButton({ repo.shared.value=emptyList() }) { Text(L("Vazgeç","Cancel"),color=muted) }
         }
         if(wide) {
             Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(28.dp),verticalAlignment=Alignment.Top) {

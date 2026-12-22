@@ -103,7 +103,7 @@ import androidx.lifecycle.compose.*
     val reading by repo.reading.collectAsStateWithLifecycle()
     BackHandler(!home && crowd==null) { if(state.stage==Stage.Done) repo.reset() else repo.cancel() }
     BackHandler(crowd==null && people.isNotEmpty()) { people=emptyList() }
-    BackHandler(crowd!=null) { if(crowd?.running==true) repo.files.notices.tryEmit("Gönderim sürüyor. Bitirmek için Durdur'a dokun.") else repo.group.close() }
+    BackHandler(crowd!=null) { if(crowd?.running==true) repo.files.notices.tryEmit(L("Gönderim sürüyor. Bitirmek için Durdur'a dokun.","Still sending. Tap Stop to finish.")) else repo.group.close() }
     Box(Modifier.fillMaxSize().background(night).systemBarsPadding()) {
         if(!ready) return@Box
         val conf=androidx.compose.ui.platform.LocalConfiguration.current
@@ -116,7 +116,7 @@ import androidx.lifecycle.compose.*
                 tab==7 && home -> NotePage(repo) { tab=0 }
                 tab==5 && (home || state.stage==Stage.Pick) -> Move(repo,state)
                 state.stage==Stage.Pick && !state.connected -> Share(repo,cfg,state) {}
-                state.stage==Stage.Pick && shared.isNotEmpty() -> Page { Caption(if(state.preparing) repo.preparation.collectAsState().value else "Bağlanıyor…") }
+                state.stage==Stage.Pick && shared.isNotEmpty() -> Page { Caption(if(state.preparing) repo.preparationText(repo.preparation.collectAsState().value) else L("Bağlanıyor…","Connecting…")) }
                 state.stage==Stage.Pick -> Picker(model,state)
                 !home -> Progress(state,repo) { tab=it }
                 tab==0 -> Share(repo,cfg,state,{ tab=7 },{ list -> if(shared.isEmpty()) people=list else { repo.group.start(list,shared); repo.shared.value=emptyList() } }) { tab=3 }

@@ -64,14 +64,14 @@ class GroupSend(private val port:GroupPort,private val scope:CoroutineScope,priv
                     var why=deliver(i,t.peer,ready)
                     // Kayıt eskimiş olabilir: yeniden bulup bir kez daha dene.
                     if(why==UNREACHED && !skipped) { port.drop(t.peer.id); why=deliver(i,t.peer,ready) }
-                    set(i) { if(why.isEmpty()) it.copy(leg=Leg.Done,progress=1f,note="") else it.copy(leg=Leg.Failed,note=if(skipped) "Atlandı" else why) }
+                    set(i) { if(why.isEmpty()) it.copy(leg=Leg.Done,progress=1f,note="") else it.copy(leg=Leg.Failed,note=if(skipped) L("Atlandı","Skipped") else why) }
                 } }
             } finally { if(state.value?.running==true) withContext(NonCancellable) { finish() } }
         }
     }
     private fun finish() {
         rows=emptyList()
-        state.update { g -> g?.copy(running=false,targets=g.targets.map { if(it.leg==Leg.Done || it.leg==Leg.Failed) it else it.copy(leg=Leg.Failed,note="Gönderilmedi") }) }
+        state.update { g -> g?.copy(running=false,targets=g.targets.map { if(it.leg==Leg.Done || it.leg==Leg.Failed) it else it.copy(leg=Leg.Failed,note=L("Gönderilmedi","Not sent")) }) }
         port.running(false)
     }
     private fun set(i:Int,f:(Target)->Target) = state.update { g -> g?.copy(targets=g.targets.mapIndexed { k,t -> if(k==i) f(t) else t }) }
@@ -83,10 +83,10 @@ class GroupSend(private val port:GroupPort,private val scope:CoroutineScope,priv
         var waited=0L
         var found:Peer?=null
         while(found==null) {
-            if(skipped) return "Atlandı"
+            if(skipped) return L("Atlandı","Skipped")
             val s=port.state
             if(s.peer==null && s.stage==Stage.Home && port.ready) found=s.peers.firstOrNull { it.id==peer.id }
-            if(found==null) { if(waited>200*tick) return "Yakında bulunamadı"; delay(tick); waited+=tick }
+            if(found==null) { if(waited>200*tick) return L("Yakında bulunamadı","Not found nearby"); delay(tick); waited+=tick }
         }
         rows=items
         port.link(found)
@@ -94,14 +94,14 @@ class GroupSend(private val port:GroupPort,private val scope:CoroutineScope,priv
         while(true) {
             val s=port.state
             when {
-                s.peer?.id!=peer.id -> { rows=emptyList(); return port.reason.ifEmpty { "Bağlantı koptu" } }
+                s.peer?.id!=peer.id -> { rows=emptyList(); return port.reason.ifEmpty { L("Bağlantı koptu","Connection lost") } }
                 s.stage==Stage.Done -> { delay(tick*3); rows=emptyList(); port.reset(); return "" }
-                s.stage==Stage.Waiting -> { asking+=tick; set(i) { it.copy(leg=Leg.Asking) }; if(asking>600*tick) { rows=emptyList(); port.cancel(); return "Cevap vermedi" } }
+                s.stage==Stage.Waiting -> { asking+=tick; set(i) { it.copy(leg=Leg.Asking) }; if(asking>600*tick) { rows=emptyList(); port.cancel(); return L("Cevap vermedi","No response") } }
                 s.stage==Stage.Active -> { lost=0; set(i) { it.copy(leg=Leg.Sending,progress=s.progress,note="") } }
-                s.stage==Stage.Lost -> { lost+=tick; set(i) { it.copy(leg=Leg.Linking,note="Yeniden bağlanıyor") }; if(lost>200*tick) { rows=emptyList(); port.reset(); return "Bağlantı koptu" } }
+                s.stage==Stage.Lost -> { lost+=tick; set(i) { it.copy(leg=Leg.Linking,note=L("Yeniden bağlanıyor","Reconnecting")) }; if(lost>200*tick) { rows=emptyList(); port.reset(); return L("Bağlantı koptu","Connection lost") } }
             }
             delay(tick)
         }
     }
-    companion object { const val UNREACHED="Bağlanılamadı" }
+    companion object { val UNREACHED get()=L("Bağlanılamadı","Couldn’t connect") }
 }
