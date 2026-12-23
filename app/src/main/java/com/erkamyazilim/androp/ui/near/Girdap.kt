@@ -328,7 +328,7 @@ private class GirdapScene {
             val size = (if (i%9==0) 1.7f else .8f)*sin(TAU*.5f*u)*(1+.25f*p)
             drawCircle(x,y,size,ink(if (i%13==0) Color.WHITE else 0xa5e4ff,alpha*.75f))
         }
-        if (s>0 && s<1 && android.os.Build.VERSION.SDK_INT>=29) {
+        if (probe!="sok" && s>0 && s<1 && android.os.Build.VERSION.SDK_INT>=29) {
             var v = 0
             val lit = alpha*.6f*sin(TAU*.5f*s)
             for (i in 0..3) for (j in 0..36) {

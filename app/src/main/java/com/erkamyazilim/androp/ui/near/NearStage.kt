@@ -14,6 +14,7 @@ import androidx.compose.ui.text.style.*
 import androidx.compose.ui.unit.*
 import kotlinx.coroutines.delay
 
+var probe=""
 /** İki telefon yaklaşınca açılan su girdabı; buluşma, onay ve aktarım aynı sahnede sürer. */
 @Composable fun NearStage(repo:TransferRepository,s:State,calm:Boolean,show:(Int)->Unit) {
     val now by repo.near.state.collectAsState()
@@ -39,14 +40,14 @@ import kotlinx.coroutines.delay
     val meet by animateFloatAsState(1f,tween(900,250,FastOutSlowInEasing),label="tanışma")
     Box(Modifier.fillMaxSize().alpha(veil)) {
         FullStage(when { s.stage==Stage.Done -> if(s.incoming) L("Alındı","Received") else L("Gönderildi","Sent"); else -> "" },
-            if(s.stage==Stage.Done) name else "",{ Girdap(faz,1f,s.progress,!s.incoming,kind,Modifier.fillMaxSize(),repo.haptic::beat) },::leave,
+            if(s.stage==Stage.Done) name else "",{ if(probe!="girdap") Girdap(faz,1f,s.progress,!s.incoming,kind,Modifier.fillMaxSize(),repo.haptic::beat) },::leave,
             middle={
                 if(s.stage==Stage.Active) Column(Modifier.align(Alignment.TopCenter).offset(y=maxHeight*.41f),horizontalAlignment=Alignment.CenterHorizontally) {
                     Text("%"+(s.progress*100).toInt(),style=title.copy(color=stageInk,fontSize=54.sp))
                     Text(when { s.full -> L("Yer bitti","Out of space"); s.paused -> L("Duraklatıldı","Paused"); s.speed>0 -> mb(s.speed.toLong())+L("/sn","/s"); else -> "" },color=stageInk,fontSize=17.sp,fontWeight=FontWeight.SemiBold)
                     Text(if(s.incoming) L("$name gönderiyor","From $name") else L("$name cihazına","To $name"),Modifier.padding(top=8.dp).widthIn(max=200.dp),color=stageMuted,fontSize=14.sp,maxLines=2,textAlign=TextAlign.Center)
                 }
-                if(s.stage!=Stage.Active && s.stage!=Stage.Done) Column(Modifier.align(Alignment.TopCenter).offset(y=maxHeight*.4f).graphicsLayer { alpha=meet; scaleX=.7f+.3f*meet; scaleY=scaleX }.padding(horizontal=30.dp),Arrangement.spacedBy(12.dp),Alignment.CenterHorizontally) {
+                if(probe!="yazi" && s.stage!=Stage.Active && s.stage!=Stage.Done) Column(Modifier.align(Alignment.TopCenter).offset(y=maxHeight*.4f).graphicsLayer { alpha=meet; scaleX=.7f+.3f*meet; scaleY=scaleX }.padding(horizontal=30.dp),Arrangement.spacedBy(12.dp),Alignment.CenterHorizontally) {
                     DeviceIcon(known ?: Peer("","A",0,""),88)
                     Text(name.ifEmpty { "Androp" },style=title.copy(color=stageInk,fontSize=27.sp),maxLines=2,textAlign=TextAlign.Center)
                     Text(when {
@@ -68,6 +69,7 @@ import kotlinx.coroutines.delay
                     StageButton(L("İptal","Cancel"),Modifier.weight(1f),false) { repo.cancel() }
                     StageButton(if(s.paused) L("Devam et","Resume") else L("Duraklat","Pause"),Modifier.weight(1f),s.paused) { repo.pause() }
                 }
+                s.stage==Stage.Home && s.peer==null && probe=="dugme" -> {}
                 s.stage==Stage.Home && s.peer==null -> StageButton(if(shared.isEmpty()) L("Dosya seç ve gönder","Choose files to send") else L("${shared.size} öğeyi gönder","Send ${shared.size} item${if(shared.size==1) "" else "s"}"),Modifier.fillMaxWidth(),enabled=p!=null) { p?.let(repo::choose) }
             }
         }

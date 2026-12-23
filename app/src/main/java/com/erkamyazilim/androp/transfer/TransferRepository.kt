@@ -646,8 +646,9 @@ fun TransferRepository.demo(mode:String) {
         }
         if(mode.startsWith("near")) {
             val p=Peer("demo","Galaxy Tab S10 FE",2,"demo"); val rows=listOf(Item("Tatil.jpg",48000000,"image"),Item("Köy.mp4",310000000,"video"),Item("Notlar.pdf",6000000,"file"))
-            demoTab.send(0)
-            when(mode) {
+            probe=mode.substringAfter("near-met-","")
+            demoTab.send(if(probe=="radar") 1 else 0)
+            when(if(mode.startsWith("near-met")) "near-met" else mode) {
                 "near" -> { state.value=State(peers=listOf(p)); for(i in 0..34) { near.demo("demo",i/34f,false); delay(70) }; near.demo("demo",1f,true) }
                 "near-met" -> { state.value=State(peers=listOf(p)); near.demo("demo",1f,true) }
                 "near-done" -> { near.demo("demo",1f,true); state.value=State(Stage.Done,p,items=rows,incoming=true,bytes=364000000,seconds=9) }
