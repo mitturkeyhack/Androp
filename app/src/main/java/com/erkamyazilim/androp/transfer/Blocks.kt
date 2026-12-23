@@ -91,16 +91,20 @@ internal class ReadAhead(private val scope:CoroutineScope,open:(String)->InputSt
     }
 }
 
-// Ana iş parçacığından sıraya alınır. Bekleyenin iptali yazmayı kesmez.
+// Ana iş parçacığından sıraya alınır. Bekleyenin iptali yazmayı kesmez; biten iş belleği bırakır.
 internal class WriteQueue(private val scope:CoroutineScope) {
-    private var tail:Job?=null
+    private val rows=ArrayDeque<suspend ()->Unit>()
+    private var worker:Job?=null
     fun add(run:suspend ()->Unit) {
-        val before=tail
-        val job=scope.launch(start=CoroutineStart.LAZY) { before?.join(); run() }
-        tail=job
+        rows.addLast(run)
+        if(worker!=null) return
+        val job=scope.launch(start=CoroutineStart.LAZY) {
+            try { while(rows.isNotEmpty()) rows.removeFirst()() } finally { worker=null }
+        }
+        worker=job
         job.start()
     }
-    suspend fun drain() { tail?.join() }
+    suspend fun drain() { while(true) (worker ?: return).join() }
 }
 
 internal class Written(start:Long) {

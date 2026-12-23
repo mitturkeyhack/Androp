@@ -497,7 +497,7 @@ class TransferRepository(val app:Androp) {
     private fun flushLater() {
         val d=disk
         writes.add {
-            try { flush(d) } catch(e:Exception) { if(d===disk) fail() }
+            try { if(!d.discard && !d.failed) flush(d) } catch(e:Exception) { if(d===disk && !outOfSpace(e)) fail() }
         }
     }
     private suspend fun <T> whenRoom(d:Disk,bytes:Int,write:suspend ()->T):T {
