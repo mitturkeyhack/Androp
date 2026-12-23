@@ -405,7 +405,7 @@ class TransferRepository(val app:Androp) {
                 active=payload.id
                 engine.send(Message("fileMeta",transfer,payloadId=payload.id,itemId=row.id,partName=row.parts[part],
                     total=length.toLong(),finalPart=endPart))
-                if(endpoint==CABLE) cable.send(payload.id,bytes) else engine.sendFile(endpoint,payload)
+                if(endpoint==CABLE) cable.send(payload.id,bytes) else engine.sendFile(endpoint,payload,bytes.size)
             } catch(e:CancellationException) { throw e } catch(e:Exception) { fail() }
         }
     }
