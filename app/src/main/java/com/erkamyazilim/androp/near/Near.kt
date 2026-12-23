@@ -52,7 +52,10 @@ class Near(private val repo:TransferRepository) {
         v.startAdvertising(AdvertiseSettings.Builder().setAdvertiseMode(AdvertiseSettings.ADVERTISE_MODE_LOW_LATENCY).setTxPowerLevel(AdvertiseSettings.ADVERTISE_TX_POWER_LOW).setConnectable(false).build(),
             AdvertiseData.Builder().addManufacturerData(MAKER,byteArrayOf(65,78)+repo.config.id.padEnd(8).toByteArray().copyOf(8)+to.padEnd(8).toByteArray().copyOf(8)).build(),voice)
     }
-    private val voice=object:AdvertiseCallback() {}
+    private val voice=object:AdvertiseCallback() {
+        // Yayın yeri doluysa boşalınca yeniden dener; o arada öbür telefonun yayını yine duyulur.
+        override fun onStartFailure(code:Int) { if(code!=ADVERTISE_FAILED_ALREADY_STARTED && code!=ADVERTISE_FAILED_FEATURE_UNSUPPORTED) repo.scope.launch(Dispatchers.Main) { delay(4000); if(running) runCatching { announce(greeted) } } }
+    }
     private val heard=object:ScanCallback() {
         // Android taramayı geri çevirirse yayın da kapanır, bir süre sonra yeniden denenir.
         override fun onScanFailed(code:Int) { repo.scope.launch(Dispatchers.Main) { if(running) { stop(); delay(30000); repo.scan() } } }

@@ -115,7 +115,8 @@ private val audio get()=if(sdk>=33) android.Manifest.permission.READ_MEDIA_AUDIO
         var reload by remember { mutableIntStateOf(0) }
         val groups by produceState<List<List<Item>>?>(null,s.peer!!.id,reload) {
             value=withContext(Dispatchers.IO) {
-                with(repo.app) { listOf(apps(),media("image")+media("video"),if(has(this,audio)) music() else emptyList(),if(has(this,android.Manifest.permission.READ_CONTACTS)) contacts() else emptyList(),documents()) }
+                fun safe(load:()->List<Item>)=runCatching(load).getOrDefault(emptyList())
+                with(repo.app) { listOf(safe { apps() },safe { media("image")+media("video") },if(has(this,audio)) safe { music() } else emptyList(),if(has(this,android.Manifest.permission.READ_CONTACTS)) safe { contacts() } else emptyList(),safe { documents() }) }
             }
         }
         var selected by remember { mutableStateOf(setOf(0,1,2,3,4)) }

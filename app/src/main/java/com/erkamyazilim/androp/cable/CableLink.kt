@@ -73,7 +73,9 @@ class CableLink(private val repo:TransferRepository) {
     }
     private fun begin() { val r=room.value; if(r.ready && r.old==true && r.peer!=null) repo.chooseCable(r.peer) }
 
-    fun join() { val w=wire ?: return; salt=ByteArray(16).also(SecureRandom()::nextBytes); w.send(JOIN,salt) }
+    /** Takılı cihaz, konuşulan cihaz mı? Kopan aktarım başka telefona gitmesin. */
+    private fun same()=room.value.peer?.id.let { it!=null && it==repo.current.peer?.id }
+    fun join() { val w=wire ?: return; if(!same()) return; salt=ByteArray(16).also(SecureRandom()::nextBytes); w.send(JOIN,salt) }
     fun leave() { if(!leaving) wire?.send(LEAVE) }
     fun text(json:String) { wire?.send(TEXT,json.encodeToByteArray()) }
     suspend fun send(id:Long,bytes:ByteArray)=withContext(Dispatchers.IO) {
@@ -115,7 +117,7 @@ class CableLink(private val repo:TransferRepository) {
                     // Yalnızca bekleyen isteğin yanıtı, bir kez.
                     if(salt.size==16 && all.size==32 && all.copyOf(16).contentEquals(salt)) {
                         val own=salt; salt=ByteArray(0)
-                        if(!repo.current.connected) { room.value.peer?.let(repo::adopt); if(repo.current.peer?.endpoint==CABLE) { repo.engine.link=code(own,all.copyOfRange(16,32)); repo.connected(CABLE) } }
+                        if(!repo.current.connected) { room.value.peer?.let(repo::adopt); if(repo.current.peer?.endpoint==CABLE && same()) { repo.engine.link=code(own,all.copyOfRange(16,32)); repo.connected(CABLE) } }
                     }
                 } }
                 // Öteki cihaz "yeni telefon" oldu: bu cihaz eskiyse bağlanmayı yeniden dener.
