@@ -47,6 +47,17 @@ class TransferRepository(val app:Androp) {
     private val checkpoints=Checkpoints(app)
     private var reader=ReadAhead(scope) { app.input(it) }
     internal var limit=blockLimit()
+    internal var level=1
+    private var hello=CompletableDeferred<Int>()
+    private var modern=false
+    private var hashing:Job?=null
+    private var hashes=emptyMap<String,CompletableDeferred<String>>()
+    private var answer:CompletableDeferred<Map<String,String>>?=null
+    private var pack=emptyList<Item>()
+    private val finishedHashes=mutableMapOf<String,String>()
+    private var fullSha=""
+    internal var packs=0
+        private set
     private var theirs=0
     private var block=BLOCK
     private var sentAt=0L
@@ -102,11 +113,13 @@ class TransferRepository(val app:Androp) {
     val estimate=MutableStateFlow<List<String>?>(null)
     val preparation=MutableStateFlow("")
     fun preparationText(progress:String)=L("Hazırlanıyor…","Preparing…")+progress
-    suspend fun prepare(items:List<Item>):List<Item> {
+    suspend fun prepare(items:List<Item>,quick:Boolean=false):List<Item> {
         preparation.value=""
         val measurement=meter
         val before=SystemClock.elapsedRealtime()
-        val rows=app.prepare(items) { preparation.value=" $it/${items.size}" }
+        val rows=withContext(Dispatchers.IO) {
+            prepareReadable(items,{ preparation.value=" $it/${items.size}" },{ if(quick) app.sample(it) else null }) { app.input(it) }
+        }
         runCatching { measurement?.prepared(SystemClock.elapsedRealtime()-before) }
         val lost=items.size-rows.size
         if(lost>0) {
@@ -207,9 +220,12 @@ class TransferRepository(val app:Androp) {
         retry?.cancel()
         current=current.copy(connected=true)
         scan()
-        engine.send(Message("hello",name=config.name,color=config.color,deviceId=config.id,block=limit,
+        engine.send(Message("hello",level=level,name=config.name,color=config.color,deviceId=config.id,block=limit,
             proof=if(current.incoming) "" else proof(config.keys[current.peer?.id].orEmpty(),engine.link,config.id)))
-        if(current.stage==Stage.Lost && !current.incoming) offer()
+        if(current.stage==Stage.Lost && !current.incoming) sending=scope.launch {
+            negotiate()
+            if(!modern && hashes.isNotEmpty()) fail() else offer()
+        }
         else if(current.stage==Stage.Pick) {
             val rows=group.rows.ifEmpty { shared.value }
             if(rows.isEmpty()) query() else send(rows)
@@ -222,13 +238,50 @@ class TransferRepository(val app:Androp) {
         if(current.connected && current.stage==Stage.Pick)
             names.chunked(80).forEach { engine.send(Message("pkgQuery",packages=it)) }
     }
+    private suspend fun negotiate() {
+        val remote=withTimeoutOrNull(1500) { hello.await() } ?: 0
+        modern=level>=1 && remote>=1
+    }
+    private fun startHashes(rows:List<Item>) {
+        if(rows.isEmpty()) return
+        val pending=rows.associate { it.id to CompletableDeferred<String>() }
+        hashes=pending
+        hashing=scope.launch {
+            try {
+                withContext(Dispatchers.IO) {
+                    val buf=ByteArray(65536)
+                    for(row in rows) pending.getValue(row.id).complete(digest(row,buf) { app.input(it) }.sha256)
+                }
+            } catch(e:CancellationException) { throw e } catch(_:Exception) { fail() }
+        }
+    }
+    private suspend fun duplicates(rows:List<Item>):List<Item> {
+        val ids=withContext(Dispatchers.IO) {
+            rows.filter { it.kind!="app" && it.sha256.isEmpty() && it.note.isEmpty() && received.candidate(it) }.map { it.id }
+        }
+        val info=if(ids.isEmpty()) emptyMap() else {
+            val reply=CompletableDeferred<Map<String,String>>()
+            answer=reply
+            engine.send(Message("hashQuery",transfer,skip=ids))
+            reply.await().also { if(it.keys!=ids.toSet() || it.values.any { h -> !h.matches(hashFormat) }) error("özet") }
+        }
+        return withContext(Dispatchers.IO) {
+            rows.filter { row ->
+                val checked=info[row.id]?.let { row.copy(sha256=it) } ?: row
+                (checked.kind=="app" || checked.sha256.isNotEmpty()) && received.has(checked)
+            }
+        }
+    }
     fun send(items:List<Item>) {
         if(!current.connected || items.isEmpty()) return
         if(current.preparing) return
         current=current.copy(preparing=true)
         sending=scope.launch {
             try {
-                val rows=if(items.all { it.kind=="app" || it.sha256.isNotEmpty() }) items else prepare(items)
+                negotiate()
+                val quick=modern && !group.active
+                val clean=items.map { it.copy(mark="") }
+                val rows=if(clean.all { it.kind=="app" || it.sha256.isNotEmpty() }) clean else prepare(clean,quick)
                 if(rows.isEmpty()) {
                     shared.value=emptyList()
                     current=current.copy(preparing=false)
@@ -239,6 +292,7 @@ class TransferRepository(val app:Androp) {
                 shared.value=emptyList()
                 current=current.copy(stage=Stage.Waiting,items=manifest,preparing=false)
                 offer()
+                startHashes(manifest.filter { it.mark.isNotEmpty() })
             } catch(e:CancellationException) { throw e } catch(e:Exception) { fail() }
         }
     }
@@ -250,9 +304,20 @@ class TransferRepository(val app:Androp) {
         if(m.type!="hello" && current.incoming && !current.verified && (gated || proofNeeded && current.stage==Stage.Lost)) { if(current.stage==Stage.Lost) reset(true) else cancel(); return }
         when(m.type) {
             "hello" -> if(m.deviceId!=peer.id) reset() else {
+                if(hello.isCompleted) return
+                if(current.incoming) modern=level>=1 && m.level>=1
                 theirs=m.block
+                hello.complete(m.level)
                 if(current.incoming) current=current.copy(verified=proven(config.trusted[peer.id]?.key.orEmpty(),engine.link,peer.id,m.proof))
             }
+            "hashQuery" -> if(modern && !current.incoming && current.stage==Stage.Waiting && transfer==m.transferId) {
+                if(sending?.isActive==true || m.skip.size>hashes.size || m.skip.any { it !in hashes }) return fail()
+                sending=scope.launch {
+                    val info=m.skip.associateWith { hashes.getValue(it).await() }
+                    engine.send(Message("hashInfo",transfer,hashes=info))
+                }
+            }
+            "hashInfo" -> if(modern && current.incoming && transfer==m.transferId) answer?.complete(m.hashes)
             "pkgQuery" -> if(current.incoming && current.stage==Stage.Home && m.packages.size<=80)
                 engine.send(Message("pkgInfo",pkg=m.packages.associateWith { app.version(it) }))
             "pkgInfo" -> if(current.stage==Stage.Pick) current=current.copy(versions=current.versions+m.pkg)
@@ -272,8 +337,8 @@ class TransferRepository(val app:Androp) {
                     }
                     return
                 }
-                if(current.stage!=Stage.Home || m.items.isEmpty() || m.items.any {
-                    it.size<0 || it.kind !in kinds || (it.kind!="app" && !it.sha256.matches(hashFormat)) || (it.kind!="app" && it.apkParts.isNotEmpty())
+                if(current.stage!=Stage.Home || manifest.isNotEmpty() || m.items.isEmpty() || m.items.any {
+                    it.size<0 || it.kind !in kinds || (it.kind!="app" && !it.sha256.matches(hashFormat) && !(modern && it.sha256.isEmpty() && it.mark.matches(hashFormat))) || (it.kind!="app" && it.apkParts.isNotEmpty())
                 } || m.items.distinctBy { it.id }.size!=m.items.size) return fail()
                 timeout?.cancel()
                 transfer=m.transferId
@@ -281,7 +346,10 @@ class TransferRepository(val app:Androp) {
                 if(manifest.any { it.note.isNotEmpty() && (it.kind!="file" || it.size>NOTE_LIMIT || it.note.length>200) }) return fail()
                 sending=scope.launch {
                     writes.drain()
-                    val skip=withContext(Dispatchers.IO) { manifest.filter(received::has) }
+                    val skip=try { duplicates(manifest) }
+                    catch(e:CancellationException) { throw e }
+                    catch(_:Exception) { fail(); return@launch }
+                    answer=null
                     current=current.copy(stage=Stage.Offer,items=manifest-skip.toSet(),skipped=skip)
                     val held=withContext(Dispatchers.IO) { checkpoints.held(current.items) }
                     if(current.total-held>room()) { warn(R.string.space); cancel(); return@launch }
@@ -300,6 +368,13 @@ class TransferRepository(val app:Androp) {
             "accept" -> if(!current.incoming && transfer==m.transferId && current.stage in listOf(Stage.Waiting,Stage.Lost)) {
                 val skipped=m.skip.toSet()
                 current=current.copy(paused=m.paused,items=manifest.filterNot { it.id in skipped },skipped=manifest.filter { it.id in skipped })
+                val completed=m.completed.toSet()
+                if(current.items.take(completed.size).map { it.id }.toSet()!=completed || !completed.containsAll(saved)) return fail()
+                val recovered=current.items.take(completed.size).filterNot { it.id in saved }
+                if(recovered.any { it.id in hashes && it.id !in finishedHashes }) return fail()
+                if(recovered.isNotEmpty()) data.record(recovered.map {
+                    Record(it.copy(sha256=finishedHashes[it.id] ?: it.sha256),emptyList(),peer.name,direction="sent",sources=it.sources)
+                })
                 saved.addAll(m.completed)
                 if(m.key.length==64) data.change { it.copy(keys=it.keys+(peer.id to m.key)) }
                 begin()
@@ -315,10 +390,20 @@ class TransferRepository(val app:Androp) {
                 current=current.copy(safe=offset,bytes=offset)
                 next()
             }
-            "fileMeta" -> if(current.stage==Stage.Active && transfer==m.transferId && current.incoming && requested && active==null &&
-                m.itemId==item?.id && m.partName==item?.parts?.getOrNull(part)) {
+            "fileMeta" -> if(current.stage==Stage.Active && transfer==m.transferId && current.incoming && requested && active==null) {
+                if(m.itemId!=item?.id || m.partName!=item?.parts?.getOrNull(part)) return fail()
                 val row=item ?: return
-                if(part==0) remaining=row.size-position
+                pack=emptyList()
+                fullSha=""
+                if(m.pack.isNotEmpty()) {
+                    if(!modern || part!=0 || position!=0L) return fail()
+                    pack=runCatching { m.checkedPack(current.items,index,minOf(limit,theirs)) }.getOrElse { return fail() }
+                    packs++
+                } else if(m.finalPart && row.kind!="app" && row.sha256.isEmpty()) {
+                    if(!modern || !m.sha.matches(hashFormat)) return fail()
+                    fullSha=m.sha
+                }
+                if(pack.isNotEmpty()) remaining=m.total else if(part==0) remaining=row.size-position
                 if(m.total !in 0..MAX_BLOCK.toLong() || m.total>remaining || (!m.finalPart && m.total==0L) ||
                     (m.finalPart && part==row.parts.lastIndex && m.total!=remaining)) return fail()
                 expected=m.total
@@ -329,7 +414,10 @@ class TransferRepository(val app:Androp) {
             "ack" -> if(!current.incoming && current.stage==Stage.Active && transfer==m.transferId && active==m.payloadId && m.total==expected) {
                 runCatching { meter?.part(m.total) }
                 if(theirs>0 && !endPart) block=nextBlock(block,SystemClock.elapsedRealtime()-sentAt,minOf(limit,theirs))
-                advance(m.total)
+                if(pack.isEmpty()) advance(m.total) else {
+                    data.record(pack.map { Record(it,emptyList(),peer.name,direction="sent",sources=it.sources) })
+                    advancePack(pack)
+                }
             }
             "done" -> if(current.incoming && current.stage==Stage.Active && transfer==m.transferId && item==null) {
                 engine.send(Message("finished",transfer))
@@ -448,9 +536,14 @@ class TransferRepository(val app:Androp) {
                 // Eski sürüm yalnızca 4 MiB'lık parça kabul eder.
                 val source=reader; val size=if(theirs>0) block.coerceAtMost(minOf(limit,theirs)) else BLOCK
                 val measurement=meter
-                val (bytes,final)=source.take(path,at,size,if(theirs>0) minOf(limit,theirs) else BLOCK) {
+                pack=if(modern && part==0 && at==0L) packRows(current.items,index,minOf(limit,theirs)) else emptyList()
+                val body=if(pack.isEmpty()) null else withContext(Dispatchers.IO) { app.combine(pack) }
+                if(body==null) pack=emptyList() else packs++
+                val (bytes,final)=if(body!=null) body to true else source.take(path,at,size,if(theirs>0) minOf(limit,theirs) else BLOCK) {
                     runCatching { measurement?.read(it) }
                 }
+                fullSha=if(final) hashes[row.id]?.await().orEmpty() else ""
+                if(fullSha.isNotEmpty()) finishedHashes[row.id]=fullSha
                 readingBlock=false
                 val length=bytes.size
                 sentAt=SystemClock.elapsedRealtime()
@@ -459,7 +552,7 @@ class TransferRepository(val app:Androp) {
                 val payload=Payload.fromStream(java.io.ByteArrayInputStream(bytes))
                 active=payload.id
                 engine.send(Message("fileMeta",transfer,payloadId=payload.id,itemId=row.id,partName=row.parts[part],
-                    total=length.toLong(),finalPart=endPart))
+                    total=length.toLong(),finalPart=endPart,sha=fullSha,pack=pack.slices()))
                 runCatching { measurement?.sending() }
                 if(endpoint==CABLE) cable.send(payload.id,bytes) else engine.sendFile(endpoint,payload)
             } catch(e:CancellationException) { throw e } catch(e:Exception) { fail() }
@@ -530,8 +623,12 @@ class TransferRepository(val app:Androp) {
         val bytes=buffer ?: return
         buffer=null
         success=null
-        if(bytes.size.toLong()!=expected) return lost(current.peer!!.endpoint)
-        val row=item!!
+        if(bytes.size.toLong()!=expected) {
+            if(pack.isNotEmpty()) return fail()
+            return lost(current.peer!!.endpoint)
+        }
+        if(pack.isNotEmpty()) return savePack(pack,bytes,id)
+        val row=resolved(item!!)
         val name=row.parts[part]
         val d=disk
         val at=position
@@ -632,8 +729,86 @@ class TransferRepository(val app:Androp) {
             }
         }
     }
+    private fun resolved(row:Item)=if(fullSha.isEmpty()) row else row.copy(sha256=fullSha)
+    private fun advancePack(rows:List<Item>) {
+        active=null
+        incomingId=null
+        pack=emptyList()
+        for(row in rows) {
+            saved.add(row.id)
+            offset+=row.size
+            index++
+        }
+        current=current.copy(bytes=offset,safe=offset)
+        speed()
+        haptic.play("file")
+    }
+    private fun savePack(rows:List<Item>,bytes:ByteArray,id:Long) {
+        val d=disk
+        val peer=current.peer!!.name
+        writes.add {
+            if(d!==disk) return@add
+            val records=mutableListOf<Record>()
+            val starts=rows.runningFold(0) { pos,row -> pos+row.size.toInt() }
+            val temp=arrayOfNulls<String>(rows.size)
+            val result=runCatching {
+                withContext(Dispatchers.IO) {
+                    for((i,row) in rows.withIndex()) {
+                        val digest=java.security.MessageDigest.getInstance("SHA-256")
+                        digest.update(bytes,starts[i],row.size.toInt())
+                        check(digest.digest().joinToString("") { "%02x".format(it) }==row.sha256)
+                    }
+                }
+                for(batch in rows.indices.chunked(4)) {
+                    check(d===disk)
+                    whenRoom(d,starts[batch.last()+1]-starts[batch.first()]) {
+                        coroutineScope {
+                            batch.map { i -> async(Dispatchers.IO) {
+                                val path=temp[i] ?: app.createPart(uuid()+".part").also { temp[i]=it }
+                                app.contentResolver.openFileDescriptor(Uri.parse(path),"rwt")!!.let { fd ->
+                                    android.os.ParcelFileDescriptor.AutoCloseOutputStream(fd).use { out ->
+                                        beforeWrite?.invoke()
+                                        out.write(bytes,starts[i],rows[i].size.toInt())
+                                        out.fd.sync()
+                                    }
+                                }
+                            } }.awaitAll()
+                        }
+                    }
+                    // Kopmada tamamlananlar listenin başında kalsın.
+                    for(i in batch) {
+                        check(d===disk)
+                        val row=rows[i]
+                        val path=whenRoom(d,0) {
+                            withContext(Dispatchers.IO) { app.publish(temp[i]!!,row.name,row.folder,row.time) }
+                        }
+                        temp[i]=null
+                        records.add(Record(row,listOf(path),peer,direction="received"))
+                    }
+                }
+            }
+            withContext(Dispatchers.IO) {
+                temp.filterNotNull().forEach { app.erase(it) }
+            }
+            if(records.isNotEmpty()) {
+                runCatching {
+                    whenRoom(d,0) { withContext(Dispatchers.IO) { received.addAll(records) } }
+                }
+                data.record(records)
+            }
+            if(d!==disk) return@add
+            if(records.isNotEmpty()) advancePack(rows.take(records.size))
+            requested=false
+            if(result.isFailure) {
+                if(current.stage!=Stage.Lost || !outOfSpace(result.exceptionOrNull())) fail()
+            } else if(current.stage==Stage.Active) {
+                engine.send(Message("ack",transfer,total=bytes.size.toLong(),payloadId=id))
+                request()
+            }
+        }
+    }
     private fun advance(size:Long,pending:Boolean=false) {
-        val row=item ?: return
+        val row=resolved(item ?: return)
         active=null
         incomingId=null
         if(current.incoming) remaining-=size
@@ -653,15 +828,19 @@ class TransferRepository(val app:Androp) {
             haptic.play("file")
         }
         current=current.copy(bytes=offset,safe=if(pending) current.safe else offset)
+        speed()
+        val pct=(current.progress*10).toInt()
+        val now=SystemClock.elapsedRealtime()
+        if(pct>step && now-buzz>=400) { haptic.play("progress"); buzz=now }
+        step=pct
+    }
+    private fun speed() {
         val now=SystemClock.elapsedRealtime()
         if(now-last>=250 && offset>=previous) {
             current=current.copy(speed=(offset-previous)*1000.0/(now-last),seconds=(now-start)/1000)
             previous=offset
             last=now
         }
-        val pct=(current.progress*10).toInt()
-        if(pct>step && now-buzz>=400) { haptic.play("progress"); buzz=now }
-        step=pct
     }
     private fun finish() {
         current=current.copy(stage=Stage.Done,bytes=current.total,seconds=((SystemClock.elapsedRealtime()-start)/1000).coerceAtLeast(1))
@@ -675,6 +854,8 @@ class TransferRepository(val app:Androp) {
         if(current.peer?.endpoint!=id || current.stage==Stage.Done) return
         if(current.stage==Stage.Lost && !current.connected) return
         resetMeter()
+        hello=CompletableDeferred()
+        modern=false
         if(current.incoming && current.stage==Stage.Active) flushLater()
         if(current.stage !in listOf(Stage.Active,Stage.Lost)) { ending=L("Bağlanılamadı","Couldn’t connect"); warn(if(current.stage==Stage.Pick && !current.connected) R.string.connection_failed else R.string.disconnected); reset(); return }
         engine.fragments.clear()
@@ -721,6 +902,17 @@ class TransferRepository(val app:Androp) {
         resetMeter()
         if(!foreground && !group.active && current.stage in listOf(Stage.Active,Stage.Lost)) permitted=false
         freshReader()
+        hashing?.cancel()
+        hashes.values.forEach { it.cancel() }
+        hashes=emptyMap()
+        finishedHashes.clear()
+        answer?.cancel()
+        answer=null
+        hello=CompletableDeferred()
+        modern=false
+        pack=emptyList()
+        fullSha=""
+        packs=0
         theirs=0
         block=BLOCK
         gated=false; proofNeeded=false

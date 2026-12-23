@@ -104,6 +104,87 @@ suspend fun Androp.selfTest():String {
             cut()
         } finally { b.beforeWrite=null; release.complete(Unit) }
     }
+    step("küçük dosyalar") {
+        val prefix=uuid()
+        val rows=withContext(Dispatchers.IO) {
+            (0 until 300).map { i ->
+                make("$prefix-$i.bin",if(i==0) 0 else (1+i%200)*1024)
+                    .copy(folder=if(i in 0..1) "Okul/$i" else "")
+            }
+        }
+        join(rows); wait("teklif") { b.current.stage==Stage.Offer }
+        val start=SystemClock.elapsedRealtime()
+        b.accept(false)
+        wait("ilk paket") { b.current.safe>=b.current.total/3 }
+        interruptWrite {
+            a.engine.loop=null; b.engine.loop=null
+            a.lost("uç-b"); b.lost("uç-a")
+            link(26)
+            a.engine.loop=b; b.engine.loop=a
+            b.connected("uç-a"); a.connected("uç-b")
+        }
+        wait("bitiş",180000) { a.current.stage==Stage.Done && b.current.stage==Stage.Done }
+        val ms=SystemClock.elapsedRealtime()-start
+        check(a.packs>0 && b.packs>0)
+        for(direction in listOf("sent","received")) {
+            val records=data.history.value.filter { it.direction==direction && it.item.name.startsWith(prefix) }
+            check(records.size==300 && records.map { it.item.name }.toSet()==rows.map { it.name }.toSet())
+        }
+        check(rows.all { same(it.name) })
+        "$ms ms"
+    }
+    step("beklemesiz teklif") {
+        val row=withContext(Dispatchers.IO) { make("s-mark.bin",150*MIB) }
+        suspend fun offer() {
+            join(listOf(row))
+            wait("teklif") { b.current.stage==Stage.Offer }
+            val sent=a.current.items.single()
+            check(sent.sha256.isEmpty() && sent.mark.length==64)
+        }
+        offer()
+        b.accept(false)
+        wait("bitiş") { a.current.stage==Stage.Done && b.current.stage==Stage.Done }
+        val hash=withContext(Dispatchers.IO) { input(row.sources.single()).use(::sha) }
+        check(same(row.name) && last(row.name).item.sha256==hash)
+        check(data.history.value.first { it.direction=="sent" && it.item.name==row.name }.item.sha256==hash)
+        offer()
+        check(b.current.skipped.size==1)
+        b.cancel(); wait("ret") { a.current.stage==Stage.Home }
+        withContext(Dispatchers.IO) {
+            java.io.RandomAccessFile(File(dir,row.name),"rw").use {
+                val at=row.size/2
+                it.seek(at)
+                val value=it.read()
+                it.seek(at)
+                it.write(value xor 1)
+            }
+        }
+        offer()
+        check(b.current.items.size==1 && b.current.skipped.isEmpty())
+        b.cancel(); wait("ret") { a.current.stage==Stage.Home }
+        "tam özetle ayırt edildi"
+    }
+    step("eski sürüm") {
+        a.level=0
+        try {
+            for((sender,receiver) in listOf(a to b,b to a)) {
+                val rows=withContext(Dispatchers.IO) {
+                    listOf(100,200,65*MIB).map { make("s-eski-${sender.level}-$it.bin",it) }
+                }
+                a.reset(); b.reset(); delay(100); link(27)
+                sender.shared.value=rows
+                sender.state.value=State(Stage.Pick,Peer("uç-b","B",0,me))
+                receiver.state.value=State(peer=Peer("uç-a","A",0,me),incoming=true)
+                receiver.connected("uç-a"); sender.connected("uç-b")
+                wait("teklif") { receiver.current.stage==Stage.Offer }
+                check(receiver.current.items.size==3 && receiver.current.items.all { it.mark.isEmpty() && it.sha256.length==64 })
+                receiver.accept(false)
+                wait("bitiş") { a.current.stage==Stage.Done && b.current.stage==Stage.Done }
+                check(a.packs==0 && b.packs==0 && rows.all { same(it.name) })
+            }
+        } finally { a.level=1 }
+        "iki yön"
+    }
     step("yazarken üç kopma") {
         val row=withContext(Dispatchers.IO) { prepare(listOf(make("s-uc.bin",160_000_000))) }
         join(row); wait("teklif") { b.current.stage==Stage.Offer }; b.accept(false)

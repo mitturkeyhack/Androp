@@ -17,10 +17,13 @@ data class Item(
     // Eski sürümler bu iki alanı yok sayar: metin .txt dosyası, klasör düz dosya listesi olarak iner.
     val folder:String="", val note:String="",
     /** Dosyanın özgün tarihi (ms); bilinmiyorsa 0. */
-    val time:Long=0
+    val time:Long=0,val mark:String=""
 ) {
     val parts get() = apkParts.ifEmpty { listOf(name) }
 }
+
+@Serializable
+data class Slice(val id:String="",val size:Long=0)
 
 @Serializable
 data class Message(
@@ -32,7 +35,8 @@ data class Message(
     /** Alabildiği en büyük parça; 0 ise eski sürüm. */
     val block:Int=0,
     /** Güven kanıtı ve güvenilince verilen anahtar. */
-    val proof:String="",val key:String=""
+    val proof:String="",val key:String="",val level:Int=0,val sha:String="",
+    val hashes:Map<String,String> = emptyMap(),val pack:List<Slice> = emptyList()
 )
 
 data class Peer(val endpoint:String,val name:String,val color:Int,val id:String)

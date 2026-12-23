@@ -125,3 +125,36 @@ internal class Written(start:Long) {
     }
     fun hash()=digest?.digest()?.joinToString("") { "%02x".format(it) }
 }
+
+internal const val MIB=1048576
+internal val Item.checkpoint get()=sha256.ifEmpty { if(mark.isEmpty()) "" else "m:"+mark }
+
+internal fun fingerprint(size:Long,time:Long,read:(Long,ByteArray)->Unit):String {
+    val digest=MessageDigest.getInstance("SHA-256")
+    fun number(n:Long)=digest.update(java.nio.ByteBuffer.allocate(8).putLong(n).array())
+    number(size)
+    val buf=ByteArray(MIB)
+    for(at in longArrayOf(0,(size-MIB)/2,size-MIB)) {
+        read(at,buf)
+        digest.update(buf)
+    }
+    number(time)
+    return digest.digest().joinToString("") { "%02x".format(it) }
+}
+
+internal fun packRows(rows:List<Item>,index:Int,limit:Int,count:Int=256):List<Item> {
+    var left=minOf(8*MIB,limit).toLong()
+    val result=rows.asSequence().drop(index).take(count.coerceAtMost(256)).takeWhile {
+        if(it.kind=="app" || it.note.isNotEmpty() || it.size !in 0L..MIB.toLong() || it.sha256.isEmpty()) false
+        else { left-=it.size; left>=0 }
+    }.toList()
+    return if(result.size<2) emptyList() else result
+}
+internal fun List<Item>.slices()=map { Slice(it.id,it.size) }
+
+internal fun Message.checkedPack(rows:List<Item>,index:Int,limit:Int):List<Item> {
+    require(finalPart && pack.size in 2..256)
+    val batch=packRows(rows,index,limit,pack.size)
+    require(batch.slices()==pack && total==batch.sumOf { it.size })
+    return batch
+}
