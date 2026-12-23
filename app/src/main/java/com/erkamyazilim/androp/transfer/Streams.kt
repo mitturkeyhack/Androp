@@ -177,7 +177,7 @@ internal fun Androp.combine(rows:List<Item>):ByteArray?=runCatching {
     bytes
 }.getOrNull()
 
-internal suspend fun prepareFast(rows:List<Item>,step:(Int)->Unit,stat:(String)->Long,open:(String)->InputStream)=coroutineScope {
+internal suspend fun prepareFast(rows:List<Item>,step:(Int)->Unit,stat:(String)->Long,stamp:(String)->String={ "" },open:(String)->InputStream)=coroutineScope {
     val next=java.util.concurrent.atomic.AtomicInteger()
     var done=0
     val result=arrayOfNulls<Item>(rows.size)
@@ -200,7 +200,7 @@ internal suspend fun prepareFast(rows:List<Item>,step:(Int)->Unit,stat:(String)-
                             when {
                                 size<0 -> digest(row,buf,open)
                                 row.sha256.isNotEmpty() -> row.copy(size=size)
-                                else -> row.copy(size=size,mark=row.metadataMark(size))
+                                else -> row.copy(size=size,mark=row.metadataMark(size,stamp(path)))
                             }
                         }
                     }
@@ -212,4 +212,6 @@ internal suspend fun prepareFast(rows:List<Item>,step:(Int)->Unit,stat:(String)-
     result.filterNotNull()
 }
 
+/** Dosya yerinde değişirse eski yarım kopya sürdürülmesin. */
+internal fun Androp.sourceStamp(path:String)=runCatching { contentResolver.openFileDescriptor(Uri.parse(path),"r")!!.use { android.system.Os.fstat(it.fileDescriptor).st_mtime.toString() } }.getOrDefault("")
 internal fun Androp.sourceSize(path:String)=contentResolver.openFileDescriptor(Uri.parse(path),"r")!!.use { it.statSize }

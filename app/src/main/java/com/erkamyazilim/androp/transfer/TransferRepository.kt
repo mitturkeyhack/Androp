@@ -50,6 +50,9 @@ class TransferRepository(val app:Androp) {
     internal var level=2
     private var late=false
     private var requiresTwo=false
+    private var queried=false
+    /** Grup gönderiminde eski sürümler için bir kez hesaplanan tam özetler. */
+    private var grouped=emptyList<Item>() to emptyList<Item>()
     internal var batches=0
     private var window=-1
     private val jobs=mutableMapOf<String,Deferred<String>>()
@@ -128,7 +131,7 @@ class TransferRepository(val app:Androp) {
         val measurement=meter
         val before=SystemClock.elapsedRealtime()
         val rows=withContext(Dispatchers.IO) {
-            if(fast) prepareFast(items,{ preparation.value=" $it/${items.size}" },app::sourceSize,app::input)
+            if(fast) prepareFast(items,{ preparation.value=" $it/${items.size}" },app::sourceSize,{ config.id+app.sourceStamp(it) },app::input)
             else prepareReadable(items,{ preparation.value=" $it/${items.size}" },{ if(quick) app.sample(it) else null }) { app.input(it) }
         }
         runCatching { measurement?.prepared(SystemClock.elapsedRealtime()-before) }
@@ -328,7 +331,9 @@ class TransferRepository(val app:Androp) {
                 negotiate()
                 val quick=modern && !group.active
                 val clean=items.map { it.copy(mark="") }
-                val rows=if(!late && clean.all { it.kind=="app" || it.sha256.isNotEmpty() }) clean else prepare(clean,quick,late)
+                val rows=if(!late && clean.all { it.kind=="app" || it.sha256.isNotEmpty() }) clean
+                    else if(!late && group.active) { if(grouped.first!=clean) grouped=clean to prepare(clean); grouped.second }
+                    else prepare(clean,quick,late)
                 if(rows.isEmpty()) {
                     if(group.active) { cancel(); return@launch }
                     shared.value=emptyList()
@@ -363,6 +368,8 @@ class TransferRepository(val app:Androp) {
                 if(current.incoming) current=current.copy(verified=proven(config.trusted[peer.id]?.key.orEmpty(),engine.link,peer.id,m.proof))
             }
             "hashQuery" -> if(modern && !current.incoming && current.stage==Stage.Waiting && transfer==m.transferId) {
+                if(queried) return fail()
+                queried=true
                 val allowed=if(late) manifest.filter { it.mark.isNotEmpty() }.map { it.id }.toSet() else hashes.keys
                 if(sending?.isActive==true || m.skip.toSet().size!=m.skip.size || !allowed.containsAll(m.skip)) return fail()
                 sending=scope.launch {
@@ -392,6 +399,8 @@ class TransferRepository(val app:Androp) {
                 if(!current.incoming) return
                 if(current.stage==Stage.Lost && transfer==m.transferId && manifest==m.items) {
                     sending=scope.launch {
+                        // Teklif, karşı ucun selamından önce ulaşmış olabilir.
+                        if(!hello.isCompleted) withTimeoutOrNull(if(requiresTwo) 20000 else 1500) { hello.await() }
                         if(requiresTwo && !late) return@launch fail()
                         writes.drain()
                         if(current.connected && current.stage==Stage.Lost) accept(false)
@@ -432,6 +441,7 @@ class TransferRepository(val app:Androp) {
                 if(late && (m.completed.size!=m.completed.toSet().size || skipped.size!=m.skip.size ||
                     !manifest.map { it.id }.toSet().containsAll(skipped) ||
                     current.stage==Stage.Lost && skipped!=current.skipped.map { it.id }.toSet())) return fail()
+                if(current.stage==Stage.Waiting) sending?.cancel()
                 current=current.copy(paused=m.paused,items=manifest.filterNot { it.id in skipped },skipped=manifest.filter { it.id in skipped })
                 val completed=m.completed.toSet()
                 if(completed.isNotEmpty() && current.stage==Stage.Waiting) return fail()
@@ -998,6 +1008,7 @@ class TransferRepository(val app:Androp) {
         pack=emptyList()
         fullSha=""
         packs=0
+        queried=false
         theirs=0
         block=BLOCK
         gated=false; proofNeeded=false

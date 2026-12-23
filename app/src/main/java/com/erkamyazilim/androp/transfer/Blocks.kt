@@ -169,7 +169,7 @@ internal fun ByteArray.blockSha(at:Int=0,length:Int=size):String {
     }
 }
 
-internal fun Item.metadataMark(length:Long)=listOf(sources.first(),name,folder,length,time)
+internal fun Item.metadataMark(length:Long,stamp:String="")=listOf(sources.first(),name,folder,length,time,stamp)
     .joinToString("\u0000").toByteArray().blockSha()
 
 internal fun Message.checkedPack(rows:List<Item>,index:Int,limit:Int,late:Boolean=false):List<Item> {
