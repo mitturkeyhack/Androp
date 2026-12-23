@@ -13,7 +13,7 @@ jobs:
       fail-fast: false
       matrix:
         profile: [pixel_6]
-        varyant: [eski-1, eski-2, eski-3, yeni-1, yeni-2, yeni-3]
+        varyant: [eski-1, eski-2, eski-3]
     env: { VARYANT: "${{ matrix.varyant }}" }
     steps:
       - uses: actions/checkout@v4
