@@ -43,6 +43,14 @@ PY
 )
   if [ -n "$c" ]; then adb shell input tap $c; echo "tap '$1' -> $c" >> "$OUT/steps.txt"; sleep 1; elif [ "${2:-}" != quiet ]; then echo "BULUNAMADI '$1'" >> "$OUT/steps.txt"; fi
 }
+# Hızlı motor sınaması: hareketsiz ekranda, tanıtımsız. Yazılımla çizen emülatörde ana ekran animasyonu işlemciyi tüketir.
+if git log -1 --format=%B | grep -q '\[motor-hızlı\]'; then
+  F=/sdcard/Android/data/$PKG/files/sinama.txt; adb shell pm grant $PKG android.permission.POST_NOTIFICATIONS
+  adb shell am start -n $PKG/.MainActivity --es androp_demo inbox >/dev/null 2>&1; sleep 90; b=$(date +%s)
+  adb shell am start -n $PKG/.MainActivity --es androp_demo self >/dev/null 2>&1
+  for n in $(seq 80); do sleep 5; adb shell cat $F 2>/dev/null | grep -q BİTTİ && break; done
+  echo "SÜRE $(( $(date +%s)-b )) sn" >> "$OUT/steps.txt"; adb shell cat $F | tr -d '\r' | sed 's/^/MOTOR /' >> "$OUT/steps.txt"; adb logcat -d -v time > "$OUT/logcat.txt"; exit 0
+fi
 # Kıyas: commit iletisinde [kıyas] varsa eski ve yeni sürümün aktarım motoru aynı makinede sırayla ölçülür.
 if git log -1 --format=%B | grep -q '\[kıyas\]'; then
   F=/sdcard/Android/data/$PKG/files/sinama.txt
@@ -141,6 +149,7 @@ for m in note note-done folder folder-offer group group-end; do demo $m; shot 42
 ( adb shell screenrecord --time-limit 14 /sdcard/yeni.mp4 ) & sleep 1; demo note; sleep 6; demo folder; sleep 6; wait; adb pull /sdcard/yeni.mp4 "$OUT/yeni.mp4" >/dev/null 2>&1
 demo search-6; sleep 3; tap "Birden çok kişiye gönder"; sleep 1; for n in "Sadullah" "SM-X520" "Huawei Y7"; do tap "$n"; done; shot 43-kisi-sec 2; tap "3 kişiye gönder"; shot 44-dosya-sec 4; tap "Dosya"; shot 45-dosya-klasor-metin 2; adb shell input keyevent BACK; sleep 1
 demo store; sleep 3; echo "KLASÖR içerik: $(adb shell cat /sdcard/Android/data/$PKG/files/klasor.txt | tr '\r\n' ' |')" >> "$OUT/steps.txt"; echo "KLASÖR düzen: $(adb shell find /sdcard/Download/Androp -type f | sort | tr '\r\n' '  ')" >> "$OUT/steps.txt"
+demo inbox; sleep 3
 demo self; for n in $(seq 100); do sleep 5; adb shell cat /sdcard/Android/data/$PKG/files/sinama.txt 2>/dev/null | grep -q BİTTİ && break; done; adb shell cat /sdcard/Android/data/$PKG/files/sinama.txt | tr -d '\r' | sed 's/^/MOTOR /' >> "$OUT/steps.txt"
 ( adb shell screenrecord --time-limit 14 /sdcard/guncelle.mp4 ) & sleep 1; demo update-offer; shot 50-guncelle 3; demo update-half; shot 51-doluyor 3; demo update-ready; shot 52-kur 3; wait; adb pull /sdcard/guncelle.mp4 "$OUT/guncelle.mp4" >/dev/null 2>&1; demo update-close; sleep 1
 tap "Ayarlar"; adb shell input swipe 500 1700 500 500 300; shot 53-ayarlar-surum 2; tap "Paylaş"
