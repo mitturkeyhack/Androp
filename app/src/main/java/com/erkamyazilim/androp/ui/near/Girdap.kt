@@ -208,12 +208,24 @@ private class GirdapScene {
     }
 
     private val clamp = Shader.TileMode.CLAMP
+    private val unitBox = android.graphics.RectF(-1f,-1f,1f,1f)
+    /** Işık halkası bir kez resme çizilir, sonra yalnızca büyütülür: her karede boyu değişen renk geçişi kimi ekran sürücülerini çökertiyor. */
+    private fun disc(gradient: Shader): android.graphics.Bitmap {
+        val side = 384
+        val bitmap = android.graphics.Bitmap.createBitmap(side,side,android.graphics.Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bitmap)
+        canvas.translate(side/2f,side/2f)
+        canvas.scale(side/2f-1,side/2f-1)
+        canvas.drawCircle(0f,0f,1f,Paint(Paint.ANTI_ALIAS_FLAG or Paint.DITHER_FLAG).apply { shader = gradient })
+        bitmap.prepareToDraw()
+        return bitmap
+    }
     private val sky = LinearGradient(0f,0f,0f,1f,
         intArrayOf(0xff0b356b.toInt(),0xff061d44.toInt(),0xff020a1d.toInt()),null,clamp)
-    private val eye = RadialGradient(0f,0f,1f,intArrayOf(0xff010617.toInt(),0xff041335.toInt(),
-        0xff138adc.toInt(),0x551761cb,0x004cff),null,clamp)
-    private val ball = RadialGradient(0f,0f,1f,intArrayOf(0xff72eeff.toInt(),
-        0xaa126aff.toInt(),0xff82ffff.toInt()),floatArrayOf(0f,.76f,1f),clamp)
+    private val eye = disc(RadialGradient(0f,0f,1f,intArrayOf(0xff010617.toInt(),0xff041335.toInt(),
+        0xff138adc.toInt(),0x551761cb,0x004cff),null,clamp))
+    private val ball = disc(RadialGradient(0f,0f,1f,intArrayOf(0xff72eeff.toInt(),
+        0xaa126aff.toInt(),0xff82ffff.toInt()),floatArrayOf(0f,.76f,1f),clamp))
     private val wash = LinearGradient(0f,0f,1f,0f,
         intArrayOf(0xd08fe0ff.toInt(),0x783f9fff,0x4fc3ff),null,clamp)
     private val shine = LinearGradient(0f,0f,1f,0f,
@@ -278,12 +290,12 @@ private class GirdapScene {
     }
     private val shape = Path()
     private val line = Path()
-    private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+    private val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG or Paint.DITHER_FLAG).apply {
         strokeCap = Paint.Cap.ROUND
         strokeJoin = Paint.Join.ROUND
     }
-    private val halo = RadialGradient(0f,0f,1f,BLUE,BLUE and 0xffffff,Shader.TileMode.CLAMP)
-    private val light = RadialGradient(0f,0f,1f,0xffdff3ff.toInt(),0xdff3ff,Shader.TileMode.CLAMP)
+    private val halo = disc(RadialGradient(0f,0f,1f,BLUE,BLUE and 0xffffff,Shader.TileMode.CLAMP))
+    private val light = disc(RadialGradient(0f,0f,1f,0xffdff3ff.toInt(),0xdff3ff,Shader.TileMode.CLAMP))
     private val finalWater = LinearGradient(0f,-61.5f,0f,61.5f,0xff9ad6ff.toInt(),0xff1c5fc4.toInt(),Shader.TileMode.CLAMP)
 
     private fun ink(color: Int, alpha: Float, width: Float = 0f, shader: Shader? = null): Paint {
@@ -295,12 +307,12 @@ private class GirdapScene {
         return paint
     }
 
-    private fun Canvas.glow(x: Float, y: Float, radius: Float, alpha: Float, shader: Shader = halo) {
+    private fun Canvas.glow(x: Float, y: Float, radius: Float, alpha: Float, image: android.graphics.Bitmap = halo) {
         if (alpha <= .005f) return
         save()
         translate(x,y)
         scale(radius,radius)
-        drawCircle(0f,0f,1f,ink(Color.WHITE,alpha,shader=shader))
+        drawBitmap(image,null,unitBox,ink(Color.WHITE,alpha))
         restore()
     }
 

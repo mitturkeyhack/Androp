@@ -23,15 +23,18 @@ val inter=FontFamily(Font(R.font.inter_regular),Font(R.font.inter_semibold,FontW
 val manrope=FontFamily(Font(R.font.manrope_extrabold,FontWeight.ExtraBold))
 val body @Composable get()=TextStyle(fontFamily=inter,fontFeatureSettings="tnum",fontSize=14.sp,color=ink)
 val title @Composable get()=body.copy(fontFamily=manrope,fontWeight=FontWeight.ExtraBold,fontSize=28.sp,letterSpacing=(-.04).em)
+/** Koyu tam ekran sahne açıkken durum çubuğu yazıları açık renk kalır. */
+val darkBars=mutableStateOf(false)
 @Composable fun Theme(content:@Composable ()->Unit) {
     val cfg by (androidx.compose.ui.platform.LocalContext.current.applicationContext as Androp).data.settings.collectAsState()
     val light=cfg.theme==2 || cfg.theme==0 && !androidx.compose.foundation.isSystemInDarkTheme()
     val view=androidx.compose.ui.platform.LocalView.current
+    val dark by darkBars
     SideEffect {
         (view.context as? android.app.Activity)?.window?.let { window ->
             androidx.core.view.WindowCompat.getInsetsController(window,view).apply {
-                isAppearanceLightStatusBars=light
-                isAppearanceLightNavigationBars=light
+                isAppearanceLightStatusBars=light && !dark
+                isAppearanceLightNavigationBars=light && !dark
             }
         }
     }

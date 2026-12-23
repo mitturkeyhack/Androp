@@ -20,12 +20,7 @@ val stageMuted=Color(0xFFA9C2E0)
 @Composable fun FullStage(heading:String,detail:String,scene:@Composable ()->Unit,close:(()->Unit)?=null,middle:@Composable BoxWithConstraintsScope.(Boolean)->Unit={},foot:(@Composable ColumnScope.()->Unit)?=null) {
     val view=LocalView.current
     DisposableEffect(Unit) { val before=view.keepScreenOn; view.keepScreenOn=true; onDispose { view.keepScreenOn=before } }
-    val light=LocalLight.current
-    DisposableEffect(light) {
-        val bars=(view.context as? android.app.Activity)?.window?.let { androidx.core.view.WindowCompat.getInsetsController(it,view) }
-        bars?.isAppearanceLightStatusBars=false; bars?.isAppearanceLightNavigationBars=false
-        onDispose { bars?.isAppearanceLightStatusBars=light; bars?.isAppearanceLightNavigationBars=light }
-    }
+    DisposableEffect(Unit) { darkBars.value=true; onDispose { darkBars.value=false } }
     val wide=LocalConfiguration.current.let { it.screenWidthDp>it.screenHeightDp }
     CompositionLocalProvider(LocalLight provides false) { ProvideTextStyle(body) {
         BoxWithConstraints(Modifier.fillMaxSize().background(Color(0xFF020711)).pointerInputNone()) {
