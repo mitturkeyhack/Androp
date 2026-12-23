@@ -3,6 +3,7 @@
 set -u
 APK=kablo/build/outputs/apk/debug/kablo-debug.apk; PKG=com.erkamyazilim.androp.kablo; OUT=ci-out; mkdir -p "$OUT"
 until [ "$(adb shell getprop sys.boot_completed | tr -d '\r')" = "1" ]; do sleep 2; done; sleep 60; adb install -r $APK > "$OUT/install.txt" 2>&1; adb logcat -c
+adb shell settings put global hide_error_dialogs 1; adb shell am force-stop com.google.android.apps.nexuslauncher
 s(){ sleep "$2"; adb exec-out screencap -p > "$OUT/$1.png"; }
 adb shell am start -n $PKG/.MainActivity >/dev/null; s 01-bekle 8; adb shell am force-stop $PKG
 ( adb shell screenrecord --time-limit 26 /sdcard/k.mp4 ) & sleep 1; adb shell am start -n $PKG/.MainActivity --es gosteri fazlar >/dev/null; wait; adb pull /sdcard/k.mp4 "$OUT/fazlar.mp4" >/dev/null; s 02-bitti 2; adb shell am force-stop $PKG

@@ -116,7 +116,7 @@ class Deneme(private val app:Context,private val kablo:CableManager?,private val
         }
         put { copy(oran=0f,faz=Faz.Hazir,baslik="Tamam",alt="Sıradaki adım hazırlanıyor") }
     }
-    private fun bitir() { note("DENEME BİTTİ"); put { copy(faz=Faz.Bitti,oran=1f,bitti=true,baslik="Deneme bitti",alt="Raporu kopyalayıp bana gönder",sonuc=this@Deneme.sonuc.toList()) } }
+    private fun bitir() { note("DENEME BİTTİ"); put { copy(faz=Faz.Bitti,oran=1f,bitti=true,baslik="Deneme bitti",alt="Raporu kopyalayıp Claude'a gönder",sonuc=this@Deneme.sonuc.toList()) } }
     companion object { const val KOMUT=Wire.USER+20
         fun ben(c:Context):Peer { val b=c.getSystemService(Context.BATTERY_SERVICE) as BatteryManager
             val ad=runCatching { android.provider.Settings.Global.getString(c.contentResolver,"device_name") }.getOrNull() ?: Build.MODEL

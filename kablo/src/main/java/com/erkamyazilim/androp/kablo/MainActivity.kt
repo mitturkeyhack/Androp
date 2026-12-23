@@ -54,13 +54,14 @@ class MainActivity:ComponentActivity() {
             adim==CableManager.Step.Asking -> "İzin ver" to k.hint
             adim==CableManager.Step.Denied -> "İzin verilmedi" to "Yeniden denemek için ekrana dokun"
             else -> "Bağlanıyor" to k.hint.ifEmpty { "Kabloyu çıkarma, bir kez kopup gelmesi normal" } }
+        val yatay=androidx.compose.ui.platform.LocalConfiguration.current.let { it.screenWidthDp>it.screenHeightDp }
         Box(Modifier.fillMaxSize().background(Color(0xFF020711)).clickable(enabled=adim==CableManager.Step.Denied) { kablo.retry() }) {
             Makara(faz,e.oran,e.gonderen,Modifier.fillMaxSize(),::titret)
-            Column(Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(top=18.dp,start=22.dp,end=22.dp).widthIn(max=560.dp),horizontalAlignment=Alignment.CenterHorizontally) {
+            Column(if(yatay) Modifier.align(Alignment.CenterStart).padding(start=28.dp).fillMaxWidth(.29f) else Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(top=18.dp,start=22.dp,end=22.dp).widthIn(max=560.dp),horizontalAlignment=Alignment.CenterHorizontally) {
                 Text(bas,color=Color(0xFFF2F7FF),fontSize=27.sp,fontWeight=FontWeight.Bold,textAlign=TextAlign.Center)
                 Text(alt,Modifier.padding(top=6.dp),color=Color(0xFFA9C2E0),fontSize=16.sp,lineHeight=22.sp,textAlign=TextAlign.Center)
             }
-            if(e.bitti) Column(Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(18.dp).widthIn(max=520.dp).fillMaxWidth().clip(RoundedCornerShape(26.dp)).background(Color(0xF00B1A30)).padding(20.dp),Arrangement.spacedBy(10.dp)) {
+            if(e.bitti) Column(Modifier.align(if(yatay) Alignment.CenterEnd else Alignment.BottomCenter).navigationBarsPadding().padding(18.dp).then(if(yatay) Modifier.fillMaxWidth(.3f) else Modifier.widthIn(max=520.dp).fillMaxWidth()).clip(RoundedCornerShape(26.dp)).background(Color(0xF00B1A30)).padding(20.dp),Arrangement.spacedBy(10.dp)) {
                 e.sonuc.forEach { (a,b) -> Row(Modifier.fillMaxWidth(),Arrangement.spacedBy(12.dp)) { Text(a,Modifier.weight(1f),color=Color(0xFFA9C2E0),fontSize=15.sp); Text(b,Modifier.weight(1.4f),color=Color(0xFFF2F7FF),fontSize=15.sp,fontWeight=FontWeight.SemiBold,textAlign=TextAlign.End) } }
                 Dugme("Raporu kopyala") { rapor() }
             } else Text("Rapor",Modifier.align(Alignment.BottomEnd).navigationBarsPadding().padding(10.dp).clip(CircleShape).clickable { rapor() }.padding(14.dp),color=Color(0xFF7FA3CC),fontSize=14.sp)
