@@ -296,6 +296,24 @@ suspend fun Androp.selfTest():String {
         wait("bitiş 3") { a.current.stage==Stage.Done && b.current.stage==Stage.Done }; check(same("s-kablo3.bin")); cut(w); a.cable.role(null)
         "$one bayttan kabloyla, $two bayttan kablosuz sürdü, ret ve yeniden bağlanma tamam · ${SystemClock.elapsedRealtime()-t} ms"
     }
+    // Kendi şifreli ağ hattımız: Google olmadan, TCP üstünden bütün motor. Kopar, yeni anahtarla yeniden kurulur ve sürer.
+    step("ağ hattı") {
+        suspend fun net():Pair<com.erkamyazilim.androp.link.Wire,com.erkamyazilim.androp.link.Wire> = withContext(Dispatchers.IO) {
+            val key=ByteArray(32).also(java.security.SecureRandom()::nextBytes); val here=java.net.InetAddress.getLoopbackAddress()
+            val server=com.erkamyazilim.androp.link.NetLink(); val client=com.erkamyazilim.androp.link.NetLink()
+            val port=server.serve(key); val x=client.connect(listOf(here),port,key); val y=server.accept()
+            fun end(p:com.erkamyazilim.androp.link.Pipe)=com.erkamyazilim.androp.link.Wire(p,com.erkamyazilim.androp.link.Peer(data.settings.value.endpoint,"sınama"),20000) {}
+            val w1=end(x); val w2=end(y); w1.start(); w2.start(); check(w1.await(20000) && w2.await(20000)); w1 to w2
+        }
+        a.reset(); b.reset(); delay(200)
+        val id=uuid(); val rows=withContext(Dispatchers.IO) { listOf(make("s-ag-$id.bin",200_000_000))+(0 until 40).map { make("s-ag-$id-$it.jpg",50_000+it*1000) } }
+        a.shared.value=rows; var w=net(); b.cable.attach(w.second); a.cable.role(true); a.cable.attach(w.first)
+        wait("teklif") { b.current.stage==Stage.Offer }; b.accept(false); val t=SystemClock.elapsedRealtime()
+        wait("ilerleme") { b.current.safe>50_000_000 }; cut(w); wait("kopma") { a.current.stage==Stage.Lost && b.current.stage==Stage.Lost }; val from=b.current.safe
+        w=net(); b.cable.attach(w.second); a.cable.attach(w.first); wait("bitiş") { a.current.stage==Stage.Done && b.current.stage==Stage.Done }
+        val ms=SystemClock.elapsedRealtime()-t; check(rows.all { same(it.name) }) { "içerik farklı" }; cut(w); a.cable.role(null)
+        "${rows.sumOf { it.size }/1000000} MB, $from bayttan sürdü, $ms ms"
+    }
     step("hız") {
         val full=b.limit; val times=ArrayList<String>()
         try { for((n,cap) in listOf(BLOCK,full,BLOCK,full).withIndex()) {
