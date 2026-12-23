@@ -79,8 +79,8 @@ fi
 # Kısa mod: commit iletisinde [motor] varsa yalnızca açılış ve aktarım motoru sınanır.
 if git log -1 --format=%B | grep -q '\[motor\]'; then
   demo(){ adb shell am start -n $PKG/.MainActivity --es androp_demo $1 >/dev/null 2>&1; }
-  adb shell pm grant $PKG android.permission.POST_NOTIFICATIONS; orta; sleep 3; demo self
-  for n in $(seq 100); do sleep 5; adb shell cat /sdcard/Android/data/$PKG/files/sinama.txt 2>/dev/null | grep -q BİTTİ && break; done
+  adb shell pm grant $PKG android.permission.POST_NOTIFICATIONS; orta; sleep 100; adb shell input keyevent BACK; sleep 3; adb exec-out screencap -p > "$OUT/motor-ekran.png"; b=$(date +%s); demo self
+  for n in $(seq 100); do sleep 5; adb shell cat /sdcard/Android/data/$PKG/files/sinama.txt 2>/dev/null | grep -q BİTTİ && break; done; echo "KIYAS kartsız $(( $(date +%s)-b )) sn" >> "$OUT/steps.txt"
   adb shell cat /sdcard/Android/data/$PKG/files/sinama.txt | tr -d '\r' | sed 's/^/MOTOR /' >> "$OUT/steps.txt"; adb logcat -d -v time > "$OUT/logcat.txt"; exit 0
 fi
 # Fotoğraf ve bildirim izni bilerek reddedilir: uygulama yine de açılmalı.
