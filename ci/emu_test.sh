@@ -65,6 +65,17 @@ canli(){ adb shell echo ok 2>/dev/null | grep -q ok || { echo "KALDI: emülatör
 sleep 5; canli splash; shot 01-acilis 1; canli sahne1; orta; shot 01-iphone 2; orta; shot 01-kilitli 3; shot 01-kabul 2; orta; sleep 2; canli sahneler
 shot 01-ad 1; adb shell input text Sadullah; sleep 2; shot 01-ad-yazili 1; adb shell input keyevent 66; shot 01-damlalar 5; sleep 5; shot 01-hazirsin 1; canli damla; wait
 adb pull /sdcard/acilis.mp4 "$OUT/acilis.mp4" >/dev/null 2>&1
+# Teşhis: tanıtımdan sonra, temiz açılışta ve önceki sürümde aynı ölçüm; işlemciyi yiyen iş parçacıkları yazılır.
+if git log -1 --format=%B | grep -q '\[kıyas2\]'; then
+  F=/sdcard/Android/data/$PKG/files/sinama.txt; adb shell pm grant $PKG android.permission.POST_NOTIFICATIONS
+  olc(){ adb exec-out screencap -p > "$OUT/kiyas-$1.png"; adb shell rm -f $F; adb shell am start -n $PKG/.MainActivity --es androp_demo self >/dev/null 2>&1; b=$(date +%s)
+    for n in $(seq 40); do sleep 7; [ $((n%3)) = 1 ] && { echo "--- $1 $(( $(date +%s)-b )) sn"; adb shell "top -b -H -n 2 -d 3 -o PID,%CPU,CMD,CMDLINE -k -%CPU -m 14 | tail -14"; adb shell cat /proc/loadavg; } >> "$OUT/top.txt" 2>&1; adb shell cat $F 2>/dev/null | grep -q BİTTİ && break; done
+    echo "KIYAS $1 $(( $(date +%s)-b )) sn" >> "$OUT/steps.txt"; adb shell cat $F | tr -d '\r' | sed "s/^/MOTOR $1 /" >> "$OUT/steps.txt"; }
+  orta; sleep 120; olc tanitim
+  adb shell am force-stop $PKG; adb shell am start -n $PKG/.MainActivity >/dev/null 2>&1; sleep 15; olc temiz
+  adb install -r -d eski.apk >> "$OUT/install.txt" 2>&1; adb shell am start -n $PKG/.MainActivity >/dev/null 2>&1; sleep 15; olc eski
+  adb logcat -d -v time > "$OUT/logcat.txt"; exit 0
+fi
 # Kısa mod: commit iletisinde [motor] varsa yalnızca açılış ve aktarım motoru sınanır.
 if git log -1 --format=%B | grep -q '\[motor\]'; then
   demo(){ adb shell am start -n $PKG/.MainActivity --es androp_demo $1 >/dev/null 2>&1; }

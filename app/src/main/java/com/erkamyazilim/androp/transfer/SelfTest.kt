@@ -19,7 +19,7 @@ suspend fun Androp.selfTest():String {
     a.foreground=true; b.foreground=true; b.permitted=true
     val me=data.settings.value.id
     val before=data.settings.value
-    data.change { it.copy(visible=Long.MAX_VALUE) }
+    data.change { it.copy(visible=Long.MAX_VALUE,started=true) }
     val dir=File(cacheDir,"sinama").apply { deleteRecursively(); mkdirs() }
     fun make(name:String,size:Int,kind:String="file",time:Long=0):Item {
         val f=File(dir,name)
@@ -141,7 +141,7 @@ suspend fun Androp.selfTest():String {
         "taklitçi sessizce geri çevrildi, güvenilen alındı, bildirim=$asked"
     }
     a.reset(); b.reset(); a.engine.loop=null; b.engine.loop=null
-    data.change { it.copy(auto=before.auto,trusted=before.trusted,keys=before.keys,back=before.back,visible=before.visible) }
+    data.change { it.copy(auto=before.auto,trusted=before.trusted,keys=before.keys,back=before.back,visible=before.visible,started=before.started) }
     val mine=data.history.value.filter { it.time>=begun && it.from in listOf("A","B") }
     withContext(Dispatchers.IO) { mine.flatMap { it.paths }.forEach { erase(it) }; dir.deleteRecursively() }
     data.markDeleted(mine)
