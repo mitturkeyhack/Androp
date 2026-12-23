@@ -20,6 +20,11 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
       - name: Build debug APK
         run: ./gradlew --no-daemon assembleDebug
+      - name: Build previous version for comparison
+        if: contains(github.event.head_commit.message, '[kıyas]')
+        run: |
+          git fetch -q --unshallow origin || true
+          git worktree add ../eski b16da69 && (cd ../eski && ./gradlew --no-daemon assembleDebug) && cp ../eski/app/build/outputs/apk/debug/app-debug.apk eski.apk
       - name: Enable KVM
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules

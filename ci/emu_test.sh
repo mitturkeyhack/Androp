@@ -43,6 +43,22 @@ PY
 )
   if [ -n "$c" ]; then adb shell input tap $c; echo "tap '$1' -> $c" >> "$OUT/steps.txt"; sleep 1; elif [ "${2:-}" != quiet ]; then echo "BULUNAMADI '$1'" >> "$OUT/steps.txt"; fi
 }
+# Kıyas: commit iletisinde [kıyas] varsa eski ve yeni sürümün aktarım motoru aynı makinede sırayla ölçülür.
+if git log -1 --format=%B | grep -q '\[kıyas\]'; then
+  F=/sdcard/Android/data/$PKG/files/sinama.txt
+  olc(){ # ad apk
+    adb uninstall $PKG >/dev/null 2>&1; adb install -r "$2" >/dev/null 2>&1
+    for p in BLUETOOTH_SCAN BLUETOOTH_ADVERTISE BLUETOOTH_CONNECT NEARBY_WIFI_DEVICES ACCESS_FINE_LOCATION ACCESS_COARSE_LOCATION POST_NOTIFICATIONS; do adb shell pm grant $PKG android.permission.$p 2>/dev/null; done
+    adb shell am start -n $PKG/.MainActivity --es androp_demo inbox >/dev/null 2>&1; sleep 15
+    adb exec-out screencap -p > "$OUT/kiyas-$1.png"
+    adb shell am start -n $PKG/.MainActivity --es androp_demo self >/dev/null 2>&1; b=$(date +%s)
+    for n in $(seq 28); do sleep 8; [ $((n%2)) = 1 ] && { echo "--- $1 $(( $(date +%s)-b )) sn"; adb shell top -b -H -n 1 -m 14 -o PID,TID,%CPU,CMD,CMDLINE | tail -15; } >> "$OUT/top.txt"; adb shell cat $F 2>/dev/null | grep -q BİTTİ && break; done
+    echo "KIYAS $1 $(( $(date +%s)-b )) sn" >> "$OUT/steps.txt"; adb shell cat $F | tr -d '\r' | sed "s/^/MOTOR $1 /" >> "$OUT/steps.txt"
+  }
+  sleep 200
+  if [ "$W" -gt "$H" ]; then olc yeni "$APK"; olc eski eski.apk; olc yeni2 "$APK"; else olc eski eski.apk; olc yeni "$APK"; olc eski2 eski.apk; fi
+  adb logcat -d -v time > "$OUT/logcat.txt"; exit 0
+fi
 ( adb shell screenrecord --time-limit 45 /sdcard/acilis.mp4 ) & sleep 1
 adb shell am start -W -n $PKG/.MainActivity > "$OUT/start.txt" 2>&1
 canli(){ adb shell echo ok 2>/dev/null | grep -q ok || { echo "KALDI: emülatör öldü ($1)" | tee -a "$OUT/steps.txt"; exit 1; }; }
