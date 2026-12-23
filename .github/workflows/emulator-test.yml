@@ -13,7 +13,7 @@ jobs:
       fail-fast: false
       matrix:
         profile: [pixel_6]
-        varyant: [met-titres, met-serit, met-ic, met-nokta, met-goz, met-yay, met-top, met-gecis]
+        varyant: [met, met-iki, pick, in, out, done]
     env: { VARYANT: "${{ matrix.varyant }}" }
     steps:
       - uses: actions/checkout@v4
