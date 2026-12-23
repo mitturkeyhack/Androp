@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Androp emülatör testi: kur, izin ver, aç, ekranları gez, görüntü + log topla.
 set -u
+git log -1 --format=%B | grep -q '\[kablo\]' && exec bash ci/kablo_test.sh
 APK="$1"; PKG=com.erkamyazilim.androp; OUT=ci-out; mkdir -p "$OUT"
 adb wait-for-device
 until [ "$(adb shell getprop sys.boot_completed | tr -d '\r')" = "1" ]; do sleep 2; done
