@@ -5,7 +5,7 @@ export PATH="$HOME/.local/bin:$PATH" AGY_CLI_DISABLE_AUTO_UPDATE=true GIT_TERMIN
 R=/workspaces/Androp; W=$HOME/is; S=$HOME/sonuc; cd $R || exit 1
 git config --global user.name >/dev/null || git config --global user.name antigravity; git config --global user.email >/dev/null || git config --global user.email antigravity@users.noreply.github.com
 son=$(cat ~/.sonno 2>/dev/null); echo "Kopru acik. Kapatma."
-gonder(){ rm -rf $S; mkdir -p $S; cp ~/cikti.md $S/$1.md; (cd $S && git init -q -b s && git add . && git commit -qm "Sonuç $1" && git push -q -f "$(git -C $R remote get-url origin)" s:refs/heads/antigravity/sonuc); }
+gonder(){ sed -i -E 's/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+/(gizli)/g; s/(ya29|1\/\/)[A-Za-z0-9._-]+/(gizli)/g' ~/cikti.md; rm -rf $S; mkdir -p $S; cp ~/cikti.md $S/$1.md; (cd $S && git init -q -b s && git add . && git commit -qm "Sonuç $1" && git push -q -f "$(git -C $R remote get-url origin)" s:refs/heads/antigravity/sonuc); }
 while :; do
   if git fetch -q origin +refs/heads/antigravity/gorev:refs/remotes/origin/ag-gorev 2>/dev/null; then
     G=$(git show origin/ag-gorev:gorev.md); al(){ sed -n "1,/^\$/s/^$1: *//p" <<<"$G" | head -1; }
