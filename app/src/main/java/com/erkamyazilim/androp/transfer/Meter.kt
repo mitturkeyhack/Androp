@@ -101,6 +101,7 @@ class Meter(private val app:Androp) {
         done.complete(Unit)
     }
     fun note(text:String) { data.trace+=text }
+    fun path(text:String) { data.path=text }
     /** Kopma: o ana kadarki ölçümü sebebiyle birlikte bildirir. */
     fun broke(why:String) { data.broke=why; if(job!=null) finish() }
     fun cancel() { job?.cancel() }

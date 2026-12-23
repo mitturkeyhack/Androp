@@ -19,7 +19,15 @@ class NearbyEngine(val app:Androp,val repo:TransferRepository) {
     var link=ByteArray(0)
     /** Yalnızca sınamada: iletiler radyo yerine aynı telefondaki ikinci motora gider. */
     var loop:TransferRepository?=null
-    /** Yalnızca sınamada yapay hat: saniyede bayt ve ileti gecikmesi (ms). */
+    internal var loopLine:Boolean?=null
+    internal var directFactory:()->Direct={ OwnLine.direct(app) }
+    private fun mode(low:Boolean=false)=when {
+        repo.calm || repo.group.active -> ConnectionType.BALANCED
+        repo.config.ownLine && sdk>=29 -> ConnectionType.NON_DISRUPTIVE
+        low -> ConnectionType.BALANCED
+        else -> ConnectionType.DISRUPTIVE
+    }
+    /** Sınama hızı ve gecikmesi. */
     var rate=0L
     var lag=0L
     private fun decode(bytes:ByteArray) {
@@ -33,7 +41,7 @@ class NearbyEngine(val app:Androp,val repo:TransferRepository) {
     }
     private val payloads=object:PayloadCallback() {
         override fun onPayloadReceived(id:String,p:Payload) {
-            if(id!=repo.current.peer?.endpoint) return
+            if(id!=repo.current.peer?.endpoint || repo.line?.wire!=null || !repo.current.connected) return
             when(p.type) {
                 Payload.Type.BYTES -> runCatching {
                     decode(p.asBytes()!!)
@@ -42,7 +50,7 @@ class NearbyEngine(val app:Androp,val repo:TransferRepository) {
             }
         }
         override fun onPayloadTransferUpdate(id:String,u:PayloadTransferUpdate) {
-            if(id==repo.current.peer?.endpoint) repo.update(u)
+            if(id==repo.current.peer?.endpoint && repo.line?.wire==null) repo.update(u)
         }
     }
     internal fun peer(id:String,text:String):Peer? {
@@ -59,17 +67,17 @@ class NearbyEngine(val app:Androp,val repo:TransferRepository) {
             }
             shaking=android.os.SystemClock.elapsedRealtime()
             link=info.rawAuthenticationToken
-            client.acceptConnection(id,payloads).addOnFailureListener { repo.lost(id) }
+            client.acceptConnection(id,payloads).addOnFailureListener { if(!repo.current.connected) repo.lost(id) }
         }
         override fun onConnectionResult(id:String,result:ConnectionResolution) {
-            shaking=0
+            shaking=0; fast=false
             if(asking?.first==id) asking=null
-            if(result.status.isSuccess) repo.connected(id) else repo.lost(id)
+            if(result.status.isSuccess) repo.connected(id) else if(!repo.current.connected) repo.lost(id)
         }
         override fun onBandwidthChanged(id:String,info:BandwidthInfo) {
-            if(id==repo.current.peer?.endpoint) runCatching { repo.meter?.quality(info.quality) }
+            if(id==repo.current.peer?.endpoint) { fast=info.quality==BandwidthInfo.Quality.HIGH; runCatching { repo.meter?.quality(info.quality) } }
         }
-        override fun onDisconnected(id:String) { repo.lost(id,"Nearby bağlantıyı kapattı") }
+        override fun onDisconnected(id:String) { repo.radioLost(id) }
     }
     private val losses=mutableMapOf<String,Job>()
     private var watchdog:Job?=null
@@ -102,7 +110,7 @@ class NearbyEngine(val app:Androp,val repo:TransferRepository) {
     fun landed(id:Long) { flying?.let { if(it.first==id) it.second.complete(Unit) } }
     /** [low]: uygulama kapalıyken yalnızca düşük güçlü Bluetooth ile görünür. */
     fun scan(show:Boolean,find:Boolean,low:Boolean=false) {
-        val sign=(if(low) "$name|az" else name)+if(repo.calm) "|sakin" else ""
+        val sign=(if(low) "$name|az" else name)+"|"+mode(low)
         if(!find) {
             watchdog?.cancel()
             watchdog=null
@@ -137,7 +145,7 @@ class NearbyEngine(val app:Androp,val repo:TransferRepository) {
             val token=++adGeneration
             advertising=sign
             client.startAdvertising(name,app.packageName,lifecycle,AdvertisingOptions.Builder().setStrategy(strategy).setLowPower(low)
-                .setConnectionType(if(low || repo.calm) ConnectionType.BALANCED else ConnectionType.DISRUPTIVE).build())
+                .setConnectionType(mode(low)).build())
                 .addOnFailureListener { if(token==adGeneration) advertising=null; repo.trouble("görünme başlamadı: ${it.message}") }
         }
         if(find && !discovering) {
@@ -150,6 +158,9 @@ class NearbyEngine(val app:Androp,val repo:TransferRepository) {
     /** Sonucu beklenen bağlantı isteği (cihaz, zaman) ve başlamış el sıkışmanın zamanı. */
     private var asking:Pair<String,Long>?=null
     private var shaking=0L
+    /** Nearby Wi‑Fi'ye geçti mi? */
+    var fast=false
+        private set
     private val busy get():Boolean { val now=android.os.SystemClock.elapsedRealtime(); return shaking>0 && now-shaking<15000 || asking?.let { now-it.second<15000 }==true }
     /** Kopuk hatta sonuç gelmiyorsa arama ya da görünürlük sıfırdan başlatılır; süren el sıkışma bölünmez. */
     suspend fun again() {
@@ -166,7 +177,7 @@ class NearbyEngine(val app:Androp,val repo:TransferRepository) {
         if(asking?.first==id && busy) return
         val ask=id to android.os.SystemClock.elapsedRealtime()
         asking=ask
-        client.requestConnection(name,id,lifecycle,ConnectionOptions.Builder().setConnectionType(if(repo.group.active || repo.calm) ConnectionType.BALANCED else ConnectionType.DISRUPTIVE).build()).addOnFailureListener {
+        client.requestConnection(name,id,lifecycle,ConnectionOptions.Builder().setConnectionType(mode()).build()).addOnFailureListener {
             // Eskimiş ya da kurulmuş hattın üstüne gelen isteğin hatası sağlam bağlantıyı düşürmesin.
             if(asking!==ask) return@addOnFailureListener
             asking=null
@@ -175,12 +186,18 @@ class NearbyEngine(val app:Androp,val repo:TransferRepository) {
         }
     }
     fun send(msg:Message) {
+        val wire=repo.line?.wire
+        if(wire!=null) wire.send(CableLink.TEXT,codec.encodeToString(msg).encodeToByteArray())
+        else if(!repo.queue(msg)) radio(msg)
+    }
+    internal fun radio(msg:Message) {
         val id=repo.current.peer?.endpoint ?: return
         if(id==CABLE) { repo.cable.text(codec.encodeToString(msg)); return }
         loop?.let { other -> val text=codec.encodeToString(msg); app.scope.launch { if(lag>0) delay(lag) else yield(); if(other.current.peer!=null) other.receive(codec.decodeFromString(text)) }; return }
         val bytes=codec.encodeToString(msg).encodeToByteArray()
+        val session=link
         fun write(frame:ByteArray) {
-            client.sendPayload(id,Payload.fromBytes(frame)).addOnFailureListener { repo.lost(id,"ileti gitmedi: $it") }
+            client.sendPayload(id,Payload.fromBytes(frame)).addOnFailureListener { if(session===link && repo.line?.wire==null) repo.radioLost(id,"ileti gitmedi") }
         }
         if(bytes.size<=32768) return write(bytes)
         val count=(bytes.size+21999)/22000

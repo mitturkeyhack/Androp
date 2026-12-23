@@ -44,6 +44,53 @@ suspend fun Androp.selfTest():String {
         withContext(Dispatchers.IO) { File(getExternalFilesDir(null),"sinama.txt").writeText(log.joinToString("\n")+"\n") }
         a.engine.loop=b; b.engine.loop=a; b.room={ freeSpace }
     }
+    step("kendi hattımız, 200 MB ve sürdürme") {
+        a.engine.loopLine=true; b.engine.loopLine=true
+        val row=withContext(Dispatchers.IO) { make("s-hat-${uuid()}.bin",200_000_000) }
+        join(listOf(row))
+        wait("hat") { b.current.stage==Stage.Offer }
+        val first=checkNotNull(a.line?.wire)
+        check(b.line?.wire!=null)
+        b.accept(false)
+        wait("ilerleme") { b.current.safe>8_000_000 }
+        a.radioLost("uç-b"); b.radioLost("uç-a")
+        val at=b.current.safe
+        wait("Nearby olmadan ilerleme") { b.current.safe>at }
+        check(a.line?.wire===first)
+        a.line!!.cut()
+        wait("kopma") { a.current.stage==Stage.Lost && b.current.stage==Stage.Lost }
+        val safe=b.current.safe
+        delay(250); link(32)
+        b.connected("uç-a"); a.connected("uç-b")
+        wait("sürme") { b.current.stage==Stage.Active }
+        check(b.current.safe>=safe && a.line?.wire!=null && a.line?.wire!==first)
+        wait("bitiş",240000) { a.current.stage==Stage.Done && b.current.stage==Stage.Done }
+        wait("hat kapanışı") { a.line==null && b.line==null }; check(same(row.name))
+        "$safe bayttan sürdü"
+    }
+    step("hat iptali") {
+        a.engine.loopLine=true; b.engine.loopLine=true
+        join(listOf(withContext(Dispatchers.IO) { make("s-iptal-${uuid()}.bin",1000000) }))
+        wait("teklif") { b.current.stage==Stage.Offer }
+        val x=checkNotNull(a.line?.wire); val y=checkNotNull(b.line?.wire)
+        a.cancel()
+        wait("kapanış") { b.current.stage==Stage.Home && !x.alive && !y.alive }
+        check(a.line==null && b.line==null)
+        check(withContext(Dispatchers.IO) { x.freed(3000) && y.freed(3000) })
+        "iki uç kapandı"
+    }
+    step("hat kurulamadı, Nearby") {
+        a.engine.loopLine=false; b.engine.loopLine=false
+        val row=withContext(Dispatchers.IO) { make("s-yedek-${uuid()}.bin",5000000) }
+        join(listOf(row))
+        wait("teklif") { b.current.stage==Stage.Offer }
+        check(a.line==null && b.line==null && a.calm && b.calm)
+        b.accept(false)
+        wait("bitiş") { a.current.stage==Stage.Done && b.current.stage==Stage.Done }
+        check(same(row.name))
+        "içerik aynı"
+    }
+    a.engine.loopLine=null; b.engine.loopLine=null
     val old=1561975200000L
     step("üç dosya") {
         val rows=withContext(Dispatchers.IO) { listOf(make("s-buyuk.bin",90_000_000),make("s-bos.txt",0),make("s-foto.jpg",400_000,"image",old)) }

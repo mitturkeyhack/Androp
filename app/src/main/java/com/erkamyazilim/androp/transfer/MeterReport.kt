@@ -59,6 +59,7 @@ internal class Measurement {
     var quality:String?=null
     var changed=0L
     var broke=""
+    var path=""
     val trace=java.util.Collections.synchronizedList(ArrayList<String>())
 
     fun report(phone:String,version:String)=buildString {
@@ -71,7 +72,7 @@ internal class Measurement {
         appendLine("Dosya ${number(total/1e6)} MB · ${ms(duration)}")
         if(bytes!=total) appendLine("Bu oturum ${number(bytes/1e6)} MB")
         appendLine("Ortalama "+if(duration>0) "${number(bytes/1000.0/duration)} MB/s" else UNKNOWN_VALUE)
-        appendLine("Yol "+if(cable) "kablo" else traffic.route())
+        appendLine("Yol "+(if(cable) "kablo" else traffic.route())+if(path.isEmpty()) "" else " · $path")
         if(!cable) {
             if(traffic.bytes.isNotEmpty()) appendLine(traffic.bytes.entries.joinToString { "${it.key} ${it.value} B" })
             appendLine("Wi-Fi ${frequency(wifi)} · ${speed?.let { "$it Mb/s" } ?: UNKNOWN_VALUE}")

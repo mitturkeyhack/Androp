@@ -36,6 +36,8 @@ data class Message(
     val block:Int=0,
     /** Güven kanıtı ve güvenilince verilen anahtar. */
     val proof:String="",val key:String="",val level:Int=0,val sha:String="",
+    val net:Int=0,val addresses:List<Lan> = emptyList(),val network:String="",val password:String="",
+    val port:Int=0,val secret:String="",val band:Int=0,
     val hashes:Map<String,String> = emptyMap(),val pack:List<Slice> = emptyList()
 )
 
@@ -85,3 +87,29 @@ class Fragments {
         return stream.toByteArray()
     }
 }
+
+@Serializable
+data class Lan(val ip:String,val prefix:Int,val hotspot:Boolean=false) {
+    private fun number():Int? {
+        val parts=ip.split('.')
+        if(parts.size!=4 || prefix !in 1..32) return null
+        var n=0
+        for(p in parts) {
+            val b=p.toIntOrNull() ?: return null
+            if(b !in 0..255 || p!=b.toString()) return null
+            n=(n shl 8) or b
+        }
+        return n.takeIf { n ushr 24==10 || n ushr 20==0xac1 || n ushr 16==0xc0a8 }
+    }
+    fun shares(other:Lan):Boolean {
+        val a=number() ?: return false
+        val b=other.number() ?: return false
+        return a!=b && (a xor b).countLeadingZeroBits()>=maxOf(prefix,other.prefix)
+    }
+}
+
+internal fun common(receiver:List<Lan>,sender:List<Lan>)=
+    receiver.flatMap { r -> sender.filter(r::shares).map { r to it } }
+        .maxByOrNull { (r,s) -> r.hotspot || s.hotspot }
+
+internal fun receiverServes(pair:Pair<Lan,Lan>)=pair.first.hotspot || !pair.second.hotspot

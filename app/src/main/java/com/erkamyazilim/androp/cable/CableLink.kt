@@ -78,8 +78,8 @@ class CableLink(private val repo:TransferRepository) {
     fun join() { val w=wire ?: return; if(!same()) return; salt=ByteArray(16).also(SecureRandom()::nextBytes); w.send(JOIN,salt) }
     fun leave() { if(!leaving) wire?.send(LEAVE) }
     fun text(json:String) { wire?.send(TEXT,json.encodeToByteArray()) }
-    suspend fun send(id:Long,bytes:ByteArray)=withContext(Dispatchers.IO) {
-        val w=wire ?: return@withContext
+    suspend fun send(id:Long,bytes:ByteArray,line:Wire?=null)=withContext(Dispatchers.IO) {
+        val w=line ?: wire ?: return@withContext
         try {
             w.stream(START) { it.putLong(id).putInt(bytes.size) }
             var at=0; var told=0L
@@ -87,24 +87,26 @@ class CableLink(private val repo:TransferRepository) {
                 ensureActive()
                 w.stream(BODY) { val n=minOf(it.remaining(),bytes.size-at); it.put(bytes,at,n); at+=n }
                 val now=System.currentTimeMillis()
-                if(now-told>=200) { told=now; progress(id,at,bytes.size) }
+                if(now-told>=200) { told=now; progress(id,at,bytes.size,line) }
             }
         } catch(e:java.io.IOException) { /* kopma detach ile bildirilir */ }
     }
-    private fun progress(id:Long,at:Int,size:Int) { repo.scope.launch(Dispatchers.Main) { if(repo.current.peer?.endpoint==CABLE) repo.update(PayloadTransferUpdate.Builder().setPayloadId(id).setBytesTransferred(at.toLong()).setTotalBytes(size.toLong()).setStatus(PayloadTransferUpdate.Status.IN_PROGRESS).build()) } }
+    private fun currentLine(line:Wire?)=if(line==null) repo.current.peer?.endpoint==CABLE else repo.line?.wire===line
+    private fun progress(id:Long,at:Int,size:Int,line:Wire?) { repo.scope.launch(Dispatchers.Main) { if(currentLine(line)) repo.update(PayloadTransferUpdate.Builder().setPayloadId(id).setBytesTransferred(at.toLong()).setTotalBytes(size.toLong()).setStatus(PayloadTransferUpdate.Status.IN_PROGRESS).build()) } }
     private fun code(a:ByteArray,b:ByteArray)=MessageDigest.getInstance("SHA-256").run { update("androp-kablo".toByteArray()); update(a); digest(b) }
 
-    private inner class Inbox:Wire.Inbox {
+    internal inner class Inbox(private val line:Wire?=null):Wire.Inbox {
         private var id=0L; private var block=ByteArray(0); private var at=0; private var told=0L
         private val mine=wire
-        private fun main(run:()->Unit) { repo.scope.launch(Dispatchers.Main) { if(wire===mine) run() } }
+        private fun main(run:()->Unit) { repo.scope.launch(Dispatchers.Main) { if(line==null && wire===mine || line!=null && currentLine(line)) run() } }
         override fun take(type:Int,data:ByteArray,from:Int,size:Int) {
+            if(line!=null && type !in TEXT..BODY) return
             when(type) {
-                TEXT -> { val m=runCatching { codec.decodeFromString<Message>(String(data,from,size)) }; main { if(repo.current.peer?.endpoint==CABLE) m.fold(repo::receive) { repo.fail() } } }
+                TEXT -> { val m=runCatching { codec.decodeFromString<Message>(String(data,from,size)) }; main { if(line!=null || repo.current.peer?.endpoint==CABLE) m.fold(repo::receive) { repo.fail() } } }
                 START -> { val b=ByteBuffer.wrap(data,from,size); id=b.getLong(); val n=b.getInt(); block=if(n in 0..MAX_BLOCK) ByteArray(n) else ByteArray(0); at=0; if(n==0) done() }
                 BODY -> if(at+size<=block.size) {
                     System.arraycopy(data,from,block,at,size); at+=size
-                    if(at==block.size) done() else { val now=System.currentTimeMillis(); if(now-told>=200) { told=now; progress(id,at,block.size) } }
+                    if(at==block.size) done() else { val now=System.currentTimeMillis(); if(now-told>=200) { told=now; progress(id,at,block.size,line) } }
                 }
                 JOIN -> { val theirs=data.copyOfRange(from,from+size); main {
                     val p=room.value.peer
@@ -132,7 +134,7 @@ class CableLink(private val repo:TransferRepository) {
         private fun quietly() { leaving=true; try { repo.lost(CABLE) } finally { leaving=false } }
     }
     fun demo(open:Boolean,old:Boolean?) { room.value=Room(open,old,true,Peer(CABLE,"Galaxy Tab S10 FE",2,"demo"),step=if(old==null) CableManager.State(CableManager.Step.Plugged) else CableManager.State(CableManager.Step.Ready)) }
-    private companion object {
+    internal companion object {
         const val TEXT=Wire.USER+30; const val START=Wire.USER+31; const val BODY=Wire.USER+32; const val JOIN=Wire.USER+33; const val YES=Wire.USER+34; const val NO=Wire.USER+35; const val LEAVE=Wire.USER+36; const val TAKE=Wire.USER+37
     }
 }

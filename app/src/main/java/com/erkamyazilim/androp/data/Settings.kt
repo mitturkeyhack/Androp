@@ -24,7 +24,7 @@ import java.io.File
     /** Uygulama kapalıyken görünme: 0 kapalı, 1 güvenilenler, 2 herkes. */
     val back:Int=1,
     /** Telefonları yaklaştırınca tanışma ve duyarlılığı: 0 değecek kadar, 1 normal, 2 uzaktan. */
-    val near:Boolean=true,val nearLevel:Int=1
+    val near:Boolean=true,val nearLevel:Int=1,val ownLine:Boolean=true
 ) {
     val enabled get()=visible>System.currentTimeMillis()
     val endpoint get()="${name.replace('|',' ')}|$color|$id"

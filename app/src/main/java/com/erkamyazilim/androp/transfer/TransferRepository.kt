@@ -168,7 +168,7 @@ class TransferRepository(val app:Androp) {
     fun scan() {
         // Androp Web açıkken arama durur: ikisi aynı Wi‑Fi radyosunu paylaşır.
         val home=current.stage==Stage.Home && current.peer==null && !app.web.running
-        val retrying=current.stage==Stage.Lost && !current.connected
+        val retrying=(current.stage==Stage.Lost || switching) && !current.connected
         val open=permitted && home && config.enabled && !group.active
         // Uygulama kapalıyken ya da süreli görünürlük bitince: yalnızca izin verilenler için, az güçle.
         val quiet=!open && app.standby && config.waiting() && home && !group.active && radios.state.value.ready
@@ -180,7 +180,7 @@ class TransferRepository(val app:Androp) {
     }
     fun found(p:Peer) {
         if(current.stage==Stage.Home && current.peers.none { it.id==p.id }) haptic.play("found")
-        if(current.stage==Stage.Lost && p.id==current.peer?.id) {
+        if((current.stage==Stage.Lost || switching) && p.id==current.peer?.id) {
             // Kablo yeniden takıldıysa öncelik ondadır.
             if(current.connected || current.peer?.endpoint==CABLE && cable.room.value.ready) return
             val wired=current.peer?.endpoint==CABLE
@@ -235,14 +235,95 @@ class TransferRepository(val app:Androp) {
             current.stage==Stage.Lost && p.id==current.peer?.id && inbound==current.incoming &&
                 !current.connected && run { current=current.copy(peer=p); true }
     }
+    internal var line:OwnLine?=null
+        private set
+    private var breaks=0
+    private var net=0
+    private var switching=false
+    private var slowPeer=false
+    private var route=CompletableDeferred<Unit>()
+    private val pending=mutableListOf<Message>()
+    private var routeTimeout:Job?=null
+    private var fallbackNote=""
+    private fun calmForHalfHour(reason:String) {
+        fallbackNote=" · $reason"
+        calmUntil=SystemClock.elapsedRealtime()+1800000
+    }
+    internal fun queue(m:Message):Boolean {
+        if(net==0 || route.isCompleted || m.type=="cancel" || m.type=="reject") return false
+        pending.add(m)
+        return true
+    }
+    internal fun routeReady() {
+        routeTimeout?.cancel()
+        if(line==null && current.peer?.endpoint!=CABLE) meter?.path("Nearby"+if(calm) fallbackNote else "")
+        net=0
+        pending.toList().also { pending.clear() }.forEach(engine::send)
+        route.complete(Unit)
+    }
+    private fun closeLine() {
+        routeTimeout?.cancel()
+        line?.close()
+        line=null
+    }
+    internal fun radioLost(id:String,why:String="Nearby bağlantıyı kapattı") {
+        if(line?.wire!=null || switching && !current.connected || id!=current.peer?.endpoint) return
+        if(net>0) fallback("pazarlık kesildi")
+        else lost(id,why)
+    }
+    internal fun fallback(reason:String) {
+        val id=current.peer?.endpoint ?: return
+        closeLine()
+        calmForHalfHour(reason)
+        if(engine.loop!=null) { routeReady(); return }
+        if(current.stage==Stage.Lost) { lost(id,"hat kurulamadı"); return }
+        if(current.incoming) { reset(); fallbackNote=" · $reason"; return }
+        // Seçim ve hazırlanmakta olan dosyalar aynı kalır.
+        switching=true
+        hello=CompletableDeferred()
+        current=current.copy(connected=false)
+        engine.drop(id)
+        scan()
+        timeout?.cancel()
+        timeout=scope.launch {
+            delay(850)
+            if(!current.connected) engine.connect(current.peer?.endpoint ?: return@launch)
+            delay(19000)
+            if(!current.connected) reset()
+        }
+    }
     fun connected(id:String) {
-        if(id!=current.peer?.endpoint) return
+        if(id!=current.peer?.endpoint || current.connected) return
         timeout?.cancel()
         retry?.cancel()
         current=current.copy(connected=true)
+        val resumed=switching
+        switching=false
         scan()
-        engine.send(Message("hello",level=level,name=config.name,color=config.color,deviceId=config.id,block=limit,
+        net=when {
+            id==CABLE || engine.loop!=null && engine.loopLine==null -> 0
+            group.active -> -1
+            calm || resumed -> -2
+            config.ownLine -> 1
+            else -> 0
+        }
+        if(net>0) routeTimeout=scope.launch {
+            delay(8000)
+            if(!route.isCompleted) fallback("süre doldu")
+        }
+        engine.radio(Message("hello",net=net,level=level,name=config.name,color=config.color,deviceId=config.id,block=limit,
             proof=if(current.incoming) "" else proof(config.keys[current.peer?.id].orEmpty(),engine.link,config.id)))
+        if(resumed) {
+            val greeting=hello
+            routeTimeout=scope.launch {
+                val level=withTimeoutOrNull(8000) { greeting.await() }
+                if(hello===greeting) {
+                    if(level==null) reset() else routeReady()
+                }
+            }
+            return
+        }
+        if(net<=0) routeReady()
         if(current.stage==Stage.Lost && !current.incoming) sending=scope.launch {
             // Özeti sonradan gidecek dosya varsa karşı ucun sürümü bilinmeden sürdürülmez.
             negotiate(if(hashes.isEmpty() && !requiresTwo) 1500 else 20000)
@@ -336,6 +417,7 @@ class TransferRepository(val app:Androp) {
         sending=scope.launch {
             try {
                 negotiate()
+                route.await()
                 val quick=modern && !group.active
                 val clean=items.map { it.copy(mark="") }
                 val rows=if(!late && clean.all { it.kind=="app" || it.sha256.isNotEmpty() }) clean
@@ -357,12 +439,14 @@ class TransferRepository(val app:Androp) {
             } catch(e:CancellationException) { throw e } catch(e:Exception) { fail() }
         }
     }
-    private fun offer() {
+    private suspend fun offer() {
+        route.await()
         engine.send(Message("offer",transfer,items=manifest,total=manifest.sumOf { it.size }))
     }
     fun receive(m:Message) {
         val peer=current.peer ?: return
         if(m.type!="hello" && current.incoming && !current.verified && (gated || proofNeeded && current.stage==Stage.Lost)) { if(current.stage==Stage.Lost) reset(true) else cancel(); return }
+        if(m.type.startsWith("net")) { line?.take(m); return }
         when(m.type) {
             "hello" -> if(m.deviceId!=peer.id) reset() else {
                 if(hello.isCompleted) return
@@ -371,8 +455,24 @@ class TransferRepository(val app:Androp) {
                     late=level>=2 && m.level>=2
                 }
                 theirs=m.block
-                hello.complete(m.level)
                 if(current.incoming) current=current.copy(verified=proven(config.trusted[peer.id]?.key.orEmpty(),engine.link,peer.id,m.proof))
+                hello.complete(m.level)
+                if(net>0) when {
+                    current.incoming && (gated || proofNeeded) && !current.verified -> cancel()
+                    m.net>=1 -> {
+                        routeTimeout?.cancel()
+                        line=OwnLine(this)
+                        line!!.start()
+                    }
+                    m.net==-1 -> routeReady()
+                    current.incoming -> {
+                        // Eski gönderen seçimlerini yeniden bağlanınca kaybeder.
+                        calmForHalfHour(if(m.net==0) "karşı uç desteklemiyor" else "karşı uç sakin kipte")
+                        slowPeer=true
+                        routeReady()
+                    }
+                    else -> fallback("karşı uç desteklemiyor")
+                }
             }
             "hashQuery" -> if(modern && !current.incoming && current.stage==Stage.Waiting && transfer==m.transferId) {
                 if(queried) return fail()
@@ -538,6 +638,12 @@ class TransferRepository(val app:Androp) {
         current=current.copy(stage=Stage.Active,safe=offset,bytes=offset,speed=0.0)
         runCatching { meter?.begin(current.incoming,current.peer?.endpoint==CABLE,current.total) }
         awake.hold()
+        // Eski sürümlü gönderen Bluetooth'ta kaldıysa hat bir kez Wi‑Fi'ye izin veren kiple yeniden kurulur; aktarım kaldığı yerden sürer.
+        if(slowPeer) {
+            slowPeer=false
+            val id=current.peer?.endpoint
+            scope.launch { delay(6000); if(engine.loop==null && !engine.fast && current.stage==Stage.Active && current.peer?.endpoint==id && current.total-current.bytes>10_000_000) lost(id!!,"yavaş hattan hızlıya geçiş") }
+        }
         haptic.play("start")
         // Arkadayken yeni hizmet başlatmaya izin yok; zaten çalışan dinleme hizmeti bildirimi üstlenir.
         if(!app.standby) runCatching { ContextCompat.startForegroundService(app,Intent(app,TransferService::class.java)) }
@@ -657,13 +763,14 @@ class TransferRepository(val app:Androp) {
                 engine.send(Message("fileMeta",transfer,payloadId=payload.id,itemId=row.id,partName=row.parts[part],
                     total=length.toLong(),finalPart=endPart,sha=fullSha,pack=if(late) pack.map { Slice(it.id,it.size,it.sha256) } else pack.slices()))
                 runCatching { measurement?.sending() }
-                if(endpoint==CABLE) cable.send(payload.id,bytes) else engine.sendFile(endpoint,payload,bytes.size)
+                val wire=line?.wire
+                if(endpoint==CABLE || wire!=null) cable.send(payload.id,bytes,wire) else engine.sendFile(endpoint,payload,bytes.size)
             } catch(e:CancellationException) { throw e } catch(e:Exception) { fail() }
         }
     }
-    /** Kablodan eksiksiz gelen blok. */
+    /** Hattan eksiksiz gelen blok. */
     fun block(id:Long,bytes:ByteArray) {
-        if(current.peer?.endpoint!=CABLE || !current.connected || !current.incoming || current.stage!=Stage.Active || !requested || incomingId!=null || item==null) return
+        if((current.peer?.endpoint!=CABLE && line?.wire==null) || !current.connected || !current.incoming || current.stage!=Stage.Active || !requested || incomingId!=null || item==null) return
         incomingId=id; buffer=bytes; success=id
         saveReady()
     }
@@ -942,6 +1049,10 @@ class TransferRepository(val app:Androp) {
         }
     }
     private fun finish() {
+        // Son onay yolda olabilir: alan uç hattı hemen kapatmaz, gönderen bitince kapanır.
+        val last=line
+        if(current.incoming && last!=null) scope.launch { delay(4000); if(line===last) closeLine() } else closeLine()
+        breaks=0
         awake.free()
         current=current.copy(stage=Stage.Done,bytes=current.total,seconds=((SystemClock.elapsedRealtime()-start)/1000).coerceAtLeast(1))
         runCatching { meter?.note(if(calm) "sakin kip" else "hızlı kip"); meter?.finish() }
@@ -952,10 +1063,18 @@ class TransferRepository(val app:Androp) {
     }
     /** [why]: yalnızca deneme sürümünün kopma raporunda görünür. */
     fun lost(id:String,why:String="bilinmiyor") {
-        if(current.peer?.endpoint!=id || current.stage==Stage.Done) return
+        if(current.peer?.endpoint!=id || current.stage==Stage.Done || switching && !current.connected) return
         if(current.stage==Stage.Lost && !current.connected) return
         if(current.stage==Stage.Active) { runCatching { meter?.broke("$why · ${current.safe/1000000} MB güvende · dosya ${index+1}/${current.items.size}, ${if(calm) "sakin" else "hızlı"} kip, parça ${part+1}/${item?.parts?.size ?: 0}, konum $position") }; meter=newMeter() } else resetMeter()
-        if(current.stage==Stage.Active && id!=CABLE) calmUntil=SystemClock.elapsedRealtime()+1800000
+        val own=line?.wire!=null
+        closeLine()
+        route=CompletableDeferred()
+        pending.clear()
+        net=0
+        if(current.stage==Stage.Active && id!=CABLE) {
+            if(!own) calmForHalfHour("Nearby koptu")
+            else if(++breaks>=2) calmForHalfHour("hat iki kez koptu")
+        }
         hello=CompletableDeferred()
         modern=false
         late=false
@@ -1009,6 +1128,14 @@ class TransferRepository(val app:Androp) {
         reset(keep)
     }
     fun reset(keep:Boolean=false) {
+        closeLine()
+        pending.clear()
+        route=CompletableDeferred()
+        net=0
+        breaks=0
+        switching=false
+        slowPeer=false
+        fallbackNote=""
         awake.free()
         resetMeter()
         if(!foreground && !group.active && current.stage in listOf(Stage.Active,Stage.Lost)) permitted=false
