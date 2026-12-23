@@ -9,6 +9,13 @@ import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
 
 class TransferRepository(val app:Androp) {
+    private fun newMeter()=if("deneme" in BuildConfig.VERSION_NAME) Meter(app) else null
+    internal var meter=newMeter()
+        private set
+    private fun resetMeter() {
+        runCatching { meter?.cancel() }
+        meter=newMeter()
+    }
     val engine=NearbyEngine(app,this)
     /** Kabloyla bağlanan cihaz; aynı iletiler ve bloklar USB üzerinden gider. */
     val cable by lazy { CableLink(this) }
@@ -86,7 +93,10 @@ class TransferRepository(val app:Androp) {
     fun preparationText(progress:String)=L("Hazırlanıyor…","Preparing…")+progress
     suspend fun prepare(items:List<Item>):List<Item> {
         preparation.value=""
+        val measurement=meter
+        val before=SystemClock.elapsedRealtime()
         val rows=app.prepare(items) { preparation.value=" $it/${items.size}" }
+        runCatching { measurement?.prepared(SystemClock.elapsedRealtime()-before) }
         val lost=items.size-rows.size
         if(lost>0) {
             haptic.play("error")
@@ -301,7 +311,11 @@ class TransferRepository(val app:Androp) {
                 active=m.payloadId
                 saveReady()
             }
-            "ack" -> if(!current.incoming && current.stage==Stage.Active && transfer==m.transferId && active==m.payloadId && m.total==expected) { if(theirs>0 && !endPart) block=nextBlock(block,SystemClock.elapsedRealtime()-sentAt,minOf(limit,theirs)); advance(m.total) }
+            "ack" -> if(!current.incoming && current.stage==Stage.Active && transfer==m.transferId && active==m.payloadId && m.total==expected) {
+                runCatching { meter?.part(m.total) }
+                if(theirs>0 && !endPart) block=nextBlock(block,SystemClock.elapsedRealtime()-sentAt,minOf(limit,theirs))
+                advance(m.total)
+            }
             "done" -> if(current.incoming && current.stage==Stage.Active && transfer==m.transferId && item==null) {
                 engine.send(Message("finished",transfer))
                 finish()
@@ -335,6 +349,7 @@ class TransferRepository(val app:Androp) {
         previous=offset
         if(start==0L) start=last
         current=current.copy(stage=Stage.Active,safe=offset,bytes=offset,speed=0.0)
+        runCatching { meter?.begin(current.incoming,current.peer?.endpoint==CABLE,current.total) }
         haptic.play("start")
         // Arkadayken yeni hizmet başlatmaya izin yok; zaten çalışan dinleme hizmeti bildirimi üstlenir.
         if(!app.standby) runCatching { ContextCompat.startForegroundService(app,Intent(app,TransferService::class.java)) }
@@ -396,7 +411,11 @@ class TransferRepository(val app:Androp) {
                 cool()
                 // Eski sürüm yalnızca 4 MiB'lık parça kabul eder.
                 val source=reader; val size=if(theirs>0) block.coerceAtMost(minOf(limit,theirs)) else BLOCK
-                val (bytes,final)=withContext(Dispatchers.IO) { source.read(path,at,size) }
+                val measurement=meter
+                val (bytes,final)=withContext(Dispatchers.IO) {
+                    val before=SystemClock.elapsedRealtime()
+                    source.read(path,at,size).also { runCatching { measurement?.read(SystemClock.elapsedRealtime()-before) } }
+                }
                 val length=bytes.size
                 sentAt=SystemClock.elapsedRealtime()
                 endPart=final
@@ -405,6 +424,7 @@ class TransferRepository(val app:Androp) {
                 active=payload.id
                 engine.send(Message("fileMeta",transfer,payloadId=payload.id,itemId=row.id,partName=row.parts[part],
                     total=length.toLong(),finalPart=endPart))
+                runCatching { measurement?.sending() }
                 if(endpoint==CABLE) cable.send(payload.id,bytes) else engine.sendFile(endpoint,payload)
             } catch(e:CancellationException) { throw e } catch(e:Exception) { fail() }
         }
@@ -476,7 +496,10 @@ class TransferRepository(val app:Androp) {
                 val path=partial ?: app.createPart(uuid()+".part").also { partial=it }
                 val at=position
                 val final=endPart
+                val measurement=meter
+                var write=0L
                 val published=whenRoom(bytes.size) {
+                    val before=SystemClock.elapsedRealtime()
                     app.contentResolver.openFileDescriptor(Uri.parse(path),"rw")!!.let { fd ->
                         android.os.ParcelFileDescriptor.AutoCloseOutputStream(fd).use { out ->
                             out.channel.truncate(at).position(at)
@@ -484,6 +507,7 @@ class TransferRepository(val app:Androp) {
                             out.fd.sync()
                         }
                     }
+                    write=SystemClock.elapsedRealtime()-before
                     if(final && row.sha256.isNotEmpty() && row.kind!="app") {
                         // Bozuk dosyanın yarısı saklanmaz; bir sonraki deneme sıfırdan başlar.
                         if(app.input(path).use(::sha)!=row.sha256) { checkpoints.clear(path); throw IllegalStateException("özet tutmadı") }
@@ -506,6 +530,7 @@ class TransferRepository(val app:Androp) {
                     partial=null
                     if(row.kind!="app" && row.note.isEmpty()) scope.launch(Dispatchers.IO) { runCatching { received.add(row,published) } }
                 }
+                runCatching { measurement?.part(expected,write) }
                 engine.send(Message("ack",transfer,total=expected,payloadId=id))
                 advance(expected)
                 requested=false
@@ -546,6 +571,8 @@ class TransferRepository(val app:Androp) {
     }
     private fun finish() {
         current=current.copy(stage=Stage.Done,bytes=current.total,seconds=((SystemClock.elapsedRealtime()-start)/1000).coerceAtLeast(1))
+        runCatching { meter?.finish() }
+        meter=null
         haptic.play("done")
         if(!current.incoming) current.peer?.let { app.suggest(it) }
         if(!group.active) app.stopService(Intent(app,TransferService::class.java))
@@ -553,6 +580,7 @@ class TransferRepository(val app:Androp) {
     fun lost(id:String) {
         if(current.peer?.endpoint!=id || current.stage==Stage.Done) return
         if(current.stage==Stage.Lost && !current.connected) return
+        resetMeter()
         if(current.stage !in listOf(Stage.Active,Stage.Lost)) { ending=L("Bağlanılamadı","Couldn’t connect"); warn(if(current.stage==Stage.Pick && !current.connected) R.string.connection_failed else R.string.disconnected); reset(); return }
         engine.fragments.clear()
         sending?.cancel()
@@ -595,6 +623,7 @@ class TransferRepository(val app:Androp) {
         reset(keep)
     }
     fun reset(keep:Boolean=false) {
+        resetMeter()
         if(!foreground && !group.active && current.stage in listOf(Stage.Active,Stage.Lost)) permitted=false
         freshReader()
         theirs=0

@@ -60,6 +60,9 @@ class NearbyEngine(val app:Androp,val repo:TransferRepository) {
         override fun onConnectionResult(id:String,result:ConnectionResolution) {
             if(result.status.isSuccess) repo.connected(id) else repo.lost(id)
         }
+        override fun onBandwidthChanged(id:String,info:BandwidthInfo) {
+            if(id==repo.current.peer?.endpoint) runCatching { repo.meter?.quality(info.quality) }
+        }
         override fun onDisconnected(id:String) { repo.lost(id) }
     }
     private val losses=mutableMapOf<String,Job>()
@@ -124,7 +127,8 @@ class NearbyEngine(val app:Androp,val repo:TransferRepository) {
         if(show && advertising==null) {
             val token=++adGeneration
             advertising=sign
-            client.startAdvertising(name,app.packageName,lifecycle,AdvertisingOptions.Builder().setStrategy(strategy).setLowPower(low).build())
+            client.startAdvertising(name,app.packageName,lifecycle,AdvertisingOptions.Builder().setStrategy(strategy).setLowPower(low)
+                .setConnectionType(if(low) ConnectionType.BALANCED else ConnectionType.DISRUPTIVE).build())
                 .addOnFailureListener { if(token==adGeneration) advertising=null }
         }
         if(find && !discovering) {
@@ -136,7 +140,7 @@ class NearbyEngine(val app:Androp,val repo:TransferRepository) {
     }
     fun connect(id:String) {
         if(id==CABLE) { repo.cable.join(); return }
-        client.requestConnection(name,id,lifecycle).addOnFailureListener { repo.lost(id) }
+        client.requestConnection(name,id,lifecycle,ConnectionOptions.Builder().setConnectionType(ConnectionType.DISRUPTIVE).build()).addOnFailureListener { repo.lost(id) }
     }
     fun send(msg:Message) {
         val id=repo.current.peer?.endpoint ?: return
