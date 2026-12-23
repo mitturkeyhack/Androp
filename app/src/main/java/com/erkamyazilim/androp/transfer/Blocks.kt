@@ -1,5 +1,6 @@
 package com.erkamyazilim.androp
 
+import kotlinx.coroutines.*
 import java.io.*
 import java.security.MessageDigest
 import javax.crypto.Mac
@@ -23,7 +24,7 @@ class BlockReader(private val open:(String)->InputStream):Closeable {
         try {
             if(input==null || path!=source || at!=position) {
                 close()
-                input=open(source).also { it.seekTo(position) }
+                input=open(source); input!!.seekTo(position)
                 path=source; at=position; ahead=-1
             }
             val from=input!!
@@ -56,3 +57,71 @@ fun proof(key:String,link:ByteArray,sender:String):String {
 }
 fun proven(key:String,link:ByteArray,sender:String,given:String)=proof(key,link,sender).let { it.isNotEmpty() && MessageDigest.isEqual(it.toByteArray(),given.toByteArray()) }
 fun newKey()=ByteArray(32).also { java.security.SecureRandom().nextBytes(it) }.joinToString("") { "%02x".format(it) }
+
+internal class ReadAhead(private val scope:CoroutineScope,open:(String)->InputStream) {
+    private val reader=BlockReader(open)
+    private class Pending(val path:String,val at:Long,val size:Int,val job:Deferred<Result<Pair<ByteArray,Boolean>>>)
+    private var pending:Pending?=null
+    private var loading:Job?=null
+    suspend fun take(path:String,at:Long,size:Int,limit:Int,time:(Long)->Unit):Pair<ByteArray,Boolean> {
+        fun read(pos:Long,n:Int)=scope.async(Dispatchers.IO) {
+            runCatching {
+                val start=System.nanoTime()
+                synchronized(reader) { ensureActive(); reader.read(path,pos,n) }.also { time((System.nanoTime()-start)/1000000) }
+            }
+        }
+        val old=pending
+        pending=null
+        val job=if(old!=null && old.path==path && old.at==at && old.size<=limit) old.job else {
+            if(old!=null) { old.job.cancelAndJoin(); withContext(Dispatchers.IO) { reader.close() } }
+            read(at,minOf(size,limit))
+        }
+        loading=job
+        val result=try { job.await().getOrThrow() } finally { loading=null; job.cancel() }
+        if(!result.second) {
+            val next=at+result.first.size
+            val n=minOf(size,limit)
+            pending=Pending(path,next,n,read(next,n))
+        }
+        return result
+    }
+    fun close() {
+        loading?.cancel(); pending?.job?.cancel(); pending=null
+        scope.launch(Dispatchers.IO) { reader.close() }
+    }
+}
+
+// Ana iş parçacığından sıraya alınır. Bekleyenin iptali yazmayı kesmez.
+internal class WriteQueue(private val scope:CoroutineScope) {
+    private var tail:Job?=null
+    fun add(run:suspend ()->Unit) {
+        val before=tail
+        val job=scope.launch(start=CoroutineStart.LAZY) { before?.join(); run() }
+        tail=job
+        job.start()
+    }
+    suspend fun drain() { tail?.join() }
+}
+
+internal class Written(start:Long) {
+    var at=start
+        private set
+    private var synced=start
+    private var digest=if(start==0L) MessageDigest.getInstance("SHA-256") else null
+    fun append(position:Long,bytes:ByteArray) {
+        check(position==at)
+        digest?.update(bytes)
+        at+=bytes.size
+    }
+    fun rewind(position:Long) {
+        check(position in 0..at)
+        if(position==at) return
+        at=position
+        synced=minOf(synced,position)
+        digest=if(position==0L) MessageDigest.getInstance("SHA-256") else null
+    }
+    fun flush(force:Boolean,sync:(Long)->Unit) {
+        if(at>synced && (force || at-synced>=32L*1024*1024)) { sync(at); synced=at }
+    }
+    fun hash()=digest?.digest()?.joinToString("") { "%02x".format(it) }
+}

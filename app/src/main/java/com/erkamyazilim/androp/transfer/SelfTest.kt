@@ -94,6 +94,54 @@ suspend fun Androp.selfTest():String {
         b.connected("uç-a"); a.connected("uç-b"); wait("bitiş") { a.current.stage==Stage.Done && b.current.stage==Stage.Done }
         check(same("s-kopan.bin")); "$safe bayttan sürdü"
     }
+    suspend fun interruptWrite(cut:()->Unit) {
+        val entered=CompletableDeferred<Unit>()
+        val release=CompletableDeferred<Unit>()
+        b.beforeWrite={ entered.complete(Unit); release.await() }
+        try {
+            withTimeout(20000) { entered.await() }
+            delay(kotlin.random.Random.nextLong(1,60))
+            cut()
+        } finally { b.beforeWrite=null; release.complete(Unit) }
+    }
+    step("yazarken üç kopma") {
+        val row=withContext(Dispatchers.IO) { prepare(listOf(make("s-uc.bin",160_000_000))) }
+        join(row); wait("teklif") { b.current.stage==Stage.Offer }; b.accept(false)
+        repeat(3) { n ->
+            val safe=b.current.safe
+            interruptWrite {
+                a.engine.loop=null; b.engine.loop=null
+                a.lost("uç-b"); b.lost("uç-a")
+                link((10+n).toByte())
+                a.engine.loop=b; b.engine.loop=a
+                b.connected("uç-a"); a.connected("uç-b")
+            }
+            wait("devam") { b.current.stage==Stage.Active && b.current.safe>safe }
+        }
+        wait("bitiş") { a.current.stage==Stage.Done && b.current.stage==Stage.Done }
+        check(same("s-uc.bin")); "üç kez sürdü"
+    }
+    step("yazarken sıfırlama ve hemen teklif") {
+        val row=withContext(Dispatchers.IO) { prepare(listOf(make("s-sifir.bin",80_000_000))) }
+        join(row); wait("teklif") { b.current.stage==Stage.Offer }; b.accept(false)
+        var from=0L
+        interruptWrite {
+            from=b.current.bytes
+            check(from>0)
+            b.reset(true); a.reset()
+            link(14)
+            a.shared.value=row
+            a.state.value=State(Stage.Pick,Peer("uç-b","B",0,me))
+            b.state.value=State(peer=Peer("uç-a","A",0,me),incoming=true)
+            b.connected("uç-a"); a.connected("uç-b")
+        }
+        wait("teklif") { b.current.stage==Stage.Offer }
+        b.accept(false)
+        val first=withTimeout(20000) { b.state.first { it.safe>0 } }
+        check(first.safe>=from && first.safe==first.bytes)
+        wait("bitiş") { a.current.stage==Stage.Done && b.current.stage==Stage.Done }
+        check(same("s-sifir.bin")); "${first.safe} bayttan sürdü"
+    }
     // Kablo: gerçek hat ve motor, USB yerine çekirdek soketi. Ortada kopar, kablodan sürer; sonra kopup kablosuz sürer.
     suspend fun wires():Pair<com.erkamyazilim.androp.link.Wire,com.erkamyazilim.androp.link.Wire> = withContext(Dispatchers.IO) {
         val x=java.io.FileDescriptor(); val y=java.io.FileDescriptor(); android.system.Os.socketpair(android.system.OsConstants.AF_UNIX,android.system.OsConstants.SOCK_STREAM,0,x,y)

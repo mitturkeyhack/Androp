@@ -102,7 +102,7 @@ class Checkpoints(private val app:Androp) {
     }
     @Synchronized fun restore(row:Item):Pair<String,Long>? {
         val half=rows[row.sha256] ?: return null
-        if(row.kind!="app" && half.offset in 1 until row.size && runCatching {
+        if(row.kind!="app" && half.offset in 1..row.size && runCatching {
                 app.contentResolver.openFileDescriptor(Uri.parse(half.path),"r")!!.use { it.statSize>=half.offset }
             }.getOrDefault(false)) return half.path to half.offset
         return null
