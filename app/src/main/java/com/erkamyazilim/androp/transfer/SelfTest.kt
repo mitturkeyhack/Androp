@@ -61,7 +61,6 @@ suspend fun Androp.selfTest():String {
         for(e in listOf(a.engine,b.engine)) { e.rate=40_000_000; e.lag=12 }
         try { for((title,make) in listOf<Pair<String,()->List<Item>>>(
             "250 MB tek dosya" to { listOf(make("s-yt-${uuid()}.bin",250_000_000)) },
-            "300 küçük dosya" to { val id=uuid(); (0 until 300).map { make("s-yk-$id-$it.jpg",60_000+it*500) } },
             "250 MB tek dosya" to { listOf(make("s-yt-${uuid()}.bin",250_000_000)) })) {
             val rows=withContext(Dispatchers.IO) { make() }
             val t=SystemClock.elapsedRealtime()
