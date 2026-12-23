@@ -152,7 +152,7 @@ for m in note note-done folder folder-offer group group-end; do demo $m; shot 42
 demo search-6; sleep 3; tap "Birden çok kişiye gönder"; sleep 1; for n in "Sadullah" "SM-X520" "Huawei Y7"; do tap "$n"; done; shot 43-kisi-sec 2; tap "3 kişiye gönder"; shot 44-dosya-sec 4; tap "Dosya"; shot 45-dosya-klasor-metin 2; adb shell input keyevent BACK; sleep 1
 demo store; sleep 3; echo "KLASÖR içerik: $(adb shell cat /sdcard/Android/data/$PKG/files/klasor.txt | tr '\r\n' ' |')" >> "$OUT/steps.txt"; echo "KLASÖR düzen: $(adb shell find /sdcard/Download/Androp -type f | sort | tr '\r\n' '  ')" >> "$OUT/steps.txt"
 demo inbox; sleep 3
-demo self; for n in $(seq 100); do sleep 5; adb shell cat /sdcard/Android/data/$PKG/files/sinama.txt 2>/dev/null | grep -q BİTTİ && break; done; adb shell cat /sdcard/Android/data/$PKG/files/sinama.txt | tr -d '\r' | sed 's/^/MOTOR /' >> "$OUT/steps.txt"
+demo self; for n in $(seq 200); do sleep 5; adb shell cat /sdcard/Android/data/$PKG/files/sinama.txt 2>/dev/null | grep -q BİTTİ && break; done; adb shell cat /sdcard/Android/data/$PKG/files/sinama.txt | tr -d '\r' | sed 's/^/MOTOR /' >> "$OUT/steps.txt"
 ( adb shell screenrecord --time-limit 14 /sdcard/guncelle.mp4 ) & sleep 1; demo update-offer; shot 50-guncelle 3; demo update-half; shot 51-doluyor 3; demo update-ready; shot 52-kur 3; wait; adb pull /sdcard/guncelle.mp4 "$OUT/guncelle.mp4" >/dev/null 2>&1; demo update-close; sleep 1
 tap "Ayarlar"; adb shell input swipe 500 1700 500 500 300; shot 53-ayarlar-surum 2; tap "Paylaş"
 # Uygulama kapalıyken görünme: hizmet ana ekrandayken de çalışmalı.
