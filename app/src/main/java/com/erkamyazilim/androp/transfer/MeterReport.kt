@@ -7,12 +7,15 @@ private const val UNKNOWN_VALUE="bilinmiyor"
 internal class Traffic {
     private val previous=mutableMapOf<String,Long>()
     val bytes=mutableMapOf<String,Long>()
+    private var first=true
+    /** İlk ölçüm tabandır; sonradan doğan arayüzün bütün trafiği bu aktarıma aittir. */
     fun sample(values:Map<String,Long>) {
         for((name,value) in values) {
             if(value<0) continue
-            val old=previous.put(name,value) ?: continue
+            val old=previous.put(name,value) ?: if(first) continue else 0L
             if(value>=old) bytes[name]=(bytes[name] ?: 0L)+value-old
         }
+        first=false
     }
     fun route():String {
         val total=bytes.values.sum()

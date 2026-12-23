@@ -8,10 +8,10 @@ class MeterTest {
         val t=Traffic()
         t.sample(mapOf("lo" to 100L,"rmnet0" to 10L))
         t.sample(mapOf("lo" to 105L,"rmnet0" to 25L,"p2p0" to 9000L))
-        assertEquals("rmnet0 %75",t.route())
+        assertEquals("p2p0 Wi-Fi Direct %99",t.route())
         t.sample(mapOf("p2p0" to 9080L))
-        assertEquals("p2p0 Wi-Fi Direct %80",t.route())
-        assertEquals(mapOf("lo" to 5L,"rmnet0" to 15L,"p2p0" to 80L),t.bytes)
+        assertEquals("p2p0 Wi-Fi Direct %99",t.route())
+        assertEquals(mapOf("lo" to 5L,"rmnet0" to 15L,"p2p0" to 9080L),t.bytes)
     }
     @Test fun resetCounter() {
         val t=Traffic()

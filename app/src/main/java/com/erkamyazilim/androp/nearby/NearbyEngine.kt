@@ -140,7 +140,8 @@ class NearbyEngine(val app:Androp,val repo:TransferRepository) {
     }
     fun connect(id:String) {
         if(id==CABLE) { repo.cable.join(); return }
-        client.requestConnection(name,id,lifecycle,ConnectionOptions.Builder().setConnectionType(ConnectionType.DISRUPTIVE).build()).addOnFailureListener { repo.lost(id) }
+        // Hız için Wi-Fi serbestçe kullanılır; grup gönderiminde her cihazda yeniden kurulmasın diye dokunulmaz.
+        client.requestConnection(name,id,lifecycle,ConnectionOptions.Builder().setConnectionType(if(repo.group.active) ConnectionType.BALANCED else ConnectionType.DISRUPTIVE).build()).addOnFailureListener { repo.lost(id) }
     }
     fun send(msg:Message) {
         val id=repo.current.peer?.endpoint ?: return

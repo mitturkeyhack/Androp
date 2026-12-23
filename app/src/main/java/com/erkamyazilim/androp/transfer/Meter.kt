@@ -20,6 +20,7 @@ class Meter(private val app:Androp) {
     private var channel:WifiP2pManager.Channel?=null
 
     fun quality(value:Int) {
+        if(done.isCompleted) return
         val name=when(value) {
             BandwidthInfo.Quality.LOW->"LOW"
             BandwidthInfo.Quality.MEDIUM->"MEDIUM"
@@ -45,7 +46,8 @@ class Meter(private val app:Androp) {
         if(Build.VERSION.SDK_INT<31) return
         runCatching {
             val values=mutableMapOf<String,Long>()
-            for(net in NetworkInterface.getNetworkInterfaces()) runCatching {
+            for(net in NetworkInterface.getNetworkInterfaces() ?: return) runCatching {
+                if(net.isLoopback) return@runCatching
                 val name=net.name
                 val rx=TrafficStats.getRxBytes(name)
                 val tx=TrafficStats.getTxBytes(name)
@@ -69,6 +71,7 @@ class Meter(private val app:Androp) {
         }
     }
     fun begin(incoming:Boolean,cable:Boolean,total:Long) {
+        if(job!=null) return
         data.total=total
         data.incoming=incoming
         data.cable=cable
@@ -79,11 +82,11 @@ class Meter(private val app:Androp) {
                 try {
                     if(!cable) {
                         counters()
-                        while(isActive && !done.isCompleted) {
+                        do {
                             frequencies()
                             withTimeoutOrNull(2000) { done.await() }
                             counters()
-                        }
+                        } while(isActive && !done.isCompleted)
                     }
                 } finally {
                     if(Build.VERSION.SDK_INT>=27) runCatching { channel?.close() }

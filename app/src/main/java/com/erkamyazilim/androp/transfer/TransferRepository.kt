@@ -575,7 +575,7 @@ class TransferRepository(val app:Androp) {
     private fun finish() {
         current=current.copy(stage=Stage.Done,bytes=current.total,seconds=((SystemClock.elapsedRealtime()-start)/1000).coerceAtLeast(1))
         runCatching { meter?.finish() }
-        meter=null
+        meter=newMeter()
         haptic.play("done")
         if(!current.incoming) current.peer?.let { app.suggest(it) }
         if(!group.active) app.stopService(Intent(app,TransferService::class.java))
