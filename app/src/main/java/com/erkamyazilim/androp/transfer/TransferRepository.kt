@@ -569,27 +569,15 @@ class TransferRepository(val app:Androp) {
             engine.client.cancelPayload(p.id)
             return
         }
-        val known=if(active==p.id) expected.toInt() else null
         incomingId=p.id
         sending=scope.launch {
             try {
+                // Boyu bildiren ileti gövdeden sonra gelebilir; fazladan kopya tutmamak için beklenir.
+                while(active!=p.id) delay(2)
+                val size=expected.toInt()
                 buffer=withContext(Dispatchers.IO) {
-                    p.asStream()!!.asInputStream().use { input ->
-                        if(known!=null) {
-                            val data=ByteArray(known)
-                            java.io.DataInputStream(input).readFully(data)
-                            check(input.read()==-1)
-                            return@use data
-                        }
-                        val out=java.io.ByteArrayOutputStream(BLOCK)
-                        val bytes=ByteArray(65536)
-                        while(true) {
-                            val n=input.read(bytes)
-                            if(n<0) break
-                            check(out.size()+n<=MAX_BLOCK)
-                            out.write(bytes,0,n)
-                        }
-                        out.toByteArray()
+                    java.io.DataInputStream(p.asStream()!!.asInputStream()).use { input ->
+                        ByteArray(size).also { input.readFully(it); check(input.read()==-1) }
                     }
                 }
                 saveReady()
