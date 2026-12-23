@@ -26,16 +26,19 @@ class MainActivity:ComponentActivity() {
     private lateinit var kablo:CableManager; private lateinit var deneme:Deneme; private var gosteri=false
     override fun onCreate(b:Bundle?) {
         super.onCreate(b); enableEdgeToEdge(SystemBarStyle.dark(0),SystemBarStyle.dark(0)); window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-        kablo=CableManager(this,Deneme.ben(this)); deneme=Deneme(applicationContext,kablo,kablo::note)
         gosteri=BuildConfig.DEBUG && intent.hasExtra("gosteri")
-        if(gosteri) gosteri(intent.getStringExtra("gosteri")!!) else {
+        // Ekran yeniden kurulsa da süren bağlantı ve ilerleme aynı kalır.
+        val eskisi=ortak; kablo=eskisi?.first ?: CableManager(this,Deneme.ben(this)); deneme=eskisi?.second ?: Deneme(applicationContext,kablo,kablo::note); ortak=kablo to deneme
+        if(eskisi!=null) {} else if(gosteri) gosteri(intent.getStringExtra("gosteri")!!) else {
             kablo.start()
-            thread(isDaemon=true) { var eski:Wire?=null; while(!isDestroyed) { val w=kablo.wire; if(w!=null && w!==eski && kablo.state.value.step==CableManager.Step.Ready) { eski=w; deneme.oyna(w,kablo.state.value.host==true) } else Thread.sleep(80) } }
+            val kablo=kablo; val deneme=deneme
+            thread(isDaemon=true) { var eski:Wire?=null; while(ortak?.first===kablo) { val w=kablo.wire; if(w!=null && w!==eski && kablo.state.value.step==CableManager.Step.Ready) { eski=w; deneme.oyna(w,kablo.state.value.host==true) } else Thread.sleep(80) } }
         }
         setContent { MaterialTheme(darkColorScheme(primary=Color(0xFF4DA3FF))) { Sayfa() } }
     }
     override fun onWindowFocusChanged(has:Boolean) { super.onWindowFocusChanged(has); kablo.focused=has }
-    override fun onDestroy() { kablo.stop(); super.onDestroy() }
+    override fun onDestroy() { if(isFinishing) { kablo.stop(); if(ortak?.first===kablo) ortak=null }; super.onDestroy() }
+    companion object { private var ortak:Pair<CableManager,Deneme>?=null }
 
     private val titresim by lazy { if(Build.VERSION.SDK_INT>=31) (getSystemService(VIBRATOR_MANAGER_SERVICE) as VibratorManager).defaultVibrator else @Suppress("DEPRECATION") (getSystemService(VIBRATOR_SERVICE) as Vibrator) }
     private fun titret(ms:Int,g:Float) { runCatching { if(Build.VERSION.SDK_INT>=26) titresim.vibrate(VibrationEffect.createOneShot(ms.toLong(),(g*255).toInt().coerceIn(1,255))) else @Suppress("DEPRECATION") titresim.vibrate(ms.toLong()) } }
@@ -44,7 +47,7 @@ class MainActivity:ComponentActivity() {
         val e by deneme.ekran.collectAsStateWithLifecycle(); val k by kablo.state.collectAsStateWithLifecycle()
         // Aktarım sürerken yazıları deneme belirler; bağlantı kurulurken kablo.
         val adim=k.step; val bag=!gosteri && !e.bitti && e.faz!=Faz.Tasiyor && adim!=CableManager.Step.Ready; val kopuk=e.faz==Faz.Koptu
-        val faz=when { !bag -> e.faz; kopuk -> Faz.Koptu; adim==CableManager.Step.Waiting || adim==CableManager.Step.Off -> Faz.Bekle; adim==CableManager.Step.Plugged || adim==CableManager.Step.Asking || adim==CableManager.Step.Denied -> Faz.Takildi; else -> Faz.Baglaniyor }
+        val faz=when { !bag -> e.faz; kopuk && (adim==CableManager.Step.Waiting || adim==CableManager.Step.Off || adim==CableManager.Step.Plugged) -> Faz.Koptu; adim==CableManager.Step.Waiting || adim==CableManager.Step.Off -> Faz.Bekle; adim==CableManager.Step.Plugged || adim==CableManager.Step.Asking || adim==CableManager.Step.Denied -> Faz.Takildi; else -> Faz.Baglaniyor }
         val (bas,alt)=when { !bag || kopuk && (adim==CableManager.Step.Waiting || adim==CableManager.Step.Off) -> e.baslik to e.alt
             adim==CableManager.Step.Waiting || adim==CableManager.Step.Off -> "Kabloyu tak" to "İki cihazda da bu uygulama açık olsun"
             adim==CableManager.Step.Plugged -> "Kablo takıldı" to k.hint.ifEmpty { "Cihazlar birbirini buluyor" }
@@ -60,7 +63,7 @@ class MainActivity:ComponentActivity() {
             if(e.bitti) Column(Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(18.dp).widthIn(max=520.dp).fillMaxWidth().clip(RoundedCornerShape(26.dp)).background(Color(0xF00B1A30)).padding(20.dp),Arrangement.spacedBy(10.dp)) {
                 e.sonuc.forEach { (a,b) -> Row(Modifier.fillMaxWidth(),Arrangement.spacedBy(12.dp)) { Text(a,Modifier.weight(1f),color=Color(0xFFA9C2E0),fontSize=15.sp); Text(b,Modifier.weight(1.4f),color=Color(0xFFF2F7FF),fontSize=15.sp,fontWeight=FontWeight.SemiBold,textAlign=TextAlign.End) } }
                 Dugme("Raporu kopyala") { rapor() }
-            } else if(!gosteri || true) Text("Rapor",Modifier.align(Alignment.BottomEnd).navigationBarsPadding().padding(10.dp).clip(CircleShape).clickable { rapor() }.padding(14.dp),color=Color(0xFF7FA3CC),fontSize=14.sp)
+            } else Text("Rapor",Modifier.align(Alignment.BottomEnd).navigationBarsPadding().padding(10.dp).clip(CircleShape).clickable { rapor() }.padding(14.dp),color=Color(0xFF7FA3CC),fontSize=14.sp)
         }
     }
     @Composable private fun Dugme(ad:String,is_:()->Unit) = Box(Modifier.fillMaxWidth().height(52.dp).clip(CircleShape).background(Color(0xFF1C4272)).clickable(onClick=is_),contentAlignment=Alignment.Center) { Text(ad,color=Color(0xFFE8F4FF),fontSize=16.sp,fontWeight=FontWeight.SemiBold) }

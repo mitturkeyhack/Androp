@@ -126,6 +126,7 @@ private class Reel {
             endAge = if (next == Faz.Bitti) 0f else 2f
             plugged = connected
             locked = ready
+            if (old != Faz.Tasiyor && next == Faz.Tasiyor) target = p
             phase = next
             dirty = true
         }

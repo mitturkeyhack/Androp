@@ -13,6 +13,7 @@ interface Sink { val have:Long; fun write(bytes:ByteArray,from:Int,size:Int); fu
 private const val OFFER=Wire.USER; private const val FROM=Wire.USER+1; private const val DATA=Wire.USER+2; private const val ACK=Wire.USER+3; private const val END=Wire.USER+4; private const val RESULT=Wire.USER+5
 /** Onaylanmadan yolda olabilecek en çok bayt; alıcının belleği bununla sınırlı kalır. */
 const val WINDOW=8L shl 20
+private const val STALL=30_000L
 
 /**
  * Dosya taşıma katmanı. Gönderen, alıcının onayladığı yerden en çok [WINDOW] ileri gider; okuyan iş parçacığı böylece hiç tıkanmaz.
@@ -39,13 +40,15 @@ class Mover(private val wire:Wire,private val other:(Int,ByteArray)->Unit={ _,_ 
     fun send(s:Source,sum:Sum=Sum(),progress:(Long)->Unit):Boolean {
         wire.send(OFFER,ByteBuffer.allocate(8+s.id.toByteArray().size+1+s.name.toByteArray().size).putLong(s.size).put((s.id+"\n"+s.name).toByteArray()).array())
         var at=reply(FROM,30_000).getLong(); if(at<0) return false
+        if(at>s.size) throw LinkBroken("Devam yeri geçersiz")
         acked=at; progress(at)
         // Alıcı, bizim özetini aldığımız yerden ilerideyse (uygulama yeniden açıldıysa) aradaki kısım yalnızca özet için okunur.
         if(sum.upTo<at) { val r=s.open(sum.upTo); val b=ByteBuffer.allocate(1 shl 18); try { while(sum.upTo<at) { b.clear(); b.limit(minOf(b.capacity().toLong(),at-sum.upTo).toInt()); if(r.read(b)<=0) error("Dosya kısaldı"); b.flip(); sum.upTo+=b.remaining(); sum.sha.update(b) } } finally { r.close() } }
         val r=s.open(at)
         try {
             while(at<s.size) {
-                synchronized(gate) { while(at-acked>=WINDOW) { if(!wire.alive) throw LinkBroken("Kablo bağlantısı koptu"); gate.wait(200) } }
+                synchronized(gate) { var seen=acked; var until=Wire.now()+STALL
+                    while(at-acked>=WINDOW) { if(!wire.alive) throw LinkBroken("Kablo bağlantısı koptu"); if(acked!=seen) { seen=acked; until=Wire.now()+STALL }; if(Wire.now()>until) throw LinkBroken("Karşı cihaz veriyi işlemiyor"); gate.wait(200) } }
                 var n=0; val start=at
                 wire.stream(DATA) { b ->
                     b.putLong(start); val body=b.position(); b.limit(minOf(b.limit().toLong(),body+s.size-start).toInt())
@@ -65,9 +68,10 @@ class Mover(private val wire:Wire,private val other:(Int,ByteArray)->Unit={ _,_ 
 
     /** Bir içerik alır. [accept] null dönerse karşı tarafa istenmediği bildirilir. */
     fun receive(accept:(id:String,name:String,size:Long)->Sink?,progress:(have:Long,size:Long)->Unit):Boolean {
-        var sink:Sink?=null; var size=0L; var told=0L
+        var sink:Sink?=null; var size=0L; var told=0L; var until=Wire.now()+STALL
         while(true) {
-            val p=coming.poll(200,TimeUnit.MILLISECONDS) ?: if(wire.alive) continue else throw LinkBroken("Kablo bağlantısı koptu")
+            val p=coming.poll(200,TimeUnit.MILLISECONDS) ?: if(!wire.alive) throw LinkBroken("Kablo bağlantısı koptu") else if(Wire.now()>until) throw LinkBroken("Karşı cihazdan veri gelmiyor") else continue
+            until=Wire.now()+STALL
             val b=ByteBuffer.wrap(p.bytes)
             when(p.type) {
                 OFFER -> { size=b.getLong(); val (id,name)=String(p.bytes,8,p.bytes.size-8).split("\n",limit=2); sink=accept(id,name,size); told=sink?.have ?: -1; wire.send(FROM,ByteBuffer.allocate(8).putLong(told).array()); if(sink==null) return false; progress(told,size) }

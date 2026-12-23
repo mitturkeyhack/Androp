@@ -36,7 +36,15 @@ class Wire(private val pipe:Pipe,private val me:Peer,private val quiet:Long=6000
     private val open get()=ready.count==0L
     val alive get()=open && ended==null
 
-    fun start() { thread(name="kablo-oku",isDaemon=true) { guard(::readLoop) }; thread(name="kablo-yaz",isDaemon=true) { guard(::writeLoop) } }
+    private val workers=listOf(thread(start=false,name="kablo-oku",isDaemon=true) { guard(::readLoop) },thread(start=false,name="kablo-yaz",isDaemon=true) { guard(::writeLoop) })
+    private val freed=CountDownLatch(1)
+    fun start() {
+        workers.forEach { it.start() }
+        // Yazma sürücüde takılsa bile suskunluk fark edilir.
+        thread(name="kablo-nöbet",isDaemon=true) { while(ended==null) { Thread.sleep(300); if(alive && now()-heard>quiet) fail(LinkBroken("Karşı cihaz yanıt vermiyor")) } }
+    }
+    /** Boru tümüyle bırakıldı mı? Bırakılmadan aynı USB hattı yeniden açılamaz. */
+    fun freed(ms:Long)=freed.await(ms,TimeUnit.MILLISECONDS)
     /** El sıkışma bitene dek bekler. */
     fun await(ms:Long):Boolean { ready.await(ms,TimeUnit.MILLISECONDS); ended?.let { throw it }; return open }
     /** Gelenler buraya okuyan iş parçacığından verilir; burada bekletilmemelidir. */
@@ -62,7 +70,9 @@ class Wire(private val pipe:Pipe,private val me:Peer,private val quiet:Long=6000
     fun close() { if(ended==null) runCatching { send(BYE) }; thread(isDaemon=true) { Thread.sleep(250); fail(LinkBroken("Kapatıldı")) } }
     fun fail(why:Throwable) {
         synchronized(lock) { if(ended!=null) return; ended=if(why is LinkBroken) why else LinkBroken(why.message ?: "Kablo bağlantısı koptu",why); lock.notifyAll() }
-        ready.countDown(); listening.countDown(); runCatching { pipe.close() }; closed(ended!!)
+        ready.countDown(); listening.countDown(); runCatching { pipe.close() }
+        thread(name="kablo-bırak",isDaemon=true) { workers.forEach { runCatching { it.join() } }; runCatching { pipe.release() }; freed.countDown() }
+        closed(ended!!)
     }
     private fun guard(work:()->Unit) = try { work() } catch(e:Throwable) { fail(e) }
 
@@ -87,7 +97,6 @@ class Wire(private val pipe:Pipe,private val me:Peer,private val quiet:Long=6000
                 }
             }
             if(n>0) pipe.write(pack,n*RECORD)
-            if(open && now()-heard>quiet) throw LinkBroken("Karşı cihaz yanıt vermiyor")
         }
     }
     @Volatile private var answer=false

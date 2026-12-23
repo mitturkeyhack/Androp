@@ -18,8 +18,10 @@ import kotlin.concurrent.thread
 class AccessoryPipe(private val file:ParcelFileDescriptor):Pipe {
     private val fd=file.fileDescriptor
     override fun read(into:ByteArray):Int { while(true) try { return Os.read(fd,into,0,into.size) } catch(e:ErrnoException) { if(e.errno!=OsConstants.EINTR) throw LinkBroken("Kablo bağlantısı koptu (${e.message})",e) } }
-    override fun write(from:ByteArray,bytes:Int) { var at=0; while(at<bytes) try { at+=Os.write(fd,from,at,minOf(RECORD,bytes-at)) } catch(e:ErrnoException) { if(e.errno!=OsConstants.EINTR) throw LinkBroken("Kablo bağlantısı koptu (${e.message})",e) } }
-    override fun close() { runCatching { file.close() } }
+    override fun write(from:ByteArray,bytes:Int) { var at=0; while(at<bytes) try { val n=Os.write(fd,from,at,minOf(RECORD,bytes-at)); if(n<=0) throw LinkBroken("Kabloya yazılamadı"); at+=n } catch(e:ErrnoException) { if(e.errno!=OsConstants.EINTR) throw LinkBroken("Kablo bağlantısı koptu (${e.message})",e) } }
+    // Bekleyen okuma ancak veri gelince ya da kablo çıkınca döner; dosya o zaman kapatılır, yoksa sürücü "meşgul" kalır.
+    override fun close() {}
+    override fun release() { runCatching { file.close() } }
 }
 
 /** Hattı yöneten (USB ana) taraf. Okuma için sürekli sırada bekleyen istekler olduğundan iki paket arasında boşluk kalmaz. */
@@ -39,8 +41,9 @@ class HostPipe(private val line:UsbDeviceConnection,private val face:UsbInterfac
         if(shut || !ask(r)) throw LinkBroken("Kablo çıktı")
         return n
     }
-    override fun write(from:ByteArray,bytes:Int) { if(shut) throw LinkBroken("Kapatıldı"); val n=line.bulkTransfer(out,from,0,bytes,8000); if(n!=bytes) throw LinkBroken("Kabloya yazılamadı ($n/$bytes)") }
-    @Synchronized override fun close() { if(shut) return; shut=true; asks.forEach { runCatching { it.cancel() } }; runCatching { line.releaseInterface(face) }; line.close() }
+    override fun write(from:ByteArray,bytes:Int) { if(shut) throw LinkBroken("Kapatıldı"); val n=line.bulkTransfer(out,from,0,bytes,4000); if(n!=bytes) throw LinkBroken("Kabloya yazılamadı ($n/$bytes)") }
+    override fun close() { shut=true; asks.forEach { runCatching { it.cancel() } } }
+    override fun release() { asks.forEach { runCatching { it.close() } }; runCatching { line.releaseInterface(face) }; line.close() }
 }
 
 /**
@@ -63,7 +66,7 @@ class CableManager(context:Context,private val me:Peer) {
     private fun nap(ms:Long) = synchronized(wake) { wake.wait(ms) }
     private val ear=object:BroadcastReceiver() { override fun onReceive(c:Context,i:Intent) {
         when(i.action) {
-            PERMIT -> { val ok=i.getBooleanExtra(UsbManager.EXTRA_PERMISSION_GRANTED,false); note(if(ok) "izin verildi" else "izin verilmedi"); if(!ok) denied=asked; asked=null }
+            PERMIT -> { val ok=i.getBooleanExtra(UsbManager.EXTRA_PERMISSION_GRANTED,false); note(if(ok) "izin verildi" else "izin verilmedi"); if(!ok && asked!=null) denied=asked; asked=null }
             UsbManager.ACTION_USB_DEVICE_DETACHED,UsbManager.ACTION_USB_ACCESSORY_DETACHED -> { note("USB ayrıldı"); asked=null }
             STATE -> { val on=i.getBooleanExtra("connected",false); link=on; if(!on) denied=null; note("USB durumu: bağlı=$on hazır=${i.getBooleanExtra("configured",false)} aksesuar=${i.getBooleanExtra("accessory",false)} mtp=${i.getBooleanExtra("mtp",false)}") }
         }
@@ -78,7 +81,8 @@ class CableManager(context:Context,private val me:Peer) {
         note("${me.name} · ${me.note}"); note("USB ana desteği=${app.packageManager.hasSystemFeature("android.hardware.usb.host")} aksesuar desteği=${app.packageManager.hasSystemFeature("android.hardware.usb.accessory")}")
         thread(name="kablo",isDaemon=true) { while(running) { try { round() } catch(e:Exception) { note("sorun: ${e.message}"); nap(600) } }; now.value=State() }
     }
-    fun stop() { if(!running) return; running=false; runCatching { app.unregisterReceiver(ear) }; wire?.close(); poke() }
+    fun stop() { if(!running) return; running=false; runCatching { app.unregisterReceiver(ear) }; active?.close(); poke() }
+    @Volatile private var active:Wire?=null
     /** Kullanıcı yeniden denemek isteyince. */
     fun retry() { denied=null; asked=null; poke() }
 
@@ -90,9 +94,10 @@ class CableManager(context:Context,private val me:Peer) {
             pluggedAt=0
             if(!usb.hasPermission(guest)) {
                 // Sistem "Androp ile aç" penceresini kendisi gösterir; gelmezse biz isteriz.
+                if(denied=="g") { step(Step.Denied,false); nap(700); return }
                 step(Step.Asking,false,"Açılan pencereden izin ver"); if(asked!="g") { asked="g"; own=false; askedAt=Wire.now(); note("aksesuar görüldü, izin bekleniyor") }
-                else if(focused && !own && Wire.now()-askedAt>4000 && denied==null) { own=true; note("izin penceresi biz istedik"); main.post { runCatching { usb.requestPermission(guest,permit()) } } }
-                nap(400); if(denied=="g") { step(Step.Denied,false); nap(1000) }; return
+                else if(focused && !own && Wire.now()-askedAt>4000 && denied==null) { own=true; note("izin penceresi biz istedik"); main.post { runCatching { usb.requestPermission(guest,permit()) }.onFailure { denied="g"; note("izin istenemedi: ${it.message}"); poke() } } }
+                nap(400); return
             }
             asked=null; val file=usb.openAccessory(guest) ?: run { note("aksesuar açılamadı"); nap(700); return }
             run(AccessoryPipe(file),false); return
@@ -110,7 +115,7 @@ class CableManager(context:Context,private val me:Peer) {
         if(!usb.hasPermission(other)) {
             if(denied==key) { step(Step.Denied,true); nap(700); return }
             step(Step.Asking,true,"Açılan pencereden izin ver")
-            if(asked!=key) { asked=key; note("cihaz görüldü: ${other.manufacturerName ?: ""} ${other.productName ?: ""} ${"%04x:%04x".format(other.vendorId,other.productId)} arayüz=${(0 until other.interfaceCount).map { other.getInterface(it).interfaceClass }}"); main.post { runCatching { usb.requestPermission(other,permit()) }.onFailure { note("izin istenemedi: ${it.message}") } } }
+            if(asked!=key) { asked=key; note("cihaz görüldü: ${other.manufacturerName ?: ""} ${other.productName ?: ""} ${"%04x:%04x".format(other.vendorId,other.productId)} arayüz=${(0 until other.interfaceCount).map { other.getInterface(it).interfaceClass }}"); main.post { runCatching { usb.requestPermission(other,permit()) }.onFailure { denied=key; note("izin istenemedi: ${it.message}"); poke() } } }
             nap(300); return
         }
         asked=null
@@ -118,7 +123,7 @@ class CableManager(context:Context,private val me:Peer) {
         if(ours==null) { switch(line); return }
         val face=(0 until other.interfaceCount).map(other::getInterface).firstOrNull { it.interfaceClass==255 && it.endpointCount>=2 } ?: run { line.close(); error("aksesuar arayüzü yok") }
         val pipe=try { HostPipe(line,face) } catch(e:Exception) { line.close(); throw e }
-        if(!run(pipe,true)) usb.openDevice(other)?.let { note("yanıt yok, aksesuar kipi yeniden başlatılıyor"); switch(it) }
+        run(pipe,true)
     }
     /** Karşı cihazı aksesuar kipine alır. */
     private fun switch(line:UsbDeviceConnection) {
@@ -135,17 +140,19 @@ class CableManager(context:Context,private val me:Peer) {
         while(running && Wire.now()<until) { if(usb.deviceList.values.any { it.vendorId==0x18D1 && it.productId in 0x2D00..0x2D05 }) { note("cihaz aksesuar olarak döndü"); return }; nap(200) }
         note("cihaz aksesuar olarak dönmedi")
     }
-    /** @return el sıkışma oldu mu */
-    private fun run(pipe:Pipe,host:Boolean):Boolean {
+    private fun run(pipe:Pipe,host:Boolean) {
         step(Step.Greeting,host); note("hat açıldı, ${if(host) "yöneten" else "bağlanan"} taraf")
         val end=java.util.concurrent.CountDownLatch(1); val w=Wire(pipe,me) { note("hat kapandı: ${it.message}"); end.countDown() }
-        w.start()
+        active=w; w.start()
         try {
-            val limit=if(host) 15_000L else 30_000L
-            if(!w.await(limit)) { w.fail(LinkBroken("El sıkışma olmadı")); return false }
-            wire=w; note("bağlandı: ${w.peer?.name} (${w.peer?.note})"); step(Step.Ready,host); end.await()
-        } catch(e:LinkBroken) { return !(e.message ?: "").contains("El sıkışma") } finally { wire=null; step(Step.Plugged,host) }
-        nap(500); return true
+            // Öteki cihazda izin penceresi hâlâ açık olabilir; hat acele kapatılmaz, yalnızca ne yapılacağı söylenir.
+            var n=0; while(running && !w.await(1000)) if(++n==7) step(Step.Greeting,host,"Öteki cihazda açılan pencereye izin ver") else if(n==45) step(Step.Greeting,host,"Kabloyu çıkarıp yeniden tak")
+            if(running) { wire=w; note("bağlandı: ${w.peer?.name} (${w.peer?.note})"); step(Step.Ready,host); end.await() }
+        } catch(_:LinkBroken) {} finally {
+            wire=null; active=null; if(!running) w.close(); step(Step.Plugged,host)
+            var n=0; while(running && !w.freed(500)) if(++n==8) { note("hat bırakılamadı"); step(Step.Plugged,host,"Kabloyu çıkarıp yeniden tak") }
+        }
+        nap(400)
     }
     /** Depolama, klavye, ses gibi aygıtlar değil, telefon ya da tablet mi? */
     private fun phone(d:UsbDevice):Boolean { val c=(0 until d.interfaceCount).map { d.getInterface(it).interfaceClass }; return d.deviceClass!=UsbConstants.USB_CLASS_HUB && (c.isEmpty() || c.any { it !in setOf(UsbConstants.USB_CLASS_MASS_STORAGE,UsbConstants.USB_CLASS_HID,UsbConstants.USB_CLASS_AUDIO,UsbConstants.USB_CLASS_HUB,UsbConstants.USB_CLASS_VIDEO,UsbConstants.USB_CLASS_PRINTER) }) }

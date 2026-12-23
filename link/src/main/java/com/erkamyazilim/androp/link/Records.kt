@@ -27,7 +27,10 @@ interface Pipe {
     fun write(from:ByteArray,bytes:Int)
     /** Tek seferde yazılabilecek en çok bayt. */
     val burst:Int get()=RECORD
+    /** Yeni işlem başlatma, bekleyenleri uyandır. */
     fun close()
+    /** Okuyan ve yazan iş parçacıkları çıktıktan sonra kaynakları bırakır. */
+    fun release() {}
 }
 
 internal class Record(val bytes:ByteArray) {
