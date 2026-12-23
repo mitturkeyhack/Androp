@@ -1,16 +1,16 @@
 {
- "code": 18,
- "name": "2.0.0",
- "size": 11516072,
- "sha256": "52fe6bce609424dbebec5f2f041d7e02b4e5569f56351238cb69aea899bb4579",
+ "code": 20,
+ "name": "2.1.0",
+ "size": 11631628,
+ "sha256": "b03b3fdb0e82033186094fde3566b1ff54a834468d5769c1a5bb5fcb94cd5f31",
  "notes": [
-  "Yeni açılış ve suyun birleşmesini hissettiren titreşimler",
-  "Uygulama kapalıyken de görün: güvendiğin cihazların isteği bildirime geliyor",
-  "İngilizce eklendi"
+  "Yeni telefona taşı artık Type-C kabloyla da çalışıyor",
+  "Müzikler, kişiler ve seçtiğin klasörler de taşınabiliyor",
+  "İki telefonu yaklaştırınca su girdabı açılıyor, karşındaki cihaz hemen beliriyor"
  ],
  "en": [
-  "A new opening you can feel, drop by drop.",
-  "Reachable even when the app is closed.",
-  "Androp now speaks English."
+  "Move to a new phone over a USB-C cable. If it comes loose, the move picks up where it left",
+  "Music, contacts and folders can move too.",
+  "Bring two phones together to connect through a water vortex."
  ]
 }
