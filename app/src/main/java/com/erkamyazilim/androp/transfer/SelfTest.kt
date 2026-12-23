@@ -101,6 +101,20 @@ suspend fun Androp.selfTest():String {
         b.accept(false); wait("bitiş") { b.current.stage==Stage.Done }; watch.cancel()
         check(same("s-y1.bin") && same("s-y2.bin")); "ikisi de tamam"
     }
+    step("parçalı büyük uygulama") {
+        val id=uuid(); val sizes=listOf("base.apk" to 155_500_000,"split_a.apk" to 21_000,"split_b.apk" to 90_000_000,"split_c.apk" to 1)
+        val files=withContext(Dispatchers.IO) { sizes.map { (n,size) -> make("s-$id-$n",size) } }
+        val row=Item("Sınama",sizes.sumOf { it.second.toLong() },"app",pkg="sinama.yok",versionCode=1,apkParts=sizes.map { it.first },sources=files.map { it.sources[0] })
+        join(listOf(row)); wait("teklif") { b.current.stage==Stage.Offer }; b.accept(false)
+        wait("ilk parça") { b.current.safe>=155_500_000 }
+        a.engine.loop=null; b.engine.loop=null; a.lost("uç-b"); b.lost("uç-a"); val safe=b.current.safe; delay(300)
+        a.engine.loop=b; b.engine.loop=a; link(31)
+        a.state.value=a.current.copy(peer=Peer("uç-b","B",0,me)); b.state.value=b.current.copy(peer=Peer("uç-a","A",0,me))
+        b.connected("uç-a"); a.connected("uç-b"); wait("bitiş") { a.current.stage==Stage.Done && b.current.stage==Stage.Done }
+        val got=last("Sınama"); check(got.paths.size==4)
+        withContext(Dispatchers.IO) { got.paths.forEachIndexed { i,p -> check(input(p).use(::sha)==File(dir,"s-$id-${sizes[i].first}").inputStream().use(::sha)) { "parça $i farklı" } } }
+        "$safe bayttan sürdü, dört parça aynı"
+    }
     step("kopma") {
         val row=withContext(Dispatchers.IO) { make("s-kopan.bin",80_000_000) }
         join(listOf(row)); wait("teklif") { b.current.stage==Stage.Offer }; b.accept(false)

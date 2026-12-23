@@ -12,6 +12,7 @@ class TransferRepository(val app:Androp) {
     private fun newMeter()=if("deneme" in BuildConfig.VERSION_NAME) Meter(app) else null
     internal var meter=newMeter()
         private set
+    private val awake=Awake(app)
     private fun resetMeter() {
         runCatching { meter?.cancel() }
         meter=newMeter()
@@ -530,6 +531,7 @@ class TransferRepository(val app:Androp) {
         if(start==0L) start=last
         current=current.copy(stage=Stage.Active,safe=offset,bytes=offset,speed=0.0)
         runCatching { meter?.begin(current.incoming,current.peer?.endpoint==CABLE,current.total) }
+        awake.hold()
         haptic.play("start")
         // Arkadayken yeni hizmet başlatmaya izin yok; zaten çalışan dinleme hizmeti bildirimi üstlenir.
         if(!app.standby) runCatching { ContextCompat.startForegroundService(app,Intent(app,TransferService::class.java)) }
@@ -676,7 +678,7 @@ class TransferRepository(val app:Androp) {
                     }
                 }
                 saveReady()
-            } catch(e:CancellationException) { throw e } catch(e:Exception) { current.peer?.let { lost(it.endpoint) } }
+            } catch(e:CancellationException) { throw e } catch(e:Exception) { current.peer?.let { lost(it.endpoint,"parça okunamadı: $e") } }
         }
     }
     fun update(u:PayloadTransferUpdate) {
@@ -697,7 +699,7 @@ class TransferRepository(val app:Androp) {
                     previous=bytes
                 }
             }
-            else -> lost(current.peer!!.endpoint)
+            else -> lost(current.peer!!.endpoint,if(u.status==PayloadTransferUpdate.Status.CANCELED) "parça iptal edildi" else "parça aktarımı başarısız (${u.bytesTransferred}/${u.totalBytes})")
         }
     }
     private fun saveReady() {
@@ -708,7 +710,7 @@ class TransferRepository(val app:Androp) {
         success=null
         if(bytes.size.toLong()!=expected) {
             if(pack.isNotEmpty()) return fail()
-            return lost(current.peer!!.endpoint)
+            return lost(current.peer!!.endpoint,"parça boyu farklı: ${bytes.size}/$expected")
         }
         if(pack.isNotEmpty()) return savePack(pack,bytes,id)
         val offered=item!!
@@ -932,6 +934,7 @@ class TransferRepository(val app:Androp) {
         }
     }
     private fun finish() {
+        awake.free()
         current=current.copy(stage=Stage.Done,bytes=current.total,seconds=((SystemClock.elapsedRealtime()-start)/1000).coerceAtLeast(1))
         runCatching { meter?.finish() }
         meter=newMeter()
@@ -939,10 +942,11 @@ class TransferRepository(val app:Androp) {
         if(!current.incoming) current.peer?.let { app.suggest(it) }
         if(!group.active) app.stopService(Intent(app,TransferService::class.java))
     }
-    fun lost(id:String) {
+    /** [why]: yalnızca deneme sürümünün kopma raporunda görünür. */
+    fun lost(id:String,why:String="bilinmiyor") {
         if(current.peer?.endpoint!=id || current.stage==Stage.Done) return
         if(current.stage==Stage.Lost && !current.connected) return
-        resetMeter()
+        if(current.stage==Stage.Active) { runCatching { meter?.broke("$why · ${current.safe/1000000} MB güvende · dosya ${index+1}/${current.items.size}, parça ${part+1}/${item?.parts?.size ?: 0}, konum $position") }; meter=newMeter() } else resetMeter()
         hello=CompletableDeferred()
         modern=false
         late=false
@@ -989,6 +993,7 @@ class TransferRepository(val app:Androp) {
         reset(keep)
     }
     fun reset(keep:Boolean=false) {
+        awake.free()
         resetMeter()
         if(!foreground && !group.active && current.stage in listOf(Stage.Active,Stage.Lost)) permitted=false
         freshReader()

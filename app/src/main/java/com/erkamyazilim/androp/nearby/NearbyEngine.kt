@@ -66,7 +66,7 @@ class NearbyEngine(val app:Androp,val repo:TransferRepository) {
         override fun onBandwidthChanged(id:String,info:BandwidthInfo) {
             if(id==repo.current.peer?.endpoint) runCatching { repo.meter?.quality(info.quality) }
         }
-        override fun onDisconnected(id:String) { repo.lost(id) }
+        override fun onDisconnected(id:String) { repo.lost(id,"Nearby bağlantıyı kapattı") }
     }
     private val losses=mutableMapOf<String,Job>()
     private var watchdog:Job?=null
@@ -152,7 +152,7 @@ class NearbyEngine(val app:Androp,val repo:TransferRepository) {
         loop?.let { other -> val text=codec.encodeToString(msg); app.scope.launch { if(lag>0) delay(lag) else yield(); if(other.current.peer!=null) other.receive(codec.decodeFromString(text)) }; return }
         val bytes=codec.encodeToString(msg).encodeToByteArray()
         fun write(frame:ByteArray) {
-            client.sendPayload(id,Payload.fromBytes(frame)).addOnFailureListener { repo.lost(id) }
+            client.sendPayload(id,Payload.fromBytes(frame)).addOnFailureListener { repo.lost(id,"ileti gitmedi: $it") }
         }
         if(bytes.size<=32768) return write(bytes)
         val count=(bytes.size+21999)/22000

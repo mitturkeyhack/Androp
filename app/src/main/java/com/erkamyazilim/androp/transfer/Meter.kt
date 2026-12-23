@@ -30,6 +30,7 @@ class Meter(private val app:Androp) {
         if(data.quality!=name) {
             data.quality=name
             data.changed=elapsedRealtime()-start
+            data.trace+="${data.changed/1000}sn $name"
         }
     }
     fun prepared(ms:Long) { data.prepare=ms }
@@ -86,6 +87,7 @@ class Meter(private val app:Androp) {
                             frequencies()
                             withTimeoutOrNull(2000) { done.await() }
                             counters()
+                            data.trace+="${(elapsedRealtime()-start)/1000}sn ${data.bytes/1000000}MB ${data.wifi ?: 0}/${data.direct ?: 0}"
                         } while(isActive && !done.isCompleted)
                     }
                 } finally {
@@ -94,8 +96,8 @@ class Meter(private val app:Androp) {
                 done.await()
                 ensureActive()
                 val text=report()
-                app.manager.notify(34,NotificationCompat.Builder(app,"transfer").setSmallIcon(R.drawable.drop)
-                    .setContentTitle("Hız ölçümü").setContentText(text.lineSequence().first())
+                app.manager.notify(if(data.broke.isEmpty()) 34 else 35,NotificationCompat.Builder(app,"transfer").setSmallIcon(R.drawable.drop)
+                    .setContentTitle(if(data.broke.isEmpty()) "Hız ölçümü" else "Kopma raporu").setContentText(text.lineSequence().first())
                     .setStyle(NotificationCompat.BigTextStyle().bigText(text)).build())
             }
         }
@@ -104,6 +106,8 @@ class Meter(private val app:Androp) {
         data.duration=elapsedRealtime()-start
         done.complete(Unit)
     }
+    /** Kopma: o ana kadarki ölçümü sebebiyle birlikte bildirir. */
+    fun broke(why:String) { data.broke=why; if(job!=null) finish() }
     fun cancel() { job?.cancel() }
     fun report():String=runCatching {
         data.report("${Build.MANUFACTURER} ${Build.MODEL}",BuildConfig.VERSION_NAME)
