@@ -162,10 +162,11 @@ private class Reel {
             else unit(x + (if (on) dt else -dt) / duration)
         val lost = phase == Faz.Koptu
         val done = phase == Faz.Bitti
-        plug = ramp(plug, plugged, .45f)
+        // Bitince ip damlanın içine çekilir, giriş ışığı söner; ekranda yalnızca simge kalır.
+        plug = ramp(plug, plugged && !done, .45f)
         ring = ramp(ring, phase != Faz.Bekle, .85f)
         broken = ramp(broken, lost, .35f)
-        thread = ramp(thread, plugged && phase != Faz.Takildi, if (plugged) .8f else .45f)
+        thread = ramp(thread, plugged && !done && phase != Faz.Takildi, if (plugged && !done) .8f else .45f)
         lock = ramp(lock, locked || retained, .5f)
         label = ramp(label, locked || retained, .3f)
         flow = ramp(flow, phase == Faz.Tasiyor, .25f)
@@ -243,9 +244,9 @@ private class Reel {
         val k = min(w,h*.62f)*.33f/R
         if (k <= 0f) return@with
         save()
-        translate(w/2,h*.4f)
+        translate(w/2,h*if (w > h) .4f else .45f)
         scale(k,k)
-        val bottom = h*.6f/k
+        val bottom = h*(if (w > h) .6f else .55f)/k
         val t = if (still) 0f else time
         for (i in 0 until 26) {
             drawCircle(sin(i*45.3f)*w/(2*k), (.1f+.5f*cos(i*81.7f+t*.05f))*h/k,

@@ -36,10 +36,10 @@ class Wire(private val pipe:Pipe,private val me:Peer,private val quiet:Long=6000
     private val open get()=ready.count==0L
     val alive get()=open && ended==null
 
-    private val workers=listOf(thread(start=false,name="kablo-oku",isDaemon=true) { guard(::readLoop) },thread(start=false,name="kablo-yaz",isDaemon=true) { guard(::writeLoop) })
+    private val workers=listOf(thread(start=false,name="kablo-oku",isDaemon=true,priority=Thread.MAX_PRIORITY) { rawLoop() },thread(start=false,name="kablo-yaz",isDaemon=true) { guard(::writeLoop) })
     private val freed=CountDownLatch(1)
     fun start() {
-        workers.forEach { it.start() }
+        workers.forEach { it.start() }; thread(name="kablo-ayır",isDaemon=true) { guard(::readLoop) }
         // Yazma sürücüde takılsa bile suskunluk fark edilir.
         thread(name="kablo-nöbet",isDaemon=true) { while(ended==null) { Thread.sleep(300); if(alive && now()-heard>quiet) fail(LinkBroken("Karşı cihaz yanıt vermiyor")) } }
     }
@@ -102,14 +102,26 @@ class Wire(private val pipe:Pipe,private val me:Peer,private val quiet:Long=6000
     @Volatile private var answer=false
     private fun raw(type:Int,data:ByteArray)=Out(type,fresh().also { System.arraycopy(data,0,it,HEAD,data.size) },0,data.size,true)
 
-    private fun readLoop() {
-        val buffer=ByteArray(RECORD); val framer=Framer(::fresh); var expect=0; var started=false; val parts=ByteArrayOutputStream(); var idle=0
-        while(ended==null) {
-            val n=pipe.read(buffer)
+    /** Yalnızca okur: sürücü bir seferde 16 KiB verdiğinden iki okuma arasındaki her iş hızı düşürür. */
+    private class Raw(val bytes:ByteArray,val size:Int,val end:Throwable?)
+    private val raw=ArrayBlockingQueue<Raw>(128); private val rawPool=ArrayBlockingQueue<ByteArray>(128)
+    private fun rawLoop() {
+        var idle=0
+        fun put(r:Raw) { while(ended==null) if(raw.offer(r,300,TimeUnit.MILLISECONDS)) return }
+        try { while(ended==null) {
+            val b=rawPool.poll() ?: ByteArray(RECORD); val n=pipe.read(b)
             if(n<0) throw LinkBroken("Kablo bağlantısı kapandı")
-            if(n==0) { if(++idle>2000) { idle=0; Thread.sleep(1) }; continue }
-            idle=0
-            framer.feed(buffer,n,{ started }) { r ->
+            if(n==0) { rawPool.offer(b); if(++idle>2000) { idle=0; Thread.sleep(1) }; continue }
+            idle=0; put(Raw(b,n,null))
+        } } catch(e:Throwable) { put(Raw(ByteArray(0),0,e)) } // önce eldekiler işlensin
+    }
+    var turbo by object { operator fun getValue(a:Any?,b:Any?)=pipe.turbo; operator fun setValue(a:Any?,b:Any?,v:Boolean) { pipe.turbo=v } }
+    private fun readLoop() {
+        val framer=Framer(::fresh); var expect=0; var started=false; val parts=ByteArrayOutputStream()
+        while(ended==null) {
+            val got=raw.poll(300,TimeUnit.MILLISECONDS) ?: continue
+            got.end?.let { throw it }
+            framer.feed(got.bytes,got.size,{ started }) { r ->
                 val at=ByteBuffer.wrap(r.bytes,HEAD,r.size)
                 if(r.session==0) when(r.type) {
                     HELLO -> {
@@ -134,6 +146,7 @@ class Wire(private val pipe:Pipe,private val me:Peer,private val quiet:Long=6000
                 } // başka oturumdan kalan kayıtlar sessizce atılır
                 pool.offer(r.bytes)
             }
+            rawPool.offer(got.bytes)
         }
     }
     companion object {

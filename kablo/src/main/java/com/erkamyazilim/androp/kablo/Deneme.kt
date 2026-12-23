@@ -35,7 +35,7 @@ class Dosya(dir:File,val id:String):Sink {
     override fun finish(ok:Boolean) { runCatching { out.close() }; file.delete() }
 }
 
-data class Ekran(val faz:Faz=Faz.Bekle,val oran:Float=0f,val gonderen:Boolean=true,val baslik:String="Kabloyu tak",val alt:String="İki cihazda da bu uygulama açık olsun",val sonuc:List<Pair<String,String>> = emptyList(),val bitti:Boolean=false)
+data class Ekran(val faz:Faz=Faz.Bekle,val oran:Float=0f,val gonderen:Boolean=true,val baslik:String="Kabloyu tak",val alt:String="İki cihazda da bu uygulama açık olsun",val hiz:String="",val sonuc:List<Pair<String,String>> = emptyList(),val bitti:Boolean=false)
 
 /**
  * Denemenin akışı. Hattı yöneten cihaz adımları başlatır, öbürü ona uyar.
@@ -44,10 +44,10 @@ data class Ekran(val faz:Faz=Faz.Bekle,val oran:Float=0f,val gonderen:Boolean=tr
 class Deneme(private val app:Context,private val kablo:CableManager?,private val note:(String)->Unit) {
     val ekran=MutableStateFlow(Ekran())
     private class Adim(val ad:String,val mb:Int,val gidis:Boolean)
-    private val adimlar=listOf(Adim("Gidiş",200,true),Adim("Dönüş",200,false),Adim("Kopma denemesi",1000,true))
+    private val adimlar=listOf(Adim("Gidiş, düz",150,true),Adim("Gidiş, hızlı",150,true),Adim("Dönüş",150,false),Adim("Kopma denemesi",700,true))
     private var sira=0; private var sum=Mover.Sum(); private var run=java.lang.Long.toString(System.currentTimeMillis(),36)
     private var yonetici:Boolean?=null; private val boylar=mutableMapOf<Int,Long>(); private val alinan=mutableMapOf<String,Dosya>(); private val bitenler=mutableSetOf<Int>()
-    private val sonuc=mutableListOf<Pair<String,String>>()
+    private val sonuc=mutableListOf<Pair<String,String>>(); private val hizlar=DoubleArray(8); private var bozdu=false
     /** Süren adımın ölçümleri; kopmalar arasında birikir. */
     private var surende=-1; private var kesinti=0; private var kesildi=0L; private var toparlanma=0L; private var sure=0L; private var tasinan=0L; private var enuzun=0L
     /** Kısa deneme (emülatör ve geliştirme için). */
@@ -75,6 +75,7 @@ class Deneme(private val app:Context,private val kablo:CableManager?,private val
                 de("yer"); val yer=minOf(bekle().substringAfter(' ').toLong(),app.cacheDir.usableSpace); if(surende<0) Thread.sleep(1400)
                 while(sira<adimlar.size) {
                     val a=adimlar[sira]; val size=boylar.getOrPut(sira) { (minOf(a.mb*1_000_000L,(yer/3).coerceAtLeast(20_000_000))*olcek).toLong() }; val id="$run-$sira"
+                    w.turbo=!bozdu && (sira==1 || sira>1 && hizlar[1]>hizlar[0]); if(sira>1) note("yazma yolu: ${if(w.turbo) "hızlı" else "düz"}")
                     de("adim $sira $size $id"); tasi(m,sira,size,id,a.gidis)
                     sira++; sum=Mover.Sum(); Thread.sleep(500)
                 }
@@ -93,7 +94,7 @@ class Deneme(private val app:Context,private val kablo:CableManager?,private val
     private fun koptu(e:Throwable) {
         if(ekran.value.bitti) return
         kesildi=System.currentTimeMillis()
-        if(ekran.value.faz==Faz.Tasiyor) { kesinti++; note("aktarım %${(ekran.value.oran*100).toInt()} iken kesildi: ${e.message}"); put { copy(faz=Faz.Koptu,baslik="Kablo çıktı",alt="İlerleme duruyor. Kabloyu geri tak, kaldığı yerden sürecek.") } }
+        if(ekran.value.faz==Faz.Tasiyor) { if(sira==1) bozdu=true; kesinti++; note("aktarım %${(ekran.value.oran*100).toInt()} iken kesildi: ${e.message}"); put { copy(faz=Faz.Koptu,hiz="",baslik="Kablo çıktı",alt="Geri takınca kaldığı yerden sürecek") } }
         else put { copy(faz=Faz.Bekle,baslik="Bağlantı kesildi",alt="Kabloyu geri tak") }
     }
     private fun tasi(m:Mover,no:Int,size:Long,id:String,gonder:Boolean) {
@@ -106,15 +107,16 @@ class Deneme(private val app:Context,private val kablo:CableManager?,private val
             if(have>son) { enuzun=maxOf(enuzun,t-sonAn); sonAn=t; son=have }
             if(t-pencere>700) { anlik=hiz(have-pb,t-pencere); pencere=t; pb=have }
             val o=if(size>0) have.toFloat()/size else 1f
-            put { copy(oran=o,alt=if(buyuk && kesinti==0 && o in 0.2f..0.9f) "Şimdi kabloyu çek, birkaç saniye sonra geri tak\n$anlik" else "${a.ad} · ${size/1_000_000} MB\n$anlik") }
+            put { copy(oran=o,hiz=anlik,alt=if(buyuk && kesinti==0 && o in 0.2f..0.9f) "Kabloyu çek, 5 saniye sonra tak" else "${a.ad} · ${size/1_000_000} MB") }
         }
         val ok=try { if(gonder) m.send(Yapay(id,a.ad,size),sum) { p(it) } else m.receive({ i,_,_ -> alinan.getOrPut(i) { Dosya(app.cacheDir,i) } },{ h,_ -> p(h) }) } finally { sure+=System.currentTimeMillis()-bas; if(from>=0) tasinan+=son-from }
         if(bitenler.add(no)) {
+            hizlar[no]=tasinan.toDouble()/sure.coerceAtLeast(1)
             val h=hiz(tasinan,sure); val ek=if(kesinti>0) " · $kesinti kopma, ${String.format(Locale("tr"),"%.1f",toparlanma/1000.0)} sn'de toparladı" else ""
             note("${a.ad} ${if(gonder) "gönderildi" else "alındı"}: ${size/1_000_000} MB, $h, en uzun duraklama $enuzun ms, bütünlük=${if(ok) "TAM" else "BOZUK"}$ek")
-            sonuc+=(if(gonder) "Gönderme" else "Alma")+(if(buyuk) " (${size/1_000_000} MB)" else "") to (if(ok) h+ek else "BOZUK GELDİ")
+            sonuc+=(if(buyuk) "Kopma" else if(gonder) "Gönderme ${no+1}" else "Alma ${no+1}") to (if(ok) h+ek else "BOZUK GELDİ")
         }
-        put { copy(oran=0f,faz=Faz.Hazir,baslik="Tamam",alt="Sıradaki adım hazırlanıyor") }
+        put { copy(oran=0f,hiz="",faz=Faz.Hazir,baslik="Tamam",alt="Sıradaki adım hazırlanıyor") }
     }
     private fun bitir() { note("DENEME BİTTİ"); put { copy(faz=Faz.Bitti,oran=1f,bitti=true,baslik="Deneme bitti",alt="Raporu kopyalayıp Claude'a gönder",sonuc=this@Deneme.sonuc.toList()) } }
     companion object { const val KOMUT=Wire.USER+20

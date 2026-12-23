@@ -27,6 +27,8 @@ interface Pipe {
     fun write(from:ByteArray,bytes:Int)
     /** Tek seferde yazılabilecek en çok bayt. */
     val burst:Int get()=RECORD
+    /** Destekliyorsa yazmalar art arda sıraya konur; hat iki parça arasında boş kalmaz. */
+    var turbo:Boolean get()=false; set(_) {}
     /** Yeni işlem başlatma, bekleyenleri uyandır. */
     fun close()
     /** Okuyan ve yazan iş parçacıkları çıktıktan sonra kaynakları bırakır. */

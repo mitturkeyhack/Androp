@@ -57,9 +57,12 @@ class MainActivity:ComponentActivity() {
         val yatay=androidx.compose.ui.platform.LocalConfiguration.current.let { it.screenWidthDp>it.screenHeightDp }
         Box(Modifier.fillMaxSize().background(Color(0xFF020711)).clickable(enabled=adim==CableManager.Step.Denied) { kablo.retry() }) {
             Makara(faz,e.oran,e.gonderen,Modifier.fillMaxSize(),::titret)
+            // Hız çemberin içinde, yüzdenin altında durur; başlıkla çakışmaz.
+            if(e.hiz.isNotEmpty() && e.faz==Faz.Tasiyor) BoxWithConstraints(Modifier.fillMaxSize()) { val r=minOf(maxWidth,maxHeight*.62f)*.33f
+                Text(e.hiz,Modifier.align(Alignment.TopCenter).offset(y=maxHeight*(if(yatay) .4f else .45f)+r*.42f),color=Color(0xFFE3F3FF),fontSize=17.sp,fontWeight=FontWeight.SemiBold) }
             Column(if(yatay) Modifier.align(Alignment.CenterStart).padding(start=28.dp).fillMaxWidth(.29f) else Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(top=18.dp,start=22.dp,end=22.dp).widthIn(max=560.dp),horizontalAlignment=Alignment.CenterHorizontally) {
-                Text(bas,color=Color(0xFFF2F7FF),fontSize=27.sp,fontWeight=FontWeight.Bold,textAlign=TextAlign.Center)
-                Text(alt,Modifier.padding(top=6.dp),color=Color(0xFFA9C2E0),fontSize=16.sp,lineHeight=22.sp,textAlign=TextAlign.Center)
+                Text(bas,color=Color(0xFFF2F7FF),fontSize=26.sp,fontWeight=FontWeight.Bold,maxLines=1,textAlign=TextAlign.Center)
+                Text(alt,Modifier.padding(top=6.dp),maxLines=2,color=Color(0xFFA9C2E0),fontSize=16.sp,lineHeight=22.sp,textAlign=TextAlign.Center)
             }
             if(e.bitti) Column(Modifier.align(if(yatay) Alignment.CenterEnd else Alignment.BottomCenter).navigationBarsPadding().padding(18.dp).then(if(yatay) Modifier.fillMaxWidth(.3f) else Modifier.widthIn(max=520.dp).fillMaxWidth()).clip(RoundedCornerShape(26.dp)).background(Color(0xF00B1A30)).padding(20.dp),Arrangement.spacedBy(10.dp)) {
                 e.sonuc.forEach { (a,b) -> Row(Modifier.fillMaxWidth(),Arrangement.spacedBy(12.dp)) { Text(a,Modifier.weight(1f),color=Color(0xFFA9C2E0),fontSize=15.sp); Text(b,Modifier.weight(1.4f),color=Color(0xFFF2F7FF),fontSize=15.sp,fontWeight=FontWeight.SemiBold,textAlign=TextAlign.End) } }
@@ -90,7 +93,7 @@ class MainActivity:ComponentActivity() {
                 val t=thread { karsi.oyna(w2,false) }
                 if(tur2++==0) thread(isDaemon=true) { while(!(deneme.ekran.value.alt.contains("çek"))) Thread.sleep(5); kablo.note("sınama hattı kesti"); w1.fail(LinkBroken("sınama kesti")); w2.fail(LinkBroken("sınama kesti")) }
                 thread { while(!deneme.ekran.value.bitti || !karsi.ekran.value.bitti) { if(!w1.alive) return@thread; Thread.sleep(50) }; Thread.sleep(300); w1.fail(LinkBroken("gösteri bitti")); w2.fail(LinkBroken("gösteri bitti")) }
-                deneme.oyna(w1,true); t.join(); Thread.sleep(1500)
+                deneme.oyna(w1,true); t.join(); kablo.note("hat bırakıldı: ${w1.freed(2000)} ${w2.freed(2000)}"); Thread.sleep(1500)
             }
             java.io.File(getExternalFilesDir(null),"kablo.txt").writeText(kablo.journal.toString())
         }
