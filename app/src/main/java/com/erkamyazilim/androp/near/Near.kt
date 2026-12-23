@@ -26,7 +26,7 @@ class Near(private val repo:TransferRepository) {
     fun sync(on:Boolean) {
         if(on) { stopping?.cancel(); stopping=null; if(!running) start() }
         // Kısa ekran değişimlerinde tarama kapanıp açılmaz; Android sık başlatmayı engelliyor.
-        else if(running && stopping==null) stopping=repo.scope.launch { delay(if(repo.foreground) 2500 else 0); stop() }
+        else if(running && stopping==null) stopping=repo.scope.launch { delay(if(repo.foreground && repo.current.peer==null) 2500 else 0); stop() }
     }
     private fun start() {
         val b=bluetooth ?: return

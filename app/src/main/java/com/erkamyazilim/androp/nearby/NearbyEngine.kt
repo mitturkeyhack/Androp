@@ -57,10 +57,13 @@ class NearbyEngine(val app:Androp,val repo:TransferRepository) {
                 client.rejectConnection(id)
                 return
             }
+            shaking=android.os.SystemClock.elapsedRealtime()
             link=info.rawAuthenticationToken
             client.acceptConnection(id,payloads).addOnFailureListener { repo.lost(id) }
         }
         override fun onConnectionResult(id:String,result:ConnectionResolution) {
+            shaking=0
+            if(asking?.first==id) asking=null
             if(result.status.isSuccess) repo.connected(id) else repo.lost(id)
         }
         override fun onBandwidthChanged(id:String,info:BandwidthInfo) {
@@ -135,19 +138,41 @@ class NearbyEngine(val app:Androp,val repo:TransferRepository) {
             advertising=sign
             client.startAdvertising(name,app.packageName,lifecycle,AdvertisingOptions.Builder().setStrategy(strategy).setLowPower(low)
                 .setConnectionType(if(low || repo.calm) ConnectionType.BALANCED else ConnectionType.DISRUPTIVE).build())
-                .addOnFailureListener { if(token==adGeneration) advertising=null }
+                .addOnFailureListener { if(token==adGeneration) advertising=null; repo.trouble("görünme başlamadı: ${it.message}") }
         }
         if(find && !discovering) {
             val token=++generation
             discovering=true
             client.startDiscovery(app.packageName,discovery(token),DiscoveryOptions.Builder().setStrategy(strategy).build())
-                .addOnFailureListener { if(token==generation) discovering=false }
+                .addOnFailureListener { if(token==generation) discovering=false; repo.trouble("arama başlamadı: ${it.message}") }
         }
+    }
+    /** Sonucu beklenen bağlantı isteği (cihaz, zaman) ve başlamış el sıkışmanın zamanı. */
+    private var asking:Pair<String,Long>?=null
+    private var shaking=0L
+    private val busy get():Boolean { val now=android.os.SystemClock.elapsedRealtime(); return shaking>0 && now-shaking<15000 || asking?.let { now-it.second<15000 }==true }
+    /** Kopuk hatta sonuç gelmiyorsa arama ya da görünürlük sıfırdan başlatılır; süren el sıkışma bölünmez. */
+    suspend fun again() {
+        if(busy) return
+        if(advertising!=null) { restartAdvertising(); return }
+        if(!discovering) return
+        client.stopDiscovery(); discovering=false
+        delay(600)
+        repo.scan()
     }
     fun connect(id:String) {
         if(id==CABLE) { repo.cable.join(); return }
         // Hız için Wi-Fi serbestçe kullanılır; grup gönderiminde her cihazda yeniden kurulmasın diye dokunulmaz.
-        client.requestConnection(name,id,lifecycle,ConnectionOptions.Builder().setConnectionType(if(repo.group.active || repo.calm) ConnectionType.BALANCED else ConnectionType.DISRUPTIVE).build()).addOnFailureListener { repo.lost(id) }
+        if(asking?.first==id && busy) return
+        val ask=id to android.os.SystemClock.elapsedRealtime()
+        asking=ask
+        client.requestConnection(name,id,lifecycle,ConnectionOptions.Builder().setConnectionType(if(repo.group.active || repo.calm) ConnectionType.BALANCED else ConnectionType.DISRUPTIVE).build()).addOnFailureListener {
+            // Eskimiş ya da kurulmuş hattın üstüne gelen isteğin hatası sağlam bağlantıyı düşürmesin.
+            if(asking!==ask) return@addOnFailureListener
+            asking=null
+            repo.trouble("istek: ${it.message}")
+            if(!repo.current.connected) repo.lost(id)
+        }
     }
     fun send(msg:Message) {
         val id=repo.current.peer?.endpoint ?: return
@@ -167,7 +192,7 @@ class NearbyEngine(val app:Androp,val repo:TransferRepository) {
             write(codec.encodeToString(Chunk(type="chunk",id=token,index=i,count=count,data=data)).encodeToByteArray())
         }
     }
-    fun drop(id:String) { flying=null; if(id==CABLE) repo.cable.leave() else client.disconnectFromEndpoint(id) }
+    fun drop(id:String) { flying=null; asking=null; shaking=0; if(id==CABLE) repo.cable.leave() else client.disconnectFromEndpoint(id) }
     suspend fun sendFile(id:String,p:Payload,size:Int=0) {
         loop?.let { if(rate>0) delay(lag+size*1000L/rate); it.file(p); it.update(PayloadTransferUpdate.Builder().setPayloadId(p.id).setStatus(PayloadTransferUpdate.Status.SUCCESS).build()); return }
         flying?.let { if(withTimeoutOrNull(3000) { it.second.await() }==null) repo.meter?.note("önceki parça 3 sn'de kapanmadı") }

@@ -3,7 +3,6 @@ package com.erkamyazilim.androp
 
 import android.net.TrafficStats
 import android.net.wifi.WifiManager
-import android.net.wifi.p2p.WifiP2pManager
 import android.os.Build
 import android.os.SystemClock.elapsedRealtime
 import androidx.core.app.NotificationCompat
@@ -17,7 +16,7 @@ class Meter(private val app:Androp) {
     private var job:Job?=null
     private var start=0L
     private var sent=0L
-    private var channel:WifiP2pManager.Channel?=null
+    private val stall=java.util.concurrent.atomic.AtomicLong()
 
     fun quality(value:Int) {
         if(done.isCompleted) return
@@ -63,13 +62,7 @@ class Meter(private val app:Androp) {
             if(info.frequency>0) data.wifi=info.frequency
             if(info.linkSpeed>0) data.speed=info.linkSpeed
         }
-        if(Build.VERSION.SDK_INT>=29) runCatching {
-            val manager=app.getSystemService(WifiP2pManager::class.java)!!
-            val c=channel ?: manager.initialize(app,app.mainLooper,null)?.also { channel=it } ?: return
-            manager.requestGroupInfo(c) { group ->
-                runCatching { if(!done.isCompleted && group!=null && group.frequency>0) data.direct=group.frequency }
-            }
-        }
+        // Wi‑Fi Direct'e soru sorulmaz: ölçüm, ölçtüğü hatta dokunmamalı.
     }
     fun begin(incoming:Boolean,cable:Boolean,total:Long) {
         if(job!=null) return
@@ -80,18 +73,19 @@ class Meter(private val app:Androp) {
         data.changed-=start
         job=app.scope.launch(Dispatchers.IO) {
             runCatching {
-                try {
+                run {
                     if(!cable) {
+                        // Ekran çizimi aktarımı bekletiyor mu? Ana iş parçacığının en uzun gecikmesi.
+                        val probe=launch(Dispatchers.Main) { while(isActive) { val t=elapsedRealtime(); delay(100); stall.accumulateAndGet(elapsedRealtime()-t-100) { a,b -> maxOf(a,b) } } }
                         counters()
                         do {
                             frequencies()
                             withTimeoutOrNull(2000) { done.await() }
                             counters()
-                            data.trace+="${(elapsedRealtime()-start)/1000}sn ${data.bytes/1000000}MB ${data.wifi ?: 0}/${data.direct ?: 0}"
+                            data.trace+="${(elapsedRealtime()-start)/1000}sn ${data.bytes/1000000}MB takılma ${stall.getAndSet(0)}ms"
                         } while(isActive && !done.isCompleted)
+                        probe.cancel()
                     }
-                } finally {
-                    if(Build.VERSION.SDK_INT>=27) runCatching { channel?.close() }
                 }
                 done.await()
                 ensureActive()

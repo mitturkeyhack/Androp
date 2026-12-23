@@ -172,8 +172,10 @@ class TransferRepository(val app:Androp) {
         val open=permitted && home && config.enabled && !group.active
         // Uygulama kapalıyken ya da süreli görünürlük bitince: yalnızca izin verilenler için, az güçle.
         val quiet=!open && app.standby && config.waiting() && home && !group.active && radios.state.value.ready
-        engine.scan(open || quiet || (permitted && retrying && current.incoming),
-            permitted && ((home && (config.enabled || group.active)) || (retrying && !current.incoming)),quiet)
+        // Kopan aktarım ekrana bağlı değildir: uygulama önde de arkada da olsa aramayı sürdürür.
+        val back=retrying && (permitted || radios.state.value.bt && app.granted())
+        engine.scan(open || quiet || (back && current.incoming),
+            permitted && home && (config.enabled || group.active) || back && !current.incoming,quiet)
         if(engine.loop==null) near.sync(open && foreground && config.near && !cable.room.value.open)
     }
     fun found(p:Peer) {
@@ -186,7 +188,7 @@ class TransferRepository(val app:Androp) {
             // Kablo çıktı, cihaz hâlâ yakında: beklemeden kablosuz sürer.
             if(wired && !current.incoming && !current.connected) { engine.connect(p.endpoint); return }
             // Denemeler bittikten sonra cihaz yeniden yaklaşırsa kendiliğinden bağlan.
-            if(!current.incoming && !current.connected && current.attempt>=3) { current=current.copy(attempt=1); retry() }
+            if(!current.incoming && !current.connected && engine.loop==null) engine.connect(p.endpoint)
         }
         else if(current.stage==Stage.Home) current=current.copy(peers=current.peers.filterNot { it.id==p.id }+p)
     }
@@ -978,18 +980,25 @@ class TransferRepository(val app:Androp) {
         // Kablosuz koptu ama kablo takılı: oradan sürer.
         if(id!=CABLE) cable.room.value.let { if(it.ready) it.peer?.let(::cableReady) }
     }
+    /** Yeniden bağlanırken çıkan sorun, sıradaki kopma raporunda görünür. */
+    fun trouble(text:String) { if(current.stage==Stage.Lost) meter?.note(text) }
     fun retry() {
         retry?.cancel()
         retry=scope.launch {
-            repeat(3) {
-                delay(if(it==0) 1500 else 8000)
+            val until=SystemClock.elapsedRealtime()+600000
+            var n=0
+            while(SystemClock.elapsedRealtime()<until) {
+                delay(if(n==0) 1500 else if(n<3) 7000 else 12000)
                 if(current.stage!=Stage.Lost || current.connected) return@launch
-                current=current.copy(attempt=it+1)
-                if(!current.incoming) engine.connect(current.peer!!.endpoint)
-                else scan()
+                n++
+                current=current.copy(attempt=minOf(n,3))
+                // İki uçta da: başlayamamış arama ya da görünürlük burada yeniden başlar.
+                scan()
+                if(engine.loop!=null || current.peer?.endpoint==CABLE && cable.room.value.ready) { if(!current.incoming) engine.connect(current.peer!!.endpoint); continue }
+                // Cihaz yeniden bulununca istek kendiliğinden gider.
+                if(n%3==0) engine.again() else if(!current.incoming) engine.connect(current.peer!!.endpoint)
             }
             // Kimse dönmezse bildirim sonsuza dek açık kalmasın; inen kısım yine saklanır.
-            delay(600000)
             if(current.stage==Stage.Lost && !current.connected && !group.active) { warn(R.string.disconnected); reset(true) }
         }
     }
