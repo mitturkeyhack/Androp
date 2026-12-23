@@ -56,3 +56,9 @@ fun left(s:State)=if(s.speed<1) "" else lasted(((s.total-s.bytes).coerceAtLeast(
 fun State.now():Item? { var at=0L; for(i in items) { at+=i.size; if(bytes<at) return i }; return items.lastOrNull() }
 fun result(s:State)=listOf(L("Taşınan","Moved") to L("${s.items.size} öğe · ","${s.items.size} item${if(s.items.size==1) "" else "s"} · ")+mb(s.total),L("Süre","Time") to lasted(s.seconds),L("Ortalama hız","Average speed") to mb(s.total/s.seconds.coerceAtLeast(1))+L("/sn","/s"))+
     if(s.skipped.isEmpty()) emptyList() else listOf(L("Zaten vardı","Already there") to L("${s.skipped.size} öğe atlandı","${s.skipped.size} skipped"))
+/** Sahnenin üstünde duran düğme; arkasındaki animasyon yazıya karışmaz. */
+@Composable fun StageButton(text:String,modifier:Modifier=Modifier,primary:Boolean=true,enabled:Boolean=true,click:()->Unit) {
+    Box(modifier.then(if(primary && enabled) Modifier else Modifier.clip(RoundedCornerShape(18.dp)).background(Color(0xF20F2340)))) { AnaButon(text,Modifier.fillMaxWidth(),primary,enabled,click=click) }
+}
+/** Animasyondaki karo: 0 fotoğraf, 1 video, 2 kişi, 3 müzik, 4 belge, 5 uygulama. */
+fun tileOf(i:Item?)=when(i?.kind) { null,"image"->0; "video"->1; "app"->5; else -> when(i.name.substringAfterLast('.').lowercase()) { "vcf"->2; "mp3","m4a","ogg","opus","wav","flac","aac"->3; "jpg","jpeg","png","heic"->0; "mp4","mkv"->1; else->4 } }

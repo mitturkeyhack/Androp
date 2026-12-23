@@ -649,6 +649,8 @@ fun TransferRepository.demo(mode:String) {
             demoTab.send(0)
             when(mode) {
                 "near" -> { state.value=State(peers=listOf(p)); for(i in 0..34) { near.demo("demo",i/34f,false); delay(70) }; near.demo("demo",1f,true) }
+                "near-met" -> { state.value=State(peers=listOf(p)); near.demo("demo",1f,true) }
+                "near-done" -> { near.demo("demo",1f,true); state.value=State(Stage.Done,p,items=rows,incoming=true,bytes=364000000,seconds=9) }
                 "near-pick" -> { near.demo("demo",1f,true); state.value=State(peer=p,incoming=true,connected=true) }
                 else -> { near.demo("demo",1f,true); val total=rows.sumOf { it.size }; for(i in 0..60) { state.value=State(Stage.Active,p,items=rows,incoming=mode=="near-in",connected=true,bytes=total*i/60,speed=41e6); delay(130) }; state.value=State(Stage.Done,p,items=rows,incoming=mode=="near-in",bytes=total,seconds=9) }
             }

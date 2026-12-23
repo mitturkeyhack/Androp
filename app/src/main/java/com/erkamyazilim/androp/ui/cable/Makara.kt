@@ -19,7 +19,7 @@ enum class Faz { Bekle, Takildi, Baglaniyor, Hazir, Tasiyor, Koptu, Bitti }
 
 @Composable
 fun Makara(
-    faz: Faz, ilerleme: Float, gonderen: Boolean,
+    faz: Faz, ilerleme: Float, gonderen: Boolean, tur: Int,
     modifier: Modifier = Modifier, titret: (ms: Int, guc: Float) -> Unit = { _, _ -> }
 ) {
     val scene = remember { Reel() }
@@ -37,6 +37,7 @@ fun Makara(
         onDispose { resolver.unregisterContentObserver(observer) }
     }
     SideEffect {
+        scene.kind = tur
         scene.input(faz, ilerleme, gonderen, titret)
         if (scene.still && scene.step(0f)) frame.value = scene.staticFrame--
     }
@@ -69,6 +70,7 @@ private fun svg(d: String) = PathParser().parsePathString(d).toPath().asAndroidP
 
 private class Reel {
     var staticFrame = -1L
+    var kind = 0
     var still = false
     private var dirty = true
     private var wasStill = false
@@ -310,7 +312,7 @@ private class Reel {
                 val u = unit(wave*1.3f-i*.25f)
                 if (u>0 && u<1) drawCircle(0f,0f,R*2.42f*u,ink(0xff9bd4ff.toInt(),normal*(1-u)*.8f,1.8f))
             }
-            tile(min(5,(progress*6).toInt()),normal*ease(label))
+            tile(kind.coerceIn(0,5),normal*ease(label))
         }
         if (fade>0) finale(fade)
         val intensity = ease(flow)*length*normal

@@ -51,33 +51,36 @@ import com.erkamyazilim.androp.link.CableManager.Step
             else -> L("Kabloyu çıkarma, bir kez kopup gelmesi normal","Keep the cable in. One brief disconnect is normal") }
     }
     fun leave() { if(s.peer!=null || s.stage!=Stage.Home) { if(s.stage==Stage.Done) repo.reset() else repo.cancel() }; cable.close() }
+    // Yüzde çemberi açılmadan hız yazılmaz.
+    var steady by remember { mutableStateOf(false) }
+    LaunchedEffect(s.stage) { steady=false; if(s.stage==Stage.Active) { kotlinx.coroutines.delay(1400); steady=true } }
     var sure by remember { mutableStateOf(false) }
     BackHandler { if(s.stage==Stage.Active || s.stage==Stage.Lost) sure=true else leave() }
     if(sure) AlertDialog(onDismissRequest={ sure=false },containerColor=surface,title={ Heading(L("Taşıma durdurulsun mu?","Stop moving?"),22) },text={ Text(L("Biten dosyalar kalır, kalanlar taşınmaz.","Finished files stay. The rest won’t be moved.")) },
         confirmButton={ TextButton({ sure=false; leave() }) { Text(L("Durdur","Stop"),color=LocalAndropColors.current.danger) } },dismissButton={ TextButton({ sure=false }) { Text(L("Devam et","Keep going"),color=blue) } })
-    FullStage(heading,detail,{ Makara(faz,s.progress,sending,Modifier.fillMaxSize(),repo.haptic::beat) },if(linking) ::leave else null,
+    FullStage(heading,detail,{ Makara(faz,s.progress,sending,tileOf(s.now()),Modifier.fillMaxSize(),repo.haptic::beat) },if(linking) ::leave else null,
         middle={ wide ->
             // Hız çemberin içinde, yüzdenin altında durur.
-            if(s.stage==Stage.Active && !s.paused && s.speed>0) { val r=minOf(maxWidth,maxHeight*.62f)*.33f
+            if(steady && s.stage==Stage.Active && !s.paused && s.speed>0) { val r=minOf(maxWidth,maxHeight*.62f)*.33f
                 Text(mb(s.speed.toLong())+L("/sn","/s"),Modifier.align(Alignment.TopCenter).offset(y=maxHeight*(if(wide) .4f else .45f)+r*.42f),color=Color(0xFFE3F3FF),fontSize=17.sp,fontWeight=FontWeight.SemiBold) }
         }) {
         when {
             s.stage==Stage.Done -> {
                 StageCard(result(s))
-                if(s.incoming) AnaButon(L("Gelenleri gör","View received files"),Modifier.fillMaxWidth(),false) { leave(); show(1) }
-                AnaButon(L("Bitti","Done"),Modifier.fillMaxWidth()) { leave(); show(0) }
+                if(s.incoming) StageButton(L("Gelenleri gör","View received files"),Modifier.fillMaxWidth(),false) { leave(); show(1) }
+                StageButton(L("Bitti","Done"),Modifier.fillMaxWidth()) { leave(); show(0) }
             }
             s.stage==Stage.Active -> Row(horizontalArrangement=Arrangement.spacedBy(10.dp)) {
-                AnaButon(L("Durdur","Stop"),Modifier.weight(1f),false) { sure=true }
-                AnaButon(if(s.paused) L("Devam et","Resume") else L("Duraklat","Pause"),Modifier.weight(1f),s.paused) { repo.pause() }
+                StageButton(L("Durdur","Stop"),Modifier.weight(1f),false) { sure=true }
+                StageButton(if(s.paused) L("Devam et","Resume") else L("Duraklat","Pause"),Modifier.weight(1f),s.paused) { repo.pause() }
             }
-            s.stage==Stage.Lost -> AnaButon(L("Durdur","Stop"),Modifier.fillMaxWidth(),false) { sure=true }
-            step==Step.Denied && !room.ready -> AnaButon(L("Yeniden sor","Ask again"),Modifier.fillMaxWidth()) { cable.retry() }
+            s.stage==Stage.Lost -> StageButton(L("Durdur","Stop"),Modifier.fillMaxWidth(),false) { sure=true }
+            step==Step.Denied && !room.ready -> StageButton(L("Yeniden sor","Ask again"),Modifier.fillMaxWidth()) { cable.retry() }
             s.stage==Stage.Home && s.peer==null && (room.old==null || room.clash) -> {
-                AnaButon(L("Eski telefonum · buradan gönder","My old phone · send from here"),Modifier.fillMaxWidth()) { cable.role(true) }
-                AnaButon(L("Yeni telefonum · buraya al","My new phone · receive here"),Modifier.fillMaxWidth(),false) { cable.role(false) }
+                StageButton(L("Eski telefonum · buradan gönder","My old phone · send from here"),Modifier.fillMaxWidth()) { cable.role(true) }
+                StageButton(L("Yeni telefonum · buraya al","My new phone · receive here"),Modifier.fillMaxWidth(),false) { cable.role(false) }
             }
-            s.stage==Stage.Home && s.peer==null && room.ready && room.old==true -> AnaButon(L("Taşınacakları seç","Choose what to move"),Modifier.fillMaxWidth()) { cable.role(true) }
+            s.stage==Stage.Home && s.peer==null && room.ready && room.old==true -> StageButton(L("Taşınacakları seç","Choose what to move"),Modifier.fillMaxWidth()) { cable.role(true) }
         }
     }
 }

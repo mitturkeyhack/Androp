@@ -214,10 +214,6 @@ private class GirdapScene {
         0xff138adc.toInt(),0x551761cb,0x004cff),null,clamp)
     private val ball = RadialGradient(0f,0f,1f,intArrayOf(0xff72eeff.toInt(),
         0xaa126aff.toInt(),0xff82ffff.toInt()),floatArrayOf(0f,.76f,1f),clamp)
-    private val bands = Array(2) {
-        LinearGradient(-96f,-90f,100f,110f,intArrayOf(0x14165eff,
-            if (it == 0) 0x76138aff else 0x955bdeff.toInt(),0x21344bff),null,clamp)
-    }
     private val wash = LinearGradient(0f,0f,1f,0f,
         intArrayOf(0xd08fe0ff.toInt(),0x783f9fff,0x4fc3ff),null,clamp)
     private val shine = LinearGradient(0f,0f,1f,0f,
@@ -328,7 +324,7 @@ private class GirdapScene {
             val y = sin(q)*r
             if (y < -2 || y > bottom+2) continue
             val x = cos(q)*r
-            if (abs(x)>129 || (abs(x)<48 && y>bottom*.62f && y<bottom*.8f)) continue
+            if (abs(x)>129 || (abs(x)<48 && y>bottom*.42f && y<bottom*.6f)) continue
             val size = (if (i%9==0) 1.7f else .8f)*sin(TAU*.5f*u)*(1+.25f*p)
             drawCircle(x,y,size,ink(if (i%13==0) Color.WHITE else 0xa5e4ff,alpha*.75f))
         }
@@ -362,22 +358,79 @@ private class GirdapScene {
         }
     }
 
+    // Şeritler üçgenlerle çizilir: büyük, içbükey yolları her karede yeniden hesaplatmak orta seviye telefonu yorar.
+    private val steps = 56
+    private val each = (steps+1)*8
+    private val verts = FloatArray(12*each*2)
+    private val tints = IntArray(verts.size)
+    private val order = ShortArray(12*steps*(6+24)).also { o ->
+        var n = 0
+        for (j in 0..11) for (i in 0 until steps) {
+            val b = j*each+i*8
+            fun quad(p: Int, q: Int) {
+                o[n++]=(b+p).toShort(); o[n++]=(b+q).toShort(); o[n++]=(b+p+8).toShort()
+                o[n++]=(b+q).toShort(); o[n++]=(b+q+8).toShort(); o[n++]=(b+p+8).toShort()
+            }
+            quad(0,1); quad(2,3); quad(3,4); quad(5,6); quad(6,7)
+        }
+    }
+    private fun tint(rgb: Int, a: Float) = ((unit(a)*255).toInt() shl 24) or (rgb and 0xffffff)
+    private fun band(x: Float, y: Float, bright: Boolean, a: Float): Int {
+        val t = unit(((x+96)*196+(y+90)*200)/78416f)
+        // Kenar rengi -> parlak orta -> kenar rengi
+        val mid = if (bright) 0x5bdeff else 0x138aff
+        val top = if (bright) .584f else .463f
+        val e = if (t<.5f) 0x165eff else 0x344bff
+        val ea = if (t<.5f) .078f else .13f
+        val u = 1-abs(t-.5f)*2
+        val r = mix((e shr 16 and 255).toFloat(),(mid shr 16 and 255).toFloat(),u).toInt()
+        val g = mix((e shr 8 and 255).toFloat(),(mid shr 8 and 255).toFloat(),u).toInt()
+        return tint((r shl 16) or (g shl 8) or 255,a*mix(ea,top,u))
+    }
+
     private fun Canvas.vortex(span: Float, t: Float, hit: Float, alpha: Float) {
         if (alpha < .001f) return
         val spin = t*1.15f+near*2+hit*2.6f
+        var v = 0
         for (j in 0..11) {
-            line.rewind()
-            for (i in 0..150) {
-                val u = 1-abs(i-75)/75f
-                val r = 5+span*u
-                val b = j*TAU/12+spin-u*(6.5f+2*near-4*hit)+
-                    .18f*sin(u*15-t*3+j)+(if (i>75) .33f else .02f)*sin(u*3.1f)
-                if (i==0) line.moveTo(r*cos(b),r*sin(b)) else line.lineTo(r*cos(b),r*sin(b))
-            }
-            line.close()
             val bright = j%3==0
-            drawPath(line,ink(Color.WHITE,alpha,shader=bands[if (bright) 1 else 0]))
-            drawPath(line,if (bright) ink(0xacffff,alpha*.56f,1.5f) else ink(0x57dfff,alpha*.22f,.65f))
+            val wide = if (bright) 1.15f else .6f
+            val color = if (bright) 0xacffff else 0x57dfff
+            val lit = alpha*(if (bright) .56f else .24f)
+            for (i in 0..steps) {
+                val u = i/steps.toFloat()
+                val r = 5+span*u
+                val base = j*TAU/12+spin-u*(6.5f+2*near-4*hit)+.18f*sin(u*15-t*3+j)
+                val turn = sin(u*3.1f)
+                // Eğimin sayısal türevi: çizgi her yerde aynı kalınlıkta dursun.
+                val slope = (-(6.5f+2*near-4*hit)+2.7f*cos(u*15-t*3+j))*r/span
+                val nl = 1/hypot(1f,slope)
+                for (side in 0..1) {
+                    val b = base+turn*(if (side==1) .33f else .02f)
+                    val cx = cos(b); val cy = sin(b)
+                    val x = r*cx; val y = r*sin(b)
+                    val f = v+side
+                    verts[f*2]=x; verts[f*2+1]=y; tints[f]=band(x,y,bright,alpha)
+                    // Yarıçap ve açı yönlerinden dik doğrultu
+                    val nx = (-cy-slope*cx)*nl; val ny = (cx-slope*cy)*nl
+                    val l = v+2+side*3
+                    verts[l*2]=x-nx*wide; verts[l*2+1]=y-ny*wide; tints[l]=tint(color,0f)
+                    verts[l*2+2]=x; verts[l*2+3]=y; tints[l+1]=tint(color,lit)
+                    verts[l*2+4]=x+nx*wide; verts[l*2+5]=y+ny*wide; tints[l+2]=tint(color,0f)
+                }
+                v += 8
+            }
+        }
+        // Android 10 öncesinde donanım bu çağrıyı çizmez; orada yalnızca kenar çizgileri kalır.
+        if (android.os.Build.VERSION.SDK_INT>=29)
+            drawVertices(Canvas.VertexMode.TRIANGLES,verts.size,verts,0,null,0,tints,0,order,0,order.size,ink(Color.WHITE,1f))
+        else for (j in 0..11) for (side in 0..1) {
+            line.rewind()
+            for (i in 0..steps) {
+                val l = (j*each+i*8+3+side*3)*2
+                if (i==0) line.moveTo(verts[l],verts[l+1]) else line.lineTo(verts[l],verts[l+1])
+            }
+            drawPath(line,ink(if (j%3==0) 0xacffff else 0x57dfff,alpha*(if (j%3==0) .56f else .22f),if (j%3==0) 1.5f else .65f))
         }
     }
 
@@ -392,9 +445,10 @@ private class GirdapScene {
             val time = age-.4f*i/30
             val u = ease(time,0f,end)
             val v = if (file.send) 1-u else u
-            val lane = ease(v,.42f,.64f)*(1-ease(v,.916f,1f))
-            val arc = sin(v*TAU*1.45f)*sin(v*TAU*.5f)*.44f*(1-lane)
-            xs[i] = file.side*half*(lane*.74f+arc)
+            // Tek akıcı yay: gözden karşı yana salınır, yazının yanından dolaşır, ortaya döner.
+            val lane = ease(v,.16f,.52f)*(1-ease(v,.64f,1f))
+            val sway = if (v<.4f) sin(v/.4f*TAU*.5f) else 0f
+            xs[i] = file.side*half*(lane*.76f-.2f*sway*sway)
             ys[i] = landing*v
             if (i>0) length += hypot(xs[i]-xs[i-1],ys[i]-ys[i-1])
         }

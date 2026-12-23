@@ -20,7 +20,7 @@ demo inbox; sleep 20; for n in 1 2 3; do adb shell input keyevent BACK; sleep 1;
 demo web-move; sleep 6; s 01-tasi 1; tap "Android"; s 02-android 2; tap "Devam et"; s 03-kablo-tak 6; tap "Yeni telefonum · buraya al"; s 03b-kablo 2; adb shell input keyevent BACK; s 04-geri 3; adb shell am force-stop $PKG; sleep 2
 for m in cable cable-wait; do demo inbox; sleep 3; demo $m; s 05-$m 5; adb shell am force-stop $PKG; sleep 1; done
 film kablo-gonder cable-out 18; film kablo-al cable-in 18; film yakin near 9; film yakin-al near-in 18; film yakin-gonder near-out 18
-demo inbox; sleep 4; demo near-pick; s 06-yakin-seciyor 5; adb shell am force-stop $PKG; sleep 1
+for m in near-met near-pick near-done; do demo inbox; sleep 4; demo $m; s 06-$m 9; done; adb shell dumpsys gfxinfo $PKG | grep -E "Total frames|Janky|percentile" | head -6 | sed "s/^/KARE /" >> "$OUT/steps.txt"; adb shell am force-stop $PKG; sleep 1
 demo inbox; sleep 4; demo move-pick; sleep 4; s 07-neleri 4; adb shell input swipe 500 1700 500 600 300; s 07b-neleri 3; adb shell am force-stop $PKG; sleep 1
 adb shell cmd uimode night no; demo inbox; sleep 4; demo cable-out; s 08-acik-tema 6; adb shell am force-stop $PKG; demo inbox; sleep 4; tap "Ayarlar"; s 09-ayarlar 3; adb shell input swipe 500 1700 500 900 300; s 09b-ayarlar 2; adb shell cmd uimode night yes; adb shell am force-stop $PKG
 F=/sdcard/Android/data/$PKG/files/sinama.txt; demo inbox; sleep 25; b=$(date +%s); demo self; for n in $(seq 100); do sleep 5; adb shell cat $F 2>/dev/null | grep -q BİTTİ && break; done
