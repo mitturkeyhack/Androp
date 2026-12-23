@@ -223,7 +223,8 @@ class TransferRepository(val app:Androp) {
         engine.send(Message("hello",level=level,name=config.name,color=config.color,deviceId=config.id,block=limit,
             proof=if(current.incoming) "" else proof(config.keys[current.peer?.id].orEmpty(),engine.link,config.id)))
         if(current.stage==Stage.Lost && !current.incoming) sending=scope.launch {
-            negotiate()
+            // Özeti sonradan gidecek dosya varsa karşı ucun sürümü bilinmeden sürdürülmez.
+            negotiate(if(hashes.isEmpty()) 1500 else 20000)
             if(!modern && hashes.isNotEmpty()) fail() else offer()
         }
         else if(current.stage==Stage.Pick) {
@@ -238,8 +239,8 @@ class TransferRepository(val app:Androp) {
         if(current.connected && current.stage==Stage.Pick)
             names.chunked(80).forEach { engine.send(Message("pkgQuery",packages=it)) }
     }
-    private suspend fun negotiate() {
-        val remote=withTimeoutOrNull(1500) { hello.await() } ?: 0
+    private suspend fun negotiate(ms:Long=1500) {
+        val remote=withTimeoutOrNull(ms) { hello.await() } ?: 0
         modern=level>=1 && remote>=1
     }
     private fun startHashes(rows:List<Item>) {
@@ -263,7 +264,7 @@ class TransferRepository(val app:Androp) {
             val reply=CompletableDeferred<Map<String,String>>()
             answer=reply
             engine.send(Message("hashQuery",transfer,skip=ids))
-            reply.await().also { if(it.keys!=ids.toSet() || it.values.any { h -> !h.matches(hashFormat) }) error("özet") }
+            (withTimeoutOrNull(300000) { reply.await() } ?: error("özet")).also { if(it.keys!=ids.toSet() || it.values.any { h -> !h.matches(hashFormat) }) error("özet") }
         }
         return withContext(Dispatchers.IO) {
             rows.filter { row ->
@@ -369,6 +370,7 @@ class TransferRepository(val app:Androp) {
                 val skipped=m.skip.toSet()
                 current=current.copy(paused=m.paused,items=manifest.filterNot { it.id in skipped },skipped=manifest.filter { it.id in skipped })
                 val completed=m.completed.toSet()
+                if(completed.isNotEmpty() && current.stage==Stage.Waiting) return fail()
                 if(current.items.take(completed.size).map { it.id }.toSet()!=completed || !completed.containsAll(saved)) return fail()
                 val recovered=current.items.take(completed.size).filterNot { it.id in saved }
                 if(recovered.any { it.id in hashes && it.id !in finishedHashes }) return fail()
@@ -391,7 +393,7 @@ class TransferRepository(val app:Androp) {
                 next()
             }
             "fileMeta" -> if(current.stage==Stage.Active && transfer==m.transferId && current.incoming && requested && active==null) {
-                if(m.itemId!=item?.id || m.partName!=item?.parts?.getOrNull(part)) return fail()
+                if(m.itemId!=item?.id || m.partName!=item?.parts?.getOrNull(part) || incomingId!=null && incomingId!=m.payloadId) return fail()
                 val row=item ?: return
                 pack=emptyList()
                 fullSha=""
@@ -554,7 +556,7 @@ class TransferRepository(val app:Androp) {
                 engine.send(Message("fileMeta",transfer,payloadId=payload.id,itemId=row.id,partName=row.parts[part],
                     total=length.toLong(),finalPart=endPart,sha=fullSha,pack=pack.slices()))
                 runCatching { measurement?.sending() }
-                if(endpoint==CABLE) cable.send(payload.id,bytes) else engine.sendFile(endpoint,payload)
+                if(endpoint==CABLE) cable.send(payload.id,bytes) else engine.sendFile(endpoint,payload,bytes.size)
             } catch(e:CancellationException) { throw e } catch(e:Exception) { fail() }
         }
     }
@@ -573,7 +575,7 @@ class TransferRepository(val app:Androp) {
         sending=scope.launch {
             try {
                 // Boyu bildiren ileti gövdeden sonra gelebilir; fazladan kopya tutmamak için beklenir.
-                while(active!=p.id) delay(2)
+                withTimeoutOrNull(15000) { while(active!=p.id) delay(2); true } ?: error("boy")
                 val size=expected.toInt()
                 buffer=withContext(Dispatchers.IO) {
                     java.io.DataInputStream(p.asStream()!!.asInputStream()).use { input ->

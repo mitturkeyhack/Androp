@@ -19,6 +19,9 @@ class NearbyEngine(val app:Androp,val repo:TransferRepository) {
     var link=ByteArray(0)
     /** Yalnızca sınamada: iletiler radyo yerine aynı telefondaki ikinci motora gider. */
     var loop:TransferRepository?=null
+    /** Yalnızca sınamada yapay hat: saniyede bayt ve ileti gecikmesi (ms). */
+    var rate=0L
+    var lag=0L
     private fun decode(bytes:ByteArray) {
         val text=bytes.decodeToString()
         val m=codec.decodeFromString<Message>(text)
@@ -146,7 +149,7 @@ class NearbyEngine(val app:Androp,val repo:TransferRepository) {
     fun send(msg:Message) {
         val id=repo.current.peer?.endpoint ?: return
         if(id==CABLE) { repo.cable.text(codec.encodeToString(msg)); return }
-        loop?.let { other -> val text=codec.encodeToString(msg); app.scope.launch { yield(); if(other.current.peer!=null) other.receive(codec.decodeFromString(text)) }; return }
+        loop?.let { other -> val text=codec.encodeToString(msg); app.scope.launch { if(lag>0) delay(lag) else yield(); if(other.current.peer!=null) other.receive(codec.decodeFromString(text)) }; return }
         val bytes=codec.encodeToString(msg).encodeToByteArray()
         fun write(frame:ByteArray) {
             client.sendPayload(id,Payload.fromBytes(frame)).addOnFailureListener { repo.lost(id) }
@@ -162,8 +165,8 @@ class NearbyEngine(val app:Androp,val repo:TransferRepository) {
         }
     }
     fun drop(id:String) { if(id==CABLE) repo.cable.leave() else client.disconnectFromEndpoint(id) }
-    suspend fun sendFile(id:String,p:Payload) {
-        loop?.let { it.file(p); it.update(PayloadTransferUpdate.Builder().setPayloadId(p.id).setStatus(PayloadTransferUpdate.Status.SUCCESS).build()); return }
+    suspend fun sendFile(id:String,p:Payload,size:Int=0) {
+        loop?.let { if(rate>0) delay(lag+size*1000L/rate); it.file(p); it.update(PayloadTransferUpdate.Builder().setPayloadId(p.id).setStatus(PayloadTransferUpdate.Status.SUCCESS).build()); return }
         client.sendPayload(id,p).await()
     }
 }

@@ -56,6 +56,23 @@ suspend fun Androp.selfTest():String {
         check(seen==old/1000) { "tarih $seen" }
         "$ms ms, tarih korundu"
     }
+    step("yarış") {
+        val out=ArrayList<String>()
+        for(e in listOf(a.engine,b.engine)) { e.rate=40_000_000; e.lag=12 }
+        try { for((title,make) in listOf<Pair<String,()->List<Item>>>(
+            "250 MB tek dosya" to { listOf(make("s-yt-${uuid()}.bin",250_000_000)) },
+            "300 küçük dosya" to { val id=uuid(); (0 until 300).map { make("s-yk-$id-$it.jpg",60_000+it*500) } },
+            "250 MB tek dosya" to { listOf(make("s-yt-${uuid()}.bin",250_000_000)) })) {
+            val rows=withContext(Dispatchers.IO) { make() }
+            val t=SystemClock.elapsedRealtime()
+            join(rows); wait("teklif") { b.current.stage==Stage.Offer }
+            val asked=SystemClock.elapsedRealtime()-t
+            b.accept(false); wait("bitiş",240000) { a.current.stage==Stage.Done && b.current.stage==Stage.Done }
+            out+="$title: teklif $asked ms, toplam ${SystemClock.elapsedRealtime()-t} ms"
+            withContext(Dispatchers.IO) { rows.forEach { File(dir,it.name).delete() } }
+        } } finally { for(e in listOf(a.engine,b.engine)) { e.rate=0; e.lag=0 } }
+        out.joinToString(" | ")
+    }
     step("yineleme") {
         val rows=listOf("s-buyuk.bin","s-foto.jpg").map { n -> last(n).item.copy(sources=listOf(Uri.fromFile(File(dir,n)).toString())) }
         delay(500)
