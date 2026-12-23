@@ -315,9 +315,9 @@ private class GirdapScene {
         vortex(span,clock,hit,alpha*(.34f+.2f*near+.1f*hit)*(1-.22f*a))
         save()
         rotate(clock*.75f*360/TAU)
-        vortex(span*.62f,clock*1.25f+1,hit,alpha*.3f*near)
+        if (probe!="ic") vortex(span*.62f,clock*1.25f+1,hit,alpha*.3f*near)
         restore()
-        for (i in 0 until 110) {
+        if (probe!="nokta") for (i in 0 until 110) {
             val u = 1-(i*.618f+clock*(.09f+.05f*(i%4)))%1f
             val q = i*2.399f+clock*1.15f-u*4.6f
             val r = 22+span*u
@@ -346,14 +346,14 @@ private class GirdapScene {
             drawVertices(Canvas.VertexMode.TRIANGLES,v*2,verts,0,null,0,tints,0,waves,0,waves.size,ink(Color.WHITE,1f))
         }
         val radius = 26+4*p+6*sin(TAU*.5f*s)
-        glow(0f,0f,2*radius,a*alpha,eye)
-        for (i in 0..2) {
+        if (probe!="goz") glow(0f,0f,2*radius,a*alpha,eye)
+        if (probe!="yay") for (i in 0..2) {
             val r = radius+i-1
             val angle = clock*1.65f*360/TAU+i*120
             drawArc(-r,-r,r,r,angle,85f,false,ink(0x52eaff,a*alpha*.31f,4f))
             drawArc(-r,-r,r,r,angle,85f,false,ink(0xa6fbff,a*alpha,1f))
         }
-        if (a<1) {
+        if (a<1 && probe!="top") {
             val y = mix(min(100f,bottom*.48f),6f,near)
             val r = 26+6*near
             val opacity = alpha*(1-a)
@@ -404,7 +404,7 @@ private class GirdapScene {
     }
 
     private fun Canvas.vortex(span: Float, t: Float, hit: Float, alpha: Float) {
-        if (alpha < .001f) return
+        if (alpha < .001f || probe=="serit") return
         val spin = t*1.15f+near*2+hit*2.6f
         var v = 0
         for (j in 0..11) {

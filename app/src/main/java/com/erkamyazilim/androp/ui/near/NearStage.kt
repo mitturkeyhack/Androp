@@ -40,7 +40,7 @@ var probe=""
     val meet by animateFloatAsState(1f,tween(900,250,FastOutSlowInEasing),label="tanışma")
     Box(Modifier.fillMaxSize().alpha(veil)) {
         FullStage(when { s.stage==Stage.Done -> if(s.incoming) L("Alındı","Received") else L("Gönderildi","Sent"); else -> "" },
-            if(s.stage==Stage.Done) name else "",{ if(probe!="girdap") Girdap(faz,1f,s.progress,!s.incoming,kind,Modifier.fillMaxSize(),repo.haptic::beat) },::leave,
+            if(s.stage==Stage.Done) name else "",{ if(probe!="girdap") Girdap(if(probe=="gecis") GirdapFaz.Geciyor else faz,1f,s.progress,!s.incoming,kind,Modifier.fillMaxSize(),if(probe=="titres") { _,_ -> } else repo.haptic::beat) },::leave,
             middle={
                 if(s.stage==Stage.Active) Column(Modifier.align(Alignment.TopCenter).offset(y=maxHeight*.41f),horizontalAlignment=Alignment.CenterHorizontally) {
                     Text("%"+(s.progress*100).toInt(),style=title.copy(color=stageInk,fontSize=54.sp))
