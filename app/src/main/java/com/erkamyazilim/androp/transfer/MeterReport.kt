@@ -47,6 +47,7 @@ internal class Measurement {
     var read=0L
     var wire=0L
     var write=0L
+    var verify=0L
     var count=0
     var last=0L
     var wifi:Int?=null
@@ -71,7 +72,7 @@ internal class Measurement {
             appendLine("Nearby "+(quality?.let { "$it (başlangıca göre ${ms(changed)})" } ?: UNKNOWN_VALUE))
         }
         appendLine("Hazırlık ${ms(prepare)} · Okuma ${ms(read.takeUnless { incoming })}")
-        appendLine("Tel ${ms(wire.takeUnless { incoming })} · Yazma ${ms(write.takeIf { incoming })}")
+        appendLine("Tel ${ms(wire.takeUnless { incoming })} · Yazma ${ms(write.takeIf { incoming })} · Doğrulama ${ms(verify.takeIf { incoming })}")
         append("Parça $count · Son ${if(count>0) "$last B" else UNKNOWN_VALUE}")
     }
 }

@@ -510,7 +510,10 @@ class TransferRepository(val app:Androp) {
                     write=SystemClock.elapsedRealtime()-before
                     if(final && row.sha256.isNotEmpty() && row.kind!="app") {
                         // Bozuk dosyanın yarısı saklanmaz; bir sonraki deneme sıfırdan başlar.
-                        if(app.input(path).use(::sha)!=row.sha256) { checkpoints.clear(path); throw IllegalStateException("özet tutmadı") }
+                        val check=SystemClock.elapsedRealtime()
+                        val same=app.input(path).use(::sha)==row.sha256
+                        runCatching { measurement?.verified(SystemClock.elapsedRealtime()-check) }
+                        if(!same) { checkpoints.clear(path); throw IllegalStateException("özet tutmadı") }
                     }
                     currentCoroutineContext().ensureActive()
                     if(final) {

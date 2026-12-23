@@ -32,6 +32,7 @@ class Meter(private val app:Androp) {
         }
     }
     fun prepared(ms:Long) { data.prepare=ms }
+    fun verified(ms:Long) { data.verify+=ms }
     fun read(ms:Long) { data.read+=ms }
     fun sending() { sent=elapsedRealtime() }
     fun part(size:Long,write:Long=0) {
