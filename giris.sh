@@ -5,7 +5,7 @@ agy login --status >/dev/null 2>&1 && { clear; echo "TAMAM - zaten giris yapilmi
 pkill -f 'agy login' ; pkill -f 'sleep 2999'; F=$HOME/.kodyolu; rm -f "$F"; mkfifo "$F"
 sleep 2999 > "$F" & agy login --no-browser < "$F" > "$HOME/.giris.txt" 2>&1 & P=$!
 for i in $(seq 40); do grep -q 'state=' "$HOME/.giris.txt" && break; sleep .5; done
-clear; printf '\n\n  KODU BURAYA\n  YAPISTIR,\n  ENTER A BAS\n\n  > '
+clear; grep -o 'https://accounts[^ ]*' "$HOME/.giris.txt"; printf '\n\n  KODU BURAYA\n  YAPISTIR,\n  ENTER A BAS\n\n  > '
 read -rs K; echo; echo; [ -n "$K" ] && echo "  ${#K} harf alindi, bekle..." || echo "  Bos geldi"
 printf '%s\n' "$K" > "$F"; unset K
 for i in $(seq 40); do kill -0 $P 2>/dev/null || break; sleep .5; done
