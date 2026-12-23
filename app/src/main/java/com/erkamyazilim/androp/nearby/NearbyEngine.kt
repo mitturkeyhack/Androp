@@ -94,9 +94,12 @@ class NearbyEngine(val app:Androp,val repo:TransferRepository) {
         }
         override fun onEndpointLost(id:String) { if(token==generation && discovering) lostLater(id) }
     }
+    private var flying:Pair<Long,CompletableDeferred<Unit>>?=null
+    /** Gönderilen parça Nearby'de tümüyle kapandı mı? Kapanmadan yenisi başlatılmaz. */
+    fun landed(id:Long) { flying?.let { if(it.first==id) it.second.complete(Unit) } }
     /** [low]: uygulama kapalıyken yalnızca düşük güçlü Bluetooth ile görünür. */
     fun scan(show:Boolean,find:Boolean,low:Boolean=false) {
-        val sign=if(low) "$name|az" else name
+        val sign=(if(low) "$name|az" else name)+if(repo.calm) "|sakin" else ""
         if(!find) {
             watchdog?.cancel()
             watchdog=null
@@ -131,7 +134,7 @@ class NearbyEngine(val app:Androp,val repo:TransferRepository) {
             val token=++adGeneration
             advertising=sign
             client.startAdvertising(name,app.packageName,lifecycle,AdvertisingOptions.Builder().setStrategy(strategy).setLowPower(low)
-                .setConnectionType(if(low) ConnectionType.BALANCED else ConnectionType.DISRUPTIVE).build())
+                .setConnectionType(if(low || repo.calm) ConnectionType.BALANCED else ConnectionType.DISRUPTIVE).build())
                 .addOnFailureListener { if(token==adGeneration) advertising=null }
         }
         if(find && !discovering) {
@@ -144,7 +147,7 @@ class NearbyEngine(val app:Androp,val repo:TransferRepository) {
     fun connect(id:String) {
         if(id==CABLE) { repo.cable.join(); return }
         // Hız için Wi-Fi serbestçe kullanılır; grup gönderiminde her cihazda yeniden kurulmasın diye dokunulmaz.
-        client.requestConnection(name,id,lifecycle,ConnectionOptions.Builder().setConnectionType(if(repo.group.active) ConnectionType.BALANCED else ConnectionType.DISRUPTIVE).build()).addOnFailureListener { repo.lost(id) }
+        client.requestConnection(name,id,lifecycle,ConnectionOptions.Builder().setConnectionType(if(repo.group.active || repo.calm) ConnectionType.BALANCED else ConnectionType.DISRUPTIVE).build()).addOnFailureListener { repo.lost(id) }
     }
     fun send(msg:Message) {
         val id=repo.current.peer?.endpoint ?: return
@@ -164,9 +167,11 @@ class NearbyEngine(val app:Androp,val repo:TransferRepository) {
             write(codec.encodeToString(Chunk(type="chunk",id=token,index=i,count=count,data=data)).encodeToByteArray())
         }
     }
-    fun drop(id:String) { if(id==CABLE) repo.cable.leave() else client.disconnectFromEndpoint(id) }
+    fun drop(id:String) { flying=null; if(id==CABLE) repo.cable.leave() else client.disconnectFromEndpoint(id) }
     suspend fun sendFile(id:String,p:Payload,size:Int=0) {
         loop?.let { if(rate>0) delay(lag+size*1000L/rate); it.file(p); it.update(PayloadTransferUpdate.Builder().setPayloadId(p.id).setStatus(PayloadTransferUpdate.Status.SUCCESS).build()); return }
+        flying?.let { if(withTimeoutOrNull(3000) { it.second.await() }==null) repo.meter?.note("önceki parça 3 sn'de kapanmadı") }
+        flying=p.id to CompletableDeferred()
         client.sendPayload(id,p).await()
     }
 }

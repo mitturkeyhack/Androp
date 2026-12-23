@@ -13,6 +13,9 @@ class TransferRepository(val app:Androp) {
     internal var meter=newMeter()
         private set
     private val awake=Awake(app)
+    private var calmUntil=0L
+    /** Hızlı kip bu cihazda yakın zamanda hattı düşürdüyse, yarım saat radyoya dokunmayan kip kullanılır. */
+    val calm get()=SystemClock.elapsedRealtime()<calmUntil
     private fun resetMeter() {
         runCatching { meter?.cancel() }
         meter=newMeter()
@@ -47,7 +50,8 @@ class TransferRepository(val app:Androp) {
     private val received=Received(app)
     private val checkpoints=Checkpoints(app)
     private var reader=ReadAhead(scope) { app.input(it) }
-    internal var limit=blockLimit()
+    /** Parçalar art arda aktığından 8 MB yeter; daha büyüğü belleği ve hattı boşuna zorlar. */
+    internal var limit=minOf(blockLimit(),8*MIB)
     internal var level=2
     private var late=false
     private var requiresTwo=false
@@ -663,6 +667,7 @@ class TransferRepository(val app:Androp) {
     }
     fun file(p:Payload) {
         if(!current.incoming || current.stage!=Stage.Active || !requested || incomingId!=null || item==null) {
+            meter?.note("parça alınmadan iptal: istek=$requested gelen=${incomingId!=null} öğe=${item!=null} ${current.stage}")
             engine.client.cancelPayload(p.id)
             return
         }
@@ -682,6 +687,7 @@ class TransferRepository(val app:Androp) {
         }
     }
     fun update(u:PayloadTransferUpdate) {
+        if(u.status!=PayloadTransferUpdate.Status.IN_PROGRESS) engine.landed(u.payloadId)
         if(current.stage!=Stage.Active || (active!=u.payloadId && incomingId!=u.payloadId)) return
         when(u.status) {
             PayloadTransferUpdate.Status.SUCCESS -> if(current.incoming) {
@@ -936,7 +942,7 @@ class TransferRepository(val app:Androp) {
     private fun finish() {
         awake.free()
         current=current.copy(stage=Stage.Done,bytes=current.total,seconds=((SystemClock.elapsedRealtime()-start)/1000).coerceAtLeast(1))
-        runCatching { meter?.finish() }
+        runCatching { meter?.note(if(calm) "sakin kip" else "hızlı kip"); meter?.finish() }
         meter=newMeter()
         haptic.play("done")
         if(!current.incoming) current.peer?.let { app.suggest(it) }
@@ -946,7 +952,8 @@ class TransferRepository(val app:Androp) {
     fun lost(id:String,why:String="bilinmiyor") {
         if(current.peer?.endpoint!=id || current.stage==Stage.Done) return
         if(current.stage==Stage.Lost && !current.connected) return
-        if(current.stage==Stage.Active) { runCatching { meter?.broke("$why · ${current.safe/1000000} MB güvende · dosya ${index+1}/${current.items.size}, parça ${part+1}/${item?.parts?.size ?: 0}, konum $position") }; meter=newMeter() } else resetMeter()
+        if(current.stage==Stage.Active) { runCatching { meter?.broke("$why · ${current.safe/1000000} MB güvende · dosya ${index+1}/${current.items.size}, ${if(calm) "sakin" else "hızlı"} kip, parça ${part+1}/${item?.parts?.size ?: 0}, konum $position") }; meter=newMeter() } else resetMeter()
+        if(current.stage==Stage.Active && id!=CABLE) calmUntil=SystemClock.elapsedRealtime()+1800000
         hello=CompletableDeferred()
         modern=false
         late=false

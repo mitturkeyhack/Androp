@@ -66,7 +66,8 @@ internal class Measurement {
         fun frequency(f:Int?)=f?.let { "$it MHz (${band(it)})" } ?: UNKNOWN_VALUE
         fun ms(n:Long?)=n?.let { "$it ms" } ?: UNKNOWN_VALUE
         appendLine("$phone · Androp $version · ${if(incoming) "Alan" else "Gönderen"}")
-        if(broke.isNotEmpty()) { appendLine("KOPTU: $broke"); appendLine("Son anlar: "+synchronized(trace) { trace.takeLast(6).joinToString(" | ") }) }
+        if(broke.isNotEmpty()) { appendLine("KOPTU: $broke") }
+        if(trace.isNotEmpty()) { appendLine("Son anlar: "+synchronized(trace) { trace.takeLast(6).joinToString(" | ") }) }
         appendLine("Dosya ${number(total/1e6)} MB · ${ms(duration)}")
         if(bytes!=total) appendLine("Bu oturum ${number(bytes/1e6)} MB")
         appendLine("Ortalama "+if(duration>0) "${number(bytes/1000.0/duration)} MB/s" else UNKNOWN_VALUE)
