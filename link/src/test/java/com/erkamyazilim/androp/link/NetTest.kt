@@ -40,6 +40,26 @@ class NetTest {
             } finally { slow.forEach { it.close() } }
         }
     }
+    /** Başka adresteki saldırgan durmadan bağlanırken gerçek cihaz yine de bağlanır. */
+    @Test(timeout=60000) fun flood() {
+        val stop=java.util.concurrent.atomic.AtomicBoolean()
+        repeat(5) { NetLink().use { server ->
+            val port=server.serve(key); stop.set(false)
+            val open=java.util.concurrent.ConcurrentLinkedQueue<Socket>()
+            val count=java.util.concurrent.atomic.AtomicInteger(); var took=0L
+            val bad=List(3) { thread(isDaemon=true) { while(!stop.get()) runCatching {
+                open.add(Socket(local,port,InetAddress.getByName("127.0.0.9"),0)); count.incrementAndGet()
+                while(open.size>200) open.poll()?.close()
+            } } }
+            Thread.sleep(1500)
+            val before=count.get(); val began=System.nanoTime()
+            try { NetLink().use { good ->
+                val a=good.connect(listOf(local),port,key); val b=server.accept()
+                took=System.nanoTime()-began; a.write(key,32); assertEquals(32,b.read(ByteArray(64)))
+            } } finally { stop.set(true); bad.forEach { it.join(2000) }; open.forEach { it.close() } }
+            println("sel: önce $before, sonra ${count.get()} sahte bağlantı, gerçek cihaz ${took/1_000_000} ms")
+        } }
+    }
     @Test(timeout=5000) fun cancel() {
         val link=NetLink(); val port=link.serve(key)
         Socket(local,port).use {
@@ -61,34 +81,25 @@ class NetTest {
             for(server in listOf(false,true)) for(i in -1 until 131) {
                 sockets(listener) { a,x -> sockets(listener) { b,y ->
                     val client=async { runCatching { Handshake(a,key,false) }.onFailure { a.shutdownOutput() } }
-                    val host=async { runCatching { Handshake(b,key,true).also { it.confirm() } } }
-                    val c=x.take(99); val s=y.take(99)
+                    val host=async { runCatching { Handshake(b,key,true).also { it.confirm() } }.onFailure { b.shutdownOutput() } }
+                    // Sunucu, istemcinin selamını görmeden hiçbir şey yollamaz.
+                    val c=x.take(99)
                     fun rejected(task:FutureTask<Result<Handshake>>) {
                         assertTrue(task.get(3,TimeUnit.SECONDS).exceptionOrNull() is LinkBroken)
                     }
-                    when {
-                        i<0 -> {
-                            x.send(c); y.send(s)
-                            rejected(client); rejected(host)
-                        }
-                        server && i in listOf(0,1,34) -> {
-                            s.flip(i); x.send(s); rejected(client)
-                        }
-                        else -> {
-                            (if(server) s else c).flip(i)
-                            x.send(s); y.send(c)
-                            val proof=try { x.take(32) } catch(e:EOFException) {
-                                check(server && i<99)
-                                rejected(client)
-                                null
-                            }
+                    if(i<0) { x.send(c); rejected(client); y.send(c.copyOf().also { it[1]=2 }); rejected(host) }
+                    else {
+                        if(!server) c.flip(i)
+                        y.send(c)
+                        val s=try { y.take(99) } catch(e:EOFException) { check(!server && i<99); rejected(host); null }
+                        if(s!=null) {
+                            if(server) s.flip(i)
+                            x.send(s)
+                            val proof=try { x.take(32) } catch(e:EOFException) { check(server && i<99); rejected(client); null }
                             if(proof!=null) {
                                 if(!server) proof.flip(i-99)
                                 y.send(proof)
-                                if(server && i>=99) {
-                                    x.send(y.take(32).also { it.flip(i-99) })
-                                    rejected(client)
-                                } else rejected(host)
+                                if(server && i>=99) { x.send(y.take(32).also { it.flip(i-99) }); rejected(client) } else rejected(host)
                             }
                         }
                     }

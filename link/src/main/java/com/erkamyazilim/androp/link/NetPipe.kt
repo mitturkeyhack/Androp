@@ -17,6 +17,10 @@ private fun mac(key:ByteArray,data:ByteArray)=Mac.getInstance("HmacSHA256").run 
     init(SecretKeySpec(key,"HmacSHA256")); doFinal(data)
 }
 
+private val P256:ECParameterSpec by lazy {
+    AlgorithmParameters.getInstance("EC").run { init(ECGenParameterSpec("secp256r1")); getParameterSpec(ECParameterSpec::class.java) }
+}
+
 internal class Handshake(socket:Socket,key:ByteArray,private val server:Boolean) {
     private val input=DataInputStream(socket.getInputStream())
     private val output=socket.getOutputStream()
@@ -28,30 +32,28 @@ internal class Handshake(socket:Socket,key:ByteArray,private val server:Boolean)
 
     init {
         require(key.size==32)
-        val random=SecureRandom()
-        val pair=KeyPairGenerator.getInstance("EC").run {
-            initialize(ECGenParameterSpec("secp256r1"),random); generateKeyPair()
+        val curve=P256.curve
+        fun check(peer:ByteArray):ECPublicKeySpec {
+            valid(peer[0].toInt()==1 && peer[1].toInt()==(if(server) 1 else 2) && peer[34].toInt()==4)
+            val x=BigInteger(1,peer.copyOfRange(35,67)); val y=BigInteger(1,peer.copyOfRange(67,99))
+            val p=(curve.field as ECFieldFp).p
+            valid(x<p && y<p && (y*y-x*x*x-curve.a*x-curve.b).mod(p)==BigInteger.ZERO)
+            return ECPublicKeySpec(ECPoint(x,y),P256)
         }
+        // Sunucu, geçerli bir selam görmeden pahalı anahtar üretmez.
+        val early=if(server) receive(99).let { it to check(it) } else null
+        val random=SecureRandom()
+        val pair=KeyPairGenerator.getInstance("EC").run { initialize(ECGenParameterSpec("secp256r1"),random); generateKeyPair() }
         val pub=pair.public as ECPublicKey
         val mine=ByteArray(99).also { random.nextBytes(it) }
         mine[0]=1; mine[1]=if(server) 2 else 1; mine[34]=4
-        fun put(x:BigInteger,end:Int) {
-            val b=x.toByteArray(); val n=minOf(32,b.size)
-            b.copyInto(mine,end-n,b.size-n)
-        }
+        fun put(x:BigInteger,end:Int) { val b=x.toByteArray(); val n=minOf(32,b.size); b.copyInto(mine,end-n,b.size-n) }
         mine.fill(0,35); put(pub.w.affineX,67); put(pub.w.affineY,99)
         output.write(mine)
-        val peer=receive(99)
-        valid(peer[0]==mine[0] && peer[1].toInt()==(if(server) 1 else 2) && peer[34].toInt()==4)
-        val x=BigInteger(1,peer.copyOfRange(35,67))
-        val y=BigInteger(1,peer.copyOfRange(67,99))
-        val curve=pub.params.curve
-        val p=(curve.field as ECFieldFp).p
-        valid(x<p && y<p && (y*y-x*x*x-curve.a*x-curve.b).mod(p)==BigInteger.ZERO)
-        val remote=KeyFactory.getInstance("EC").generatePublic(ECPublicKeySpec(ECPoint(x,y),pub.params))
+        val (peer,spec)=early ?: receive(99).let { it to check(it) }
         hash=MessageDigest.getInstance("SHA-256").digest(if(server) peer+mine else mine+peer)
         val secret=KeyAgreement.getInstance("ECDH").run {
-            init(pair.private); doPhase(remote,true); generateSecret()
+            init(pair.private); doPhase(KeyFactory.getInstance("EC").generatePublic(spec),true); generateSecret()
         }
         prk=mac(key,secret)
         if(!server) output.write(finish("client"))
@@ -96,7 +98,7 @@ class NetPipe internal constructor(private val socket:Socket,send:ByteArray,rece
         }
     }
     override fun write(from:ByteArray,bytes:Int)=guard {
-        require(bytes in 0..minOf(MAX,from.size))
+        require(bytes in 1..minOf(MAX,from.size))
         tx.header.putInt(0,bytes)
         val n=tx.crypt(Cipher.ENCRYPT_MODE,from,0,bytes,tx.frame,4)
         output.write(tx.frame,0,4+n)
@@ -105,7 +107,7 @@ class NetPipe internal constructor(private val socket:Socket,send:ByteArray,rece
         if(into.isEmpty()) return@guard 0
         if(at==end) {
             input.readFully(rx.frame,0,4)
-            val n=rx.header.getInt(0); valid(n in 0..MAX)
+            val n=rx.header.getInt(0); valid(n in 1..MAX)
             input.readFully(rx.frame,4,n+TAG)
             end=rx.crypt(Cipher.DECRYPT_MODE,rx.frame,4,n+TAG,plain,0)
             at=0

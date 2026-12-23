@@ -6,11 +6,14 @@ import java.util.concurrent.*
 import javax.net.SocketFactory
 import kotlin.concurrent.thread
 
-/** Tek oturum. serve sonrası accept bekler. close kazanmış hattı da kapatır. */
+/**
+ * Tek oturum. serve sonrası accept bekler. close kazanmış hattı da kapatır.
+ * Anahtar tek kullanımlıktır ve bir uçta yalnızca tek rolle (serve ya da connect) kullanılır; aksi hâlde cihaz kendine yansıtılabilir.
+ */
 class NetLink(private val factory:SocketFactory=SocketFactory.getDefault(),
               private val bind:(Socket)->Unit={}):Closeable {
     private val threads=ThreadFactory { Thread(it,"ağ-deneme").apply { isDaemon=true } }
-    private val pool=ThreadPoolExecutor(8,8,0L,TimeUnit.MILLISECONDS,LinkedBlockingQueue<Runnable>(),threads)
+    private val pool=ThreadPoolExecutor(CROWD,CROWD,0L,TimeUnit.MILLISECONDS,LinkedBlockingQueue<Runnable>(),threads)
     private val queued=mutableMapOf<Socket,Runnable>()
     private val timer=ScheduledThreadPoolExecutor(1,threads).apply { removeOnCancelPolicy=true }
     private val pending=linkedSetOf<Socket>()
@@ -20,6 +23,7 @@ class NetLink(private val factory:SocketFactory=SocketFactory.getDefault(),
     private var started=false
     private var done=false
     private var winner:NetPipe?=null
+    private var claimed:Socket?=null
     private var failure:Exception?=null
 
     @Synchronized private fun begin(key:ByteArray):ByteArray {
@@ -33,26 +37,29 @@ class NetLink(private val factory:SocketFactory=SocketFactory.getDefault(),
         pending.forEach { runCatching { it.close() } }; pending.clear(); queued.clear()
         timer.shutdownNow(); pool.shutdownNow(); ready.countDown()
     }
-    @Synchronized override fun close() { stop(); winner?.close() }
+    @Synchronized override fun close() { stop(); runCatching { claimed?.close() }; winner?.close() }
     @Synchronized private fun fail(e:Exception) { if(!done) { failure=e; stop() } }
 
     @Synchronized fun serve(key:ByteArray):Int {
         val secret=begin(key)
-        val server=ServerSocket(0); listener=server
+        val server=try { ServerSocket(0) } catch(e:Exception) { fail(e); throw e }
+        listener=server
         thread(isDaemon=true,name="ağ-dinle") {
-            try {
-                while(true) {
-                    val socket=server.accept()
-                    synchronized(this) {
-                        if(done) { socket.close(); return@thread }
-                        if(pending.size>=8) discard(pending.first())
-                        pending.add(socket)
-                        val job=Runnable { attempt(socket,null,secret) }
-                        queued[socket]=job
-                        pool.execute(job)
-                    }
+            while(true) {
+                val socket=try { server.accept() } catch(e:Exception) {
+                    // Bağlantı selinde gelen geçici hata dinlemeyi bitirmez.
+                    if(server.isClosed) return@thread
+                    Thread.sleep(50); continue
                 }
-            } catch(e:Exception) { fail(e) }
+                synchronized(this) {
+                    if(done) { socket.close(); return@thread }
+                    crowded(socket)?.let(::discard)
+                    pending.add(socket)
+                    val job=Runnable { attempt(socket,null,secret) }
+                    queued[socket]=job
+                    pool.execute(job)
+                }
+            }
         }
         return server.localPort
     }
@@ -84,12 +91,18 @@ class NetLink(private val factory:SocketFactory=SocketFactory.getDefault(),
         }
         return accept()
     }
+    /** Yer açmak için kapatılacak deneme: bir adres yalnızca kendi eski denemelerini düşürür, başkasını dışarıda bırakamaz. */
+    private fun crowded(new:Socket):Socket? {
+        val same=pending.filter { it.inetAddress==new.inetAddress }
+        if(same.size>=CROWD/3) return same.first()
+        if(pending.size<CROWD) return null
+        return pending.groupBy { it.inetAddress }.values.maxByOrNull { it.size }!!.first()
+    }
     @Synchronized private fun discard(s:Socket) {
         queued.remove(s)?.let { pool.remove(it) }
         if(pending.remove(s)) runCatching { s.close() }
     }
     private fun attempt(s:Socket,target:InetSocketAddress?,key:ByteArray) {
-        val deadline=System.nanoTime()+3_000_000_000L
         val alarm=synchronized(this) {
             queued.remove(s)
             if(s !in pending) return
@@ -99,18 +112,15 @@ class NetLink(private val factory:SocketFactory=SocketFactory.getDefault(),
             s.tcpNoDelay=true; s.sendBufferSize=512*1024; s.receiveBufferSize=512*1024
             if(target!=null) { bind(s); s.connect(target,1500) }
             val handshake=Handshake(s,key,target==null)
-            // Yalnız kazanan sunucu onayı gönderir.
+            // Yalnız kazanan sunucu onayı gönderir. Doğrulanan deneme artık süreyle ya da kalabalıkla düşmez: iki uç ayrı karar vermesin.
             synchronized(selection) {
-                synchronized(this) { if(s !in pending || System.nanoTime()-deadline>=0) return }
-                val pipe=handshake.pipe(s)
-                handshake.confirm()
-                synchronized(this) {
-                    if(System.nanoTime()-deadline>=0 || !pending.remove(s)) return
-                    winner=pipe; stop()
-                }
+                synchronized(this) { if(done || !pending.remove(s)) return; claimed=s }
+                val pipe=try { handshake.pipe(s).also { handshake.confirm() } } catch(e:Exception) { runCatching { s.close() }; throw e } finally { synchronized(this) { claimed=null } }
+                synchronized(this) { if(done) pipe.close() else { winner=pipe; stop() } }
             }
         } catch(e:Exception) {
             synchronized(this) { if(target!=null && !done) failure=e }
         } finally { alarm.cancel(false); discard(s) }
     }
+    private companion object { const val CROWD=12 }
 }
