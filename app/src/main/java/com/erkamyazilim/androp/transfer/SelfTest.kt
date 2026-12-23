@@ -37,7 +37,11 @@ suspend fun Androp.selfTest():String {
     fun last(name:String)=data.history.value.first { it.item.name==name && it.direction=="received" }
     suspend fun same(name:String)=withContext(Dispatchers.IO) { input(last(name).paths[0]).use(::sha)==File(dir,name).inputStream().use(::sha) }
     suspend fun step(title:String,run:suspend ()->String) {
+        val began=SystemClock.elapsedRealtime()
         log+=try { "GEÇTİ $title: "+run() } catch(e:CancellationException) { throw e } catch(e:Throwable) { "KALDI $title: $e" }
+        // Yarıda kesilse de nereye kadar gelindiği görülsün.
+        log[log.lastIndex]+=" · ${(SystemClock.elapsedRealtime()-began)/1000} sn"
+        withContext(Dispatchers.IO) { File(getExternalFilesDir(null),"sinama.txt").writeText(log.joinToString("\n")+"\n") }
         a.engine.loop=b; b.engine.loop=a; b.room={ freeSpace }
     }
     val old=1561975200000L

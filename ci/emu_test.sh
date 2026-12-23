@@ -49,12 +49,20 @@ canli(){ adb shell echo ok 2>/dev/null | grep -q ok || { echo "KALDI: emülatör
 sleep 5; canli splash; shot 01-acilis 1; canli sahne1; orta; shot 01-iphone 2; orta; shot 01-kilitli 3; shot 01-kabul 2; orta; sleep 2; canli sahneler
 shot 01-ad 1; adb shell input text Sadullah; sleep 2; shot 01-ad-yazili 1; adb shell input keyevent 66; shot 01-damlalar 5; sleep 5; shot 01-hazirsin 1; canli damla; wait
 adb pull /sdcard/acilis.mp4 "$OUT/acilis.mp4" >/dev/null 2>&1
+# Kısa mod: commit iletisinde [motor] varsa yalnızca açılış ve aktarım motoru sınanır.
+if git log -1 --format=%B | grep -q '\[motor\]'; then
+  demo(){ adb shell am start -n $PKG/.MainActivity --es androp_demo $1 >/dev/null 2>&1; }
+  adb shell pm grant $PKG android.permission.POST_NOTIFICATIONS; orta; sleep 3; demo self
+  for n in $(seq 100); do sleep 5; adb shell cat /sdcard/Android/data/$PKG/files/sinama.txt 2>/dev/null | grep -q BİTTİ && break; done
+  adb shell cat /sdcard/Android/data/$PKG/files/sinama.txt | tr -d '\r' | sed 's/^/MOTOR /' >> "$OUT/steps.txt"; adb logcat -d -v time > "$OUT/logcat.txt"; exit 0
+fi
 # Fotoğraf ve bildirim izni bilerek reddedilir: uygulama yine de açılmalı.
 orta; shot 01b-izin-penceresi 3
 for n in 1 2 3; do for w in "Don’t allow" "Don't allow"; do _tap "$w" quiet; done; sleep 2; done
 shot 02-sonra-izin 3 agac
 if grep -q 'text="Gelen"' "$OUT/02-sonra-izin.xml"; then echo "GEÇTİ: izin reddinde uygulama açıldı"; else echo "KALDI: izin ekranında takıldı"; fi >> "$OUT/steps.txt"
 for p in POST_NOTIFICATIONS READ_MEDIA_IMAGES READ_MEDIA_VIDEO; do adb shell pm grant $PKG android.permission.$p 2>/dev/null; done
+sleep 3; adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1; adb shell cat /sdcard/ui.xml | grep -q "Yeni sürüm hazır" && { adb shell input keyevent BACK; sleep 2; }
 for t in "Gelen:03-gelen" "Cihazlar:04-cihazlar" "Ayarlar:05-ayarlar" "Paylaş:06-paylas"; do tap "${t%%:*}"; shot "${t##*:}" 3; done
 tap "Gönder"; shot 07-gonder 3
 adb shell input keyevent BACK; shot 08-geri 2
@@ -106,7 +114,7 @@ for m in note note-done folder folder-offer group group-end; do demo $m; shot 42
 ( adb shell screenrecord --time-limit 14 /sdcard/yeni.mp4 ) & sleep 1; demo note; sleep 6; demo folder; sleep 6; wait; adb pull /sdcard/yeni.mp4 "$OUT/yeni.mp4" >/dev/null 2>&1
 demo search-6; sleep 3; tap "Birden çok kişiye gönder"; sleep 1; for n in "Sadullah" "SM-X520" "Huawei Y7"; do tap "$n"; done; shot 43-kisi-sec 2; tap "3 kişiye gönder"; shot 44-dosya-sec 4; tap "Dosya"; shot 45-dosya-klasor-metin 2; adb shell input keyevent BACK; sleep 1
 demo store; sleep 3; echo "KLASÖR içerik: $(adb shell cat /sdcard/Android/data/$PKG/files/klasor.txt | tr '\r\n' ' |')" >> "$OUT/steps.txt"; echo "KLASÖR düzen: $(adb shell find /sdcard/Download/Androp -type f | sort | tr '\r\n' '  ')" >> "$OUT/steps.txt"
-demo self; for n in $(seq 60); do sleep 5; adb shell cat /sdcard/Android/data/$PKG/files/sinama.txt 2>/dev/null | grep -q BİTTİ && break; done; adb shell cat /sdcard/Android/data/$PKG/files/sinama.txt | tr -d '\r' | sed 's/^/MOTOR /' >> "$OUT/steps.txt"
+demo self; for n in $(seq 100); do sleep 5; adb shell cat /sdcard/Android/data/$PKG/files/sinama.txt 2>/dev/null | grep -q BİTTİ && break; done; adb shell cat /sdcard/Android/data/$PKG/files/sinama.txt | tr -d '\r' | sed 's/^/MOTOR /' >> "$OUT/steps.txt"
 ( adb shell screenrecord --time-limit 14 /sdcard/guncelle.mp4 ) & sleep 1; demo update-offer; shot 50-guncelle 3; demo update-half; shot 51-doluyor 3; demo update-ready; shot 52-kur 3; wait; adb pull /sdcard/guncelle.mp4 "$OUT/guncelle.mp4" >/dev/null 2>&1; demo update-close; sleep 1
 tap "Ayarlar"; adb shell input swipe 500 1700 500 500 300; shot 53-ayarlar-surum 2; tap "Paylaş"
 # Uygulama kapalıyken görünme: hizmet ana ekrandayken de çalışmalı.

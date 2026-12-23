@@ -18,6 +18,7 @@ import androidx.compose.ui.geometry.*
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.drawscope.*
 import androidx.compose.ui.input.pointer.*
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.*
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.TextStyle
@@ -163,6 +164,12 @@ private fun DrawScope.splash(k:Kit,t:Float,spot:Offset?,spotSize:Float) {
             }
         }
     }
+    // Pencere klavyeyle birlikte kaymasın; yerleşimi ekran kendisi ayarlar.
+    DisposableEffect(Unit) {
+        val window=(ctx as? android.app.Activity)?.window; val was=window?.attributes?.softInputMode ?: 0
+        @Suppress("DEPRECATION") window?.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
+        onDispose { window?.setSoftInputMode(was) }
+    }
     val hue by animateColorAsState(tones[color],tween(350),label="ton")
     Box(Modifier.fillMaxSize().background(deep)
         .pointerInput(Unit) { detectTapGestures { forward() } }
@@ -178,7 +185,9 @@ private fun DrawScope.splash(k:Kit,t:Float,spot:Offset?,spotSize:Float) {
         // Yazılar sahneyle aynı ölçüde: 360×800.
         BoxWithConstraints(Modifier.fillMaxSize(),contentAlignment=Alignment.Center) {
             val s=min(maxWidth.value/360,maxHeight.value/800)
-            Box(Modifier.size((360*s).dp,(800*s).dp).then(if(stage==2) Modifier.imePadding() else Modifier)) {
+            val dens=LocalDensity.current; val tall=with(dens) { maxHeight.toPx() }; val ime=WindowInsets.ime.getBottom(dens)
+            var form by remember { mutableIntStateOf(0) }
+            Box(Modifier.size((360*s).dp,(800*s).dp)) {
                 if(stage>0) Row(Modifier.padding(start=(22*s).dp,top=(62*s).dp),Arrangement.spacedBy(6.dp)) {
                     val p=when(stage) { 1->page+1; 2->3.12f; else->3+smooth(t,4.2f,10.5f) }
                     repeat(4) { i -> Box(Modifier.size(26.dp,4.dp).background(Color(0x1FFFFFFF),CircleShape)) { Box(Modifier.fillMaxHeight().fillMaxWidth((p-i).coerceIn(0f,1f)).background(sky,CircleShape)) } }
@@ -201,7 +210,10 @@ private fun DrawScope.splash(k:Kit,t:Float,spot:Offset?,spotSize:Float) {
                         if(small.isNotEmpty()) Text(small,color=mist,fontSize=15.sp,lineHeight=21.sp,textAlign=TextAlign.Center)
                     }
                 }
-                if(stage==2) Column(Modifier.align(Alignment.TopCenter).padding(top=(438*s).dp).padding(horizontal=(20*s).dp).graphicsLayer { alpha=smooth(t,.15f,.55f) },horizontalAlignment=Alignment.CenterHorizontally) {
+                if(stage==2) Column(Modifier.align(Alignment.TopCenter)
+                    // Klavye açılınca ezilmeden yukarı kayar; örülen ad üstte görünmeye devam eder.
+                    .offset { val top=(438*s).dp.roundToPx(); val floor=(tall-ime-16.dp.toPx()-(tall-800*s.dp.toPx())/2).toInt(); IntOffset(0,if(ime>0) min(top,max((268*s).dp.roundToPx(),floor-form)) else top) }
+                    .onSizeChanged { form=it.height }.padding(horizontal=(20*s).dp).graphicsLayer { alpha=smooth(t,.15f,.55f) },horizontalAlignment=Alignment.CenterHorizontally) {
                     Text(L("Sana ne diyelim?","What should we call you?"),style=title.copy(fontSize=25.sp,color=pearl,textAlign=TextAlign.Center))
                     Spacer(Modifier.height(16.dp))
                     BasicTextField(name,{ next -> val clean=next.replace("|","").replace("\n","").take(24); if(clean!=name) { haptics.beat(8,.28f); name=clean } },Modifier.fillMaxWidth().semantics { contentDescription=L("Adın","Your name") },
@@ -222,7 +234,7 @@ private fun DrawScope.splash(k:Kit,t:Float,spot:Offset?,spotSize:Float) {
                 }
                 // Düğme yerine yavaşça parlayan bir ipucu.
                 val hint=when { stage==1 && t>.8f -> if(dest<2) L("Kaydır","Swipe") else L("Devam","Continue"); stage==2 -> L("Hazır olunca dokun","Tap when ready"); stage==3 && t>11f -> if(replay) L("Kapatmak için dokun","Tap to close") else L("Başlamak için damlana dokun","Tap your drop to start"); else -> "" }
-                if(hint.isNotEmpty()) {
+                if(hint.isNotEmpty() && ime==0) {
                     val beat=cycle(2600); val push=cycle(1700)
                     Row(Modifier.align(Alignment.BottomCenter).padding(bottom=(34*s).dp).heightIn(min=48.dp).clip(CircleShape).clickable { forward() }.padding(horizontal=20.dp).graphicsLayer { alpha=.81f+.19f*cos(beat*TURN) },Arrangement.spacedBy(9.dp),Alignment.CenterVertically) {
                         Text(hint,color=Color(0xFFCFE3FA),fontSize=16.sp,fontWeight=FontWeight.SemiBold)
