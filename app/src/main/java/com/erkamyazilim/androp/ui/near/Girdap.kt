@@ -328,15 +328,22 @@ private class GirdapScene {
             val size = (if (i%9==0) 1.7f else .8f)*sin(TAU*.5f*u)*(1+.25f*p)
             drawCircle(x,y,size,ink(if (i%13==0) Color.WHITE else 0xa5e4ff,alpha*.75f))
         }
-        if (s>0 && s<1) for (i in 0..3) {
-            line.rewind()
-            for (j in 0..72) {
-                val u = 1-abs(j-36)/36f
-                val r = s*span*(1-.6f*u)+(if (j<36) 9 else -9)*(1-s*.5f)*sin(TAU*.5f*u)
+        if (s>0 && s<1 && android.os.Build.VERSION.SDK_INT>=29) {
+            var v = 0
+            val lit = alpha*.6f*sin(TAU*.5f*s)
+            for (i in 0..3) for (j in 0..36) {
+                val u = j/36f
+                val swell = 14*(1-s*.5f)*sin(TAU*.5f*u)
+                val mid = s*span*(1-.6f*u)
                 val q = i*TAU/4+s*2.4f-u*1.9f
-                if (j==0) line.moveTo(r*cos(q),r*sin(q)) else line.lineTo(r*cos(q),r*sin(q))
+                val cx = cos(q); val cy = sin(q)
+                for (k in 0..2) {
+                    val r = max(0f,mid+(1-k)*swell)
+                    verts[v*2]=r*cx; verts[v*2+1]=r*cy; tints[v]=tint(0x9fe6ff,if (k==1) lit else 0f)
+                    v++
+                }
             }
-            drawPath(line,ink(0x7fdcff,alpha*.44f*sin(TAU*.5f*s)))
+            drawVertices(Canvas.VertexMode.TRIANGLES,v*2,verts,0,null,0,tints,0,waves,0,waves.size,ink(Color.WHITE,1f))
         }
         val radius = 26+4*p+6*sin(TAU*.5f*s)
         glow(0f,0f,2*radius,a*alpha,eye)
@@ -372,6 +379,14 @@ private class GirdapScene {
                 o[n++]=(b+q).toShort(); o[n++]=(b+q+8).toShort(); o[n++]=(b+p+8).toShort()
             }
             quad(0,1); quad(2,3); quad(3,4); quad(5,6); quad(6,7)
+        }
+    }
+    private val waves = ShortArray(4*36*12).also { o ->
+        var n = 0
+        for (i in 0..3) for (j in 0 until 36) for (k in 0..1) {
+            val b = i*111+j*3+k
+            o[n++]=b.toShort(); o[n++]=(b+1).toShort(); o[n++]=(b+3).toShort()
+            o[n++]=(b+1).toShort(); o[n++]=(b+4).toShort(); o[n++]=(b+3).toShort()
         }
     }
     private fun tint(rgb: Int, a: Float) = ((unit(a)*255).toInt() shl 24) or (rgb and 0xffffff)

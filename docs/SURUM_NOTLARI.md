@@ -15,6 +15,16 @@
 
 Android 7 ve üzeri cihazlarda telefonlar arası aktarım Google Play hizmetlerindeki Nearby Connections ile çalışır.
 
+## 2.1.0
+
+- Yeni telefona taşı artık Type-C kabloyla da çalışıyor. Kablo çıkarsa kaldığı yerden sürüyor.
+- Müzikler, kişiler ve seçtiğin klasörler de taşınabiliyor.
+- İki telefonu yaklaştırınca su girdabı açılıyor, karşındaki cihaz hemen beliriyor.
+- Taşımada kalan süre daha gerçekçi gösteriliyor.
+> - Move to a new phone over a USB-C cable. If it comes loose, the move picks up where it left off.
+> - Music, contacts and folders can move too.
+> - Bring two phones together to connect through a water vortex.
+
 ## 2.0.0
 
 - Yeni açılış ve suyun birleşmesini hissettiren titreşimler.
