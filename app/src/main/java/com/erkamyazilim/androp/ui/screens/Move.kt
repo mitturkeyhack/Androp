@@ -157,7 +157,7 @@ private val audio get()=if(sdk>=33) android.Manifest.permission.READ_MEDIA_AUDIO
             val estimate by repo.estimate.collectAsState()
             LaunchedEffect(items) {
                 try {
-                    val prepared=repo.prepare(items).map { it.copy(id=uuid()) }
+                    val prepared=repo.preparePreview(items).map { it.copy(id=uuid()) }
                     repo.preview(prepared)
                     ready=prepared
                 } catch(e:CancellationException) { throw e } catch(e:Exception) { repo.fail() }

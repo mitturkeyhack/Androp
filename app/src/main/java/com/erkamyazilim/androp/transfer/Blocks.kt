@@ -146,19 +146,62 @@ internal fun fingerprint(size:Long,time:Long,read:(Long,ByteArray)->Unit):String
     return digest.digest().joinToString("") { "%02x".format(it) }
 }
 
-internal fun packRows(rows:List<Item>,index:Int,limit:Int,count:Int=256):List<Item> {
+internal fun packRows(rows:List<Item>,index:Int,limit:Int,count:Int=256,late:Boolean=false):List<Item> {
     var left=minOf(8*MIB,limit).toLong()
-    val result=rows.asSequence().drop(index).take(count.coerceAtMost(256)).takeWhile {
-        if(it.kind=="app" || it.note.isNotEmpty() || it.size !in 0L..MIB.toLong() || it.sha256.isEmpty()) false
+    val result=rows.subList(index,rows.size).asSequence().take(count.coerceAtMost(256)).takeWhile {
+        if(it.kind=="app" || it.note.isNotEmpty() || it.size !in 0L..MIB.toLong() || (it.sha256.isEmpty() && !late)) false
         else { left-=it.size; left>=0 }
     }.toList()
     return if(result.size<2) emptyList() else result
 }
 internal fun List<Item>.slices()=map { Slice(it.id,it.size) }
 
-internal fun Message.checkedPack(rows:List<Item>,index:Int,limit:Int):List<Item> {
+internal val shaPattern=Regex("[a-f0-9]{64}")
+internal fun ByteArray.blockSha(at:Int=0,length:Int=size):String {
+    val md=MessageDigest.getInstance("SHA-256")
+    md.update(this,at,length)
+    val digits="0123456789abcdef"
+    return buildString {
+        for(b in md.digest()) {
+            append(digits[(b.toInt() and 255) shr 4])
+            append(digits[b.toInt() and 15])
+        }
+    }
+}
+
+internal fun Item.metadataMark(length:Long)=listOf(sources.first(),name,folder,length,time)
+    .joinToString("\u0000").toByteArray().blockSha()
+
+internal fun Message.checkedPack(rows:List<Item>,index:Int,limit:Int,late:Boolean=false):List<Item> {
     require(finalPart && pack.size in 2..256)
-    val batch=packRows(rows,index,limit,pack.size)
-    require(batch.slices()==pack && total==batch.sumOf { it.size })
-    return batch
+    val batch=packRows(rows,index,limit,pack.size,late)
+    require(batch.size==pack.size && total==batch.sumOf { it.size })
+    return batch.zip(pack) { row,s ->
+        require(row.id==s.id && row.size==s.size)
+        if(late) {
+            require(s.sha.matches(shaPattern) && (row.sha256.isEmpty() || row.sha256==s.sha))
+            row.copy(sha256=s.sha)
+        } else {
+            require(s.sha.isEmpty())
+            row
+        }
+    }
+}
+
+internal class HashReply(ids:List<String>) {
+    private val left=ids.toMutableSet()
+    val values=mutableMapOf<String,String>()
+    val signal=kotlinx.coroutines.channels.Channel<Unit>(kotlinx.coroutines.channels.Channel.CONFLATED)
+    fun add(batch:Map<String,String>,late:Boolean=true) {
+        require(if(late) batch.size<=200 else batch.size==left.size)
+        require(batch.isNotEmpty())
+        require(batch.all { (id,sha) -> id in left && sha.matches(shaPattern) })
+        left-=batch.keys
+        values+=batch
+        signal.trySend(Unit)
+    }
+    suspend fun await():Map<String,String> {
+        while(left.isNotEmpty()) withTimeoutOrNull(300000) { signal.receive() } ?: error("özet")
+        return values
+    }
 }

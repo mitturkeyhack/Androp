@@ -12,6 +12,7 @@ data class Group(val items:List<Item>,val targets:List<Target>,val running:Boole
 interface GroupPort {
     val state:State
     val ready:Boolean
+    val answeringHashes:Boolean get()=false
     val reason:String
     fun link(p:Peer)
     fun drop(id:String)
@@ -96,7 +97,7 @@ class GroupSend(private val port:GroupPort,private val scope:CoroutineScope,priv
             when {
                 s.peer?.id!=peer.id -> { rows=emptyList(); return port.reason.ifEmpty { L("Bağlantı koptu","Connection lost") } }
                 s.stage==Stage.Done -> { delay(tick*3); rows=emptyList(); port.reset(); return "" }
-                s.stage==Stage.Waiting -> { asking+=tick; set(i) { it.copy(leg=Leg.Asking) }; if(asking>600*tick) { rows=emptyList(); port.cancel(); return L("Cevap vermedi","No response") } }
+                s.stage==Stage.Waiting -> { asking=if(port.answeringHashes) 0L else asking+tick; set(i) { it.copy(leg=Leg.Asking) }; if(asking>600*tick) { rows=emptyList(); port.cancel(); return L("Cevap vermedi","No response") } }
                 s.stage==Stage.Active -> { lost=0; set(i) { it.copy(leg=Leg.Sending,progress=s.progress,note="") } }
                 s.stage==Stage.Lost -> { lost+=tick; set(i) { it.copy(leg=Leg.Linking,note=L("Yeniden bağlanıyor","Reconnecting")) }; if(lost>200*tick) { rows=emptyList(); port.reset(); return L("Bağlantı koptu","Connection lost") } }
             }

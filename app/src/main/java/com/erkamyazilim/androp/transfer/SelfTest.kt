@@ -121,6 +121,16 @@ suspend fun Androp.selfTest():String {
             cut()
         } finally { b.beforeWrite=null; release.complete(Unit) }
     }
+    step("çok dosya hazırlık") {
+        val rows=withContext(Dispatchers.IO) { List(2000) { make("s-fast-$it",32) } }
+        val reads=java.util.concurrent.atomic.AtomicInteger()
+        val start=SystemClock.elapsedRealtime()
+        val ready=prepareFast(rows,{},this::sourceSize) { reads.incrementAndGet(); input(it) }
+        val ms=SystemClock.elapsedRealtime()-start
+        check(reads.get()==0 && ready.size==2000 && ready.all { it.mark.length==64 && it.sha256.isEmpty() })
+        "$ms ms"
+    }
+    var repeatRows=emptyList<Item>()
     step("küçük dosyalar") {
         val prefix=uuid()
         val rows=withContext(Dispatchers.IO) {
@@ -142,6 +152,7 @@ suspend fun Androp.selfTest():String {
         }
         wait("bitiş",180000) { a.current.stage==Stage.Done && b.current.stage==Stage.Done }
         val ms=SystemClock.elapsedRealtime()-start
+        repeatRows=rows
         check(a.packs>0 && b.packs>0)
         for(direction in listOf("sent","received")) {
             val records=data.history.value.filter { it.direction==direction && it.item.name.startsWith(prefix) }
@@ -150,13 +161,34 @@ suspend fun Androp.selfTest():String {
         check(rows.all { same(it.name) })
         "$ms ms"
     }
+    step("hashInfo partileri") {
+        join(repeatRows)
+        wait("teklif") { b.current.stage==Stage.Offer }
+        check(b.batches>=2 && b.current.skipped.size==300)
+        val count=b.batches
+        b.cancel()
+        "$count parti"
+    }
+    step("level 1") {
+        b.level=1
+        try {
+            val rows=withContext(Dispatchers.IO) { listOf(make("s-one",123),make("s-large",65*MIB)) }
+            join(rows)
+            wait("teklif") { b.current.stage==Stage.Offer }
+            check(b.current.items.first().sha256.length==64 && b.current.items.last().mark.length==64)
+            b.accept(false)
+            wait("bitiş") { a.current.stage==Stage.Done && b.current.stage==Stage.Done }
+            check(rows.all { same(it.name) })
+        } finally { b.level=2 }
+        "küçük ve büyük"
+    }
     step("beklemesiz teklif") {
         val row=withContext(Dispatchers.IO) { make("s-mark.bin",150*MIB) }
+        val small=withContext(Dispatchers.IO) { make("s-mark-small",511) }
         suspend fun offer() {
-            join(listOf(row))
+            join(listOf(small,row))
             wait("teklif") { b.current.stage==Stage.Offer }
-            val sent=a.current.items.single()
-            check(sent.sha256.isEmpty() && sent.mark.length==64)
+            check(a.current.items.size==2 && a.current.items.all { it.sha256.isEmpty() && it.mark.length==64 })
         }
         offer()
         b.accept(false)
@@ -165,7 +197,7 @@ suspend fun Androp.selfTest():String {
         check(same(row.name) && last(row.name).item.sha256==hash)
         check(data.history.value.first { it.direction=="sent" && it.item.name==row.name }.item.sha256==hash)
         offer()
-        check(b.current.skipped.size==1)
+        check(b.current.skipped.size==2)
         b.cancel(); wait("ret") { a.current.stage==Stage.Home }
         withContext(Dispatchers.IO) {
             java.io.RandomAccessFile(File(dir,row.name),"rw").use {
@@ -177,7 +209,7 @@ suspend fun Androp.selfTest():String {
             }
         }
         offer()
-        check(b.current.items.size==1 && b.current.skipped.isEmpty())
+        check(b.current.items.single().name==row.name && b.current.skipped.single().name==small.name)
         b.cancel(); wait("ret") { a.current.stage==Stage.Home }
         "tam özetle ayırt edildi"
     }
@@ -199,7 +231,7 @@ suspend fun Androp.selfTest():String {
                 wait("bitiş") { a.current.stage==Stage.Done && b.current.stage==Stage.Done }
                 check(a.packs==0 && b.packs==0 && rows.all { same(it.name) })
             }
-        } finally { a.level=1 }
+        } finally { a.level=2 }
         "iki yön"
     }
     step("yazarken üç kopma") {

@@ -36,8 +36,23 @@ suspend fun Androp.prepare(rows:List<Item>,step:(Int)->Unit={})=withContext(Disp
 class Received(val app:Androp) {
     private val file=File(app.filesDir,"received_index.json")
     private val entries by lazy { runCatching { codec.decodeFromString<Map<String,String>>(file.readText()) }.getOrDefault(emptyMap()).toMutableMap() }
-    @Synchronized fun candidate(row:Item)=entries.any { (k,v) ->
-        k.drop(64)==key(row) && v.substringAfterLast('\n').startsWith("${row.size}|")
+    @Synchronized fun candidates(rows:List<Item>):List<String> {
+        val known=entries.mapTo(hashSetOf()) { (k,v) ->
+            k.drop(64) to v.substringAfterLast('\n').substringBefore('|')
+        }
+        return rows.filter {
+            it.kind!="app" && it.sha256.isEmpty() && it.note.isEmpty() && (key(it) to it.size.toString()) in known
+        }.map { it.id }
+    }
+    fun estimate(rows:List<Item>,late:Boolean):List<String> {
+        if(!late) return rows.filter(::has).map { it.id }
+        fun match(row:Item)=Triple(row.name,row.size,if(row.folder.isEmpty()) "" else folderPath(row.folder))
+        val history=app.data.history.value.filter { it.direction=="received" && !it.deleted && it.item.kind!="app" && it.item.note.isEmpty() }
+            .groupBy { match(it.item) }
+        return rows.filter { row ->
+            if(row.kind=="app" || row.sha256.isNotEmpty()) has(row)
+            else history[match(row)]?.any { r -> r.paths.any { stamp(it)?.startsWith("${row.size}|")==true } }==true
+        }.map { it.id }
     }
     @Synchronized fun has(row:Item):Boolean {
         if(row.note.isNotEmpty()) return false
@@ -161,3 +176,40 @@ internal fun Androp.combine(rows:List<Item>):ByteArray?=runCatching {
     }
     bytes
 }.getOrNull()
+
+internal suspend fun prepareFast(rows:List<Item>,step:(Int)->Unit,stat:(String)->Long,open:(String)->InputStream)=coroutineScope {
+    val next=java.util.concurrent.atomic.AtomicInteger()
+    var done=0
+    val result=arrayOfNulls<Item>(rows.size)
+    List(minOf(6,rows.size)) {
+        launch(Dispatchers.IO) {
+            val buf=ByteArray(65536)
+            while(true) {
+                ensureActive()
+                val i=next.getAndIncrement()
+                val row=rows.getOrNull(i) ?: break
+                result[i]=try {
+                    when {
+                        row.kind=="app" -> row
+                        row.note.isNotEmpty() -> if(row.sha256.isEmpty()) digest(row,buf,open) else row
+                        else -> {
+                            val path=row.sources.first()
+                            val size=try { stat(path) }
+                            catch(e:CancellationException) { throw e }
+                            catch(_:Exception) { -1L }
+                            when {
+                                size<0 -> digest(row,buf,open)
+                                row.sha256.isNotEmpty() -> row.copy(size=size)
+                                else -> row.copy(size=size,mark=row.metadataMark(size))
+                            }
+                        }
+                    }
+                } catch(e:CancellationException) { throw e } catch(_:Exception) { null }
+                synchronized(result) { step(++done) }
+            }
+        }
+    }.joinAll()
+    result.filterNotNull()
+}
+
+internal fun Androp.sourceSize(path:String)=contentResolver.openFileDescriptor(Uri.parse(path),"r")!!.use { it.statSize }

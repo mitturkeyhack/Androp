@@ -23,7 +23,7 @@ data class Item(
 }
 
 @Serializable
-data class Slice(val id:String="",val size:Long=0)
+data class Slice(val id:String="",val size:Long=0,val sha:String="")
 
 @Serializable
 data class Message(
