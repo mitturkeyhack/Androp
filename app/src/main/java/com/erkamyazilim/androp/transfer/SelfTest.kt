@@ -102,7 +102,7 @@ suspend fun Androp.selfTest():String {
     }
     fun cut(w:Pair<com.erkamyazilim.androp.link.Wire,com.erkamyazilim.androp.link.Wire>) { val e=com.erkamyazilim.androp.link.LinkBroken("sınama"); w.first.fail(e); w.second.fail(e); a.cable.detach(); b.cable.detach() }
     step("kablo") {
-        a.reset(); b.reset(); delay(100); a.shared.value=withContext(Dispatchers.IO) { listOf(make("s-kablo.bin",80_000_000),make("s-kablobos.txt",0),make("s-kablokucuk.jpg",300_000,"image",old)) }
+        a.reset(); b.reset(); delay(100); a.shared.value=withContext(Dispatchers.IO) { listOf(make("s-kablo.bin",80_000_000),make("s-kablobos.txt",11),make("s-kablokucuk.jpg",300_000,"image",old)) }
         var w=wires(); b.cable.attach(w.second); a.cable.role(true); a.cable.attach(w.first)
         wait("teklif") { b.current.stage==Stage.Offer }; b.accept(false); val t=SystemClock.elapsedRealtime()
         wait("ilerleme") { b.current.safe>8_000_000 }; cut(w); wait("kopma") { a.current.stage==Stage.Lost && b.current.stage==Stage.Lost }; val one=b.current.safe

@@ -150,7 +150,7 @@ private val audio get()=if(sdk>=33) android.Manifest.permission.READ_MEDIA_AUDIO
             }
             CamKart({ folders.launch(null) }) { Symbol(R.drawable.doc); Column(Modifier.weight(1f)) { Line(L("Klasör ekle","Add a folder")); Caption(if(walking) L("Taranıyor…","Scanning…") else if(folder.isEmpty()) L("Listede görünmeyen belgeler için klasörünü seç","Pick a folder for files not listed here") else L("${folder.size} dosya eklendi · ","${folder.size} files added · ")+mb(folder.sumOf { it.size })) }; Line("+",size=20,color=blue) }
             Caption(L("WhatsApp fotoğrafları galeriyle birlikte gider. Sohbetler ve uygulama içi veriler Android izin vermediği için taşınamaz.","WhatsApp photos move with your gallery. Chats and in-app data can’t be moved because Android doesn’t allow it."))
-            AnaButon(L("Devam et","Continue"),enabled=s.connected && items.isNotEmpty()) { summary=true }
+            AnaButon(L("Devam et","Continue"),Modifier.fillMaxWidth(),enabled=s.connected && items.isNotEmpty()) { summary=true }
         } else {
             var ready by remember { mutableStateOf<List<Item>?>(null) }
             val estimate by repo.estimate.collectAsState()

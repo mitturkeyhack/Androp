@@ -17,6 +17,8 @@ import kotlinx.coroutines.delay
 /** İki telefon yaklaşınca açılan su girdabı; buluşma, onay ve aktarım aynı sahnede sürer. */
 @Composable fun NearStage(repo:TransferRepository,s:State,calm:Boolean,show:(Int)->Unit) {
     val now by repo.near.state.collectAsState()
+    SideEffect { repo.near.calm=calm }
+    DisposableEffect(Unit) { onDispose { repo.near.calm=false } }
     val mine=now.met && (s.peer==null || s.peer.id==now.id) && s.peer?.endpoint!=CABLE && s.stage in listOf(Stage.Home,Stage.Waiting,Stage.Offer,Stage.Active,Stage.Done)
     // Yaklaşırken ekran yavaşça suya döner; uzaklaşınca kendiliğinden geri açılır.
     val target=if(mine) 1f else if(calm && !now.met) ((now.level-.4f)/.45f).coerceIn(0f,1f) else 0f

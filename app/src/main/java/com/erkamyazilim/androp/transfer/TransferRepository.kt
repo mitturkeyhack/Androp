@@ -411,7 +411,7 @@ class TransferRepository(val app:Androp) {
     }
     /** Kablodan eksiksiz gelen blok. */
     fun block(id:Long,bytes:ByteArray) {
-        if(!current.incoming || current.stage!=Stage.Active || incomingId!=null || item==null) return
+        if(current.peer?.endpoint!=CABLE || !current.connected || !current.incoming || current.stage!=Stage.Active || incomingId!=null || item==null) return
         incomingId=id; buffer=bytes; success=id
         saveReady()
     }
@@ -564,12 +564,14 @@ class TransferRepository(val app:Androp) {
         freshReader()
         // Uygulama arkadayken de yeniden bağlanabilsin; bildirim zaten açık.
         if(!permitted && !foreground) permitted=radios.state.value.ready
-        proofNeeded=current.verified
+        proofNeeded=proofNeeded || current.verified
         current=current.copy(stage=Stage.Lost,connected=false,verified=false,bytes=current.safe,attempt=0)
         engine.drop(id)
         haptic.play("error")
         scan()
         retry()
+        // Kablosuz koptu ama kablo takılı: oradan sürer.
+        if(id!=CABLE) cable.room.value.let { if(it.ready) it.peer?.let(::cableReady) }
     }
     fun retry() {
         retry?.cancel()
@@ -655,6 +657,7 @@ fun TransferRepository.demo(mode:String) {
         if(mode=="move-pick") { cable.demo(true,true); state.value=State(Stage.Pick,Peer(CABLE,"Galaxy Tab S10 FE",2,"demo"),connected=true); demoTab.send(5); return@launch }
         if(mode.startsWith("cable")) {
             val p=Peer(CABLE,"Galaxy Tab S10 FE",2,"demo"); val rows=listOf(Item("Tatil.jpg",48000000,"image"),Item("Köy.mp4",310000000,"video"),Item("Notlar.pdf",6000000,"file")); val total=rows.sumOf { it.size }
+            demoTab.send(5)
             cable.demo(true,when(mode) { "cable"->null; "cable-in"->false; else->true })
             when(mode) {
                 "cable" -> state.value=State()

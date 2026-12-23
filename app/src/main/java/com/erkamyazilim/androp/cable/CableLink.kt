@@ -40,7 +40,7 @@ class CableLink(private val repo:TransferRepository) {
             if(s.step==CableManager.Step.Ready && w!=null && wire==null) attach(w)
         } }
     }
-    fun role(old:Boolean?) { room.update { it.copy(old=old,clash=false) }; begin() }
+    fun role(old:Boolean?) { room.update { it.copy(old=old,clash=false) }; if(old==false) wire?.send(TAKE); begin() }
     fun retry() { manager?.retry() }
     private var idle:Job?=null
     /** Uygulama arkaya alınıp unutulursa kablo dinlemesi pil harcamasın. */
@@ -62,6 +62,7 @@ class CableLink(private val repo:TransferRepository) {
         room.update { it.copy(ready=true,peer=p) }
         w.listen(Inbox())
         repo.cableReady(p)
+        if(room.value.old==false) w.send(TAKE)
         begin()
     }
     fun detach() {
@@ -107,11 +108,19 @@ class CableLink(private val repo:TransferRepository) {
                     val p=room.value.peer
                     if(p!=null && repo.allow(p,true)) {
                         val own=ByteArray(16).also(SecureRandom()::nextBytes)
-                        repo.engine.link=code(theirs,own); wire?.send(YES,own); repo.connected(CABLE)
+                        repo.engine.link=code(theirs,own); wire?.send(YES,theirs+own); repo.connected(CABLE)
                     } else { wire?.send(NO); if(room.value.old==true && repo.current.stage in listOf(Stage.Home,Stage.Pick)) room.update { it.copy(clash=true) } }
                 } }
-                YES -> { val theirs=data.copyOfRange(from,from+size); main { room.value.peer?.let(repo::adopt); repo.engine.link=code(salt,theirs); repo.connected(CABLE) } }
-                NO -> main { if(room.value.old==true && repo.current.stage==Stage.Pick) room.update { it.copy(clash=true,old=null) }; quietly() }
+                YES -> { val all=data.copyOfRange(from,from+size); main {
+                    // Yalnızca bekleyen isteğin yanıtı, bir kez.
+                    if(salt.size==16 && all.size==32 && all.copyOf(16).contentEquals(salt)) {
+                        val own=salt; salt=ByteArray(0)
+                        if(!repo.current.connected) { room.value.peer?.let(repo::adopt); if(repo.current.peer?.endpoint==CABLE) { repo.engine.link=code(own,all.copyOfRange(16,32)); repo.connected(CABLE) } }
+                    }
+                } }
+                // Öteki cihaz "yeni telefon" oldu: bu cihaz eskiyse bağlanmayı yeniden dener.
+                TAKE -> main { if(room.value.old==true && repo.current.stage==Stage.Home && repo.current.peer==null) { room.update { it.copy(clash=false) }; begin() } }
+                NO -> main { salt=ByteArray(0); if(room.value.old==true && repo.current.stage==Stage.Pick) room.update { it.copy(clash=true) }; if(!repo.current.connected) quietly() }
                 // Bağlanma sürerken gelen ayrılma önceki oturumdandır.
                 LEAVE -> main { if(repo.current.connected) quietly() }
             }
@@ -122,6 +131,6 @@ class CableLink(private val repo:TransferRepository) {
     }
     fun demo(open:Boolean,old:Boolean?) { room.value=Room(open,old,true,Peer(CABLE,"Galaxy Tab S10 FE",2,"demo"),step=if(old==null) CableManager.State(CableManager.Step.Plugged) else CableManager.State(CableManager.Step.Ready)) }
     private companion object {
-        const val TEXT=Wire.USER+30; const val START=Wire.USER+31; const val BODY=Wire.USER+32; const val JOIN=Wire.USER+33; const val YES=Wire.USER+34; const val NO=Wire.USER+35; const val LEAVE=Wire.USER+36
+        const val TEXT=Wire.USER+30; const val START=Wire.USER+31; const val BODY=Wire.USER+32; const val JOIN=Wire.USER+33; const val YES=Wire.USER+34; const val NO=Wire.USER+35; const val LEAVE=Wire.USER+36; const val TAKE=Wire.USER+37
     }
 }

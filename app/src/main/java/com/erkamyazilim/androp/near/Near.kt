@@ -18,6 +18,8 @@ class Near(private val repo:TransferRepository) {
     private val app get()=repo.app
     private val samples=HashMap<String,ArrayDeque<Pair<Long,Int>>>()
     private var running=false; private var stopping:Job?=null; private var clock:Job?=null
+    /** Ana ekran boşta mı? Ayar ya da yazı ekranının üstüne buluşma açılmaz. */
+    var calm=false
     private var muted=""; private var mutedAt=0L; private var since=0L; private var greeted=""
     private val bluetooth get()=app.getSystemService(BluetoothManager::class.java)?.adapter?.takeIf { it.isEnabled }
 
@@ -33,7 +35,7 @@ class Near(private val repo:TransferRepository) {
             b.bluetoothLeScanner.startScan(listOf(ScanFilter.Builder().setManufacturerData(MAKER,byteArrayOf(65,78),byteArrayOf(-1,-1)).build()),
                 ScanSettings.Builder().setScanMode(ScanSettings.SCAN_MODE_LOW_LATENCY).build(),heard)
         }.isSuccess
-        if(!running) return
+        if(!running) { stop(); return }
         clock=repo.scope.launch { while(isActive) { measure(); delay(120) } }
     }
     private fun stop() {
@@ -52,6 +54,8 @@ class Near(private val repo:TransferRepository) {
     }
     private val voice=object:AdvertiseCallback() {}
     private val heard=object:ScanCallback() {
+        // Android taramayı geri çevirirse yayın da kapanır, bir süre sonra yeniden denenir.
+        override fun onScanFailed(code:Int) { repo.scope.launch(Dispatchers.Main) { if(running) { stop(); delay(30000); repo.scan() } } }
         override fun onScanResult(type:Int,r:ScanResult) {
             val d=r.scanRecord?.getManufacturerSpecificData(MAKER) ?: return
             if(d.size<18) return
@@ -72,11 +76,12 @@ class Near(private val repo:TransferRepository) {
         val best=samples.mapValues { (_,q) -> q.map { it.second }.sorted().let { it[it.size/2] } }.maxByOrNull { it.value }
         if(muted.isNotEmpty() && (samples[muted]==null && now-mutedAt>2500 || best?.key==muted && best.value<top-13)) muted=""
         if(best==null || best.key==muted) { since=0; if(state.value.level!=0f) state.value=state.value.copy(level=(state.value.level-.12f).coerceAtLeast(0f),dbm=best?.value ?: -127); return }
+        if(best.key!=state.value.id) since=0
         val level=((best.value-(top-20))/20f).coerceIn(0f,1f)
         state.value=Now(best.key,level,false,best.value)
         if(level>=1f && (samples[best.key]?.size ?: 0)>=3) { if(since==0L) since=now; if(now-since>=350) meet(best.key) } else since=0
     }
-    private fun meet(id:String) { since=0; state.value=Now(id,1f,true,state.value.dbm); if(running) runCatching { announce(id) } }
+    private fun meet(id:String) { if(!calm) return; since=0; state.value=Now(id,1f,true,state.value.dbm); if(running) runCatching { announce(id) } }
     /** Ekran kapanınca aynı cihaz uzaklaşana dek yeniden açılmaz. */
     fun dismiss() {
         val s=state.value; if(s.id.isEmpty()) return
