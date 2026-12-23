@@ -10,6 +10,10 @@ import kotlinx.coroutines.flow.*
 
 class TransferRepository(val app:Androp) {
     val engine=NearbyEngine(app,this)
+    /** Kabloyla bağlanan cihaz; aynı iletiler ve bloklar USB üzerinden gider. */
+    val cable by lazy { CableLink(this) }
+    /** Yaklaşan Androp'u Bluetooth gücünden anlar. */
+    val near by lazy { Near(this) }
     val state=MutableStateFlow(State())
     var current:State
         get()=state.value
@@ -30,7 +34,7 @@ class TransferRepository(val app:Androp) {
     private val saved=mutableSetOf<String>()
     private val paths=mutableListOf<String>()
     private var active:Long?=null
-    private var incomingFile:Payload?=null
+    private var incomingId:Long?=null
     private var success:Long?=null
     private val received=Received(app)
     private val checkpoints=Checkpoints(app)
@@ -117,11 +121,17 @@ class TransferRepository(val app:Androp) {
         val quiet=!open && app.standby && config.waiting() && home && !group.active && radios.state.value.ready
         engine.scan(open || quiet || (permitted && retrying && current.incoming),
             permitted && ((home && (config.enabled || group.active)) || (retrying && !current.incoming)),quiet)
+        if(engine.loop==null) near.sync(open && foreground && config.near && !cable.room.value.open)
     }
     fun found(p:Peer) {
         if(current.stage==Stage.Home && current.peers.none { it.id==p.id }) haptic.play("found")
         if(current.stage==Stage.Lost && p.id==current.peer?.id) {
+            // Kablo yeniden takıldıysa öncelik ondadır.
+            if(current.connected || current.peer?.endpoint==CABLE && cable.room.value.ready) return
+            val wired=current.peer?.endpoint==CABLE
             current=current.copy(peer=p)
+            // Kablo çıktı, cihaz hâlâ yakında: beklemeden kablosuz sürer.
+            if(wired && !current.incoming && !current.connected) { engine.connect(p.endpoint); return }
             // Denemeler bittikten sonra cihaz yeniden yaklaşırsa kendiliğinden bağlan.
             if(!current.incoming && !current.connected && current.attempt>=3) { current=current.copy(attempt=1); retry() }
         }
@@ -135,7 +145,31 @@ class TransferRepository(val app:Androp) {
         engine.connect(p.endpoint)
         timeout=scope.launch { delay(20000); if(!current.connected) { ending=L("Bağlanılamadı","Couldn’t connect"); warn(R.string.connection_failed); reset() } }
     }
+    /** Kabloyla bağlanan cihazı seçer; radyoya ve görünürlüğe bakılmaz. */
+    fun chooseCable(p:Peer) {
+        if(current.peer!=null || current.stage!=Stage.Home) return
+        current=State(Stage.Pick,p)
+        scan()
+        engine.connect(CABLE)
+        timeout=scope.launch { delay(20000); if(!current.connected) { ending=L("Bağlanılamadı","Couldn’t connect"); warn(R.string.connection_failed); reset() } }
+    }
+    /** Kablo hattı kuruldu. Yarım kalan aktarım bu cihazlaysa hemen kablodan sürer. */
+    fun cableReady(p:Peer) {
+        if(current.stage!=Stage.Lost || current.connected || current.peer?.id!=p.id) return
+        current=current.copy(peer=p)
+        if(!current.incoming) engine.connect(CABLE)
+    }
+    /** Karşı taraf kabloyu onayladı; o sırada kablosuz da denenmiş olabilir. */
+    fun adopt(p:Peer) { if(current.stage==Stage.Lost && !current.connected && current.peer?.id==p.id) current=current.copy(peer=p) }
     fun allow(p:Peer,inbound:Boolean):Boolean {
+        // Kabloyu takan zaten bu ekranı açmıştır; dosya yine ayrıca onaylanır.
+        if(p.endpoint==CABLE && inbound && (current.stage==Stage.Home && current.peer==null || current.stage==Stage.Done && current.peer?.endpoint==CABLE) && !group.active) {
+            if(current.stage==Stage.Done) reset()
+            gated=false
+            current=State(peer=p,incoming=true)
+            scan()
+            return true
+        }
         if(current.stage==Stage.Home && inbound && current.peer==null && !group.active && (permitted && config.enabled || app.standby && config.admits(p.id))) {
             gated=!(permitted && config.enabled) && config.back!=BACK_ALL
             current=State(peer=p,incoming=true)
@@ -371,16 +405,22 @@ class TransferRepository(val app:Androp) {
                 active=payload.id
                 engine.send(Message("fileMeta",transfer,payloadId=payload.id,itemId=row.id,partName=row.parts[part],
                     total=length.toLong(),finalPart=endPart))
-                engine.sendFile(endpoint,payload)
+                if(endpoint==CABLE) cable.send(payload.id,bytes) else engine.sendFile(endpoint,payload)
             } catch(e:CancellationException) { throw e } catch(e:Exception) { fail() }
         }
     }
+    /** Kablodan eksiksiz gelen blok. */
+    fun block(id:Long,bytes:ByteArray) {
+        if(!current.incoming || current.stage!=Stage.Active || incomingId!=null || item==null) return
+        incomingId=id; buffer=bytes; success=id
+        saveReady()
+    }
     fun file(p:Payload) {
-        if(!current.incoming || current.stage!=Stage.Active || incomingFile!=null || item==null) {
+        if(!current.incoming || current.stage!=Stage.Active || incomingId!=null || item==null) {
             engine.client.cancelPayload(p.id)
             return
         }
-        incomingFile=p
+        incomingId=p.id
         sending=scope.launch {
             try {
                 buffer=withContext(Dispatchers.IO) {
@@ -401,7 +441,7 @@ class TransferRepository(val app:Androp) {
         }
     }
     fun update(u:PayloadTransferUpdate) {
-        if(current.stage!=Stage.Active || (active!=u.payloadId && incomingFile?.id!=u.payloadId)) return
+        if(current.stage!=Stage.Active || (active!=u.payloadId && incomingId!=u.payloadId)) return
         when(u.status) {
             PayloadTransferUpdate.Status.SUCCESS -> if(current.incoming) {
                 success=u.payloadId
@@ -422,8 +462,8 @@ class TransferRepository(val app:Androp) {
         }
     }
     private fun saveReady() {
-        val p=incomingFile ?: return
-        if(active!=p.id || success!=p.id) return
+        val id=incomingId ?: return
+        if(active!=id || success!=id) return
         val bytes=buffer ?: return
         buffer=null
         success=null
@@ -466,7 +506,7 @@ class TransferRepository(val app:Androp) {
                     partial=null
                     if(row.kind!="app" && row.note.isEmpty()) scope.launch(Dispatchers.IO) { runCatching { received.add(row,published) } }
                 }
-                engine.send(Message("ack",transfer,total=expected,payloadId=p.id))
+                engine.send(Message("ack",transfer,total=expected,payloadId=id))
                 advance(expected)
                 requested=false
                 request()
@@ -476,7 +516,7 @@ class TransferRepository(val app:Androp) {
     private fun advance(size:Long) {
         val row=item ?: return
         active=null
-        incomingFile=null
+        incomingId=null
         if(current.incoming) remaining-=size
         offset+=size
         position+=size
@@ -517,7 +557,7 @@ class TransferRepository(val app:Androp) {
         engine.fragments.clear()
         sending?.cancel()
         active=null
-        incomingFile=null
+        incomingId=null
         success=null
         requested=false
         buffer=null
@@ -526,7 +566,7 @@ class TransferRepository(val app:Androp) {
         if(!permitted && !foreground) permitted=radios.state.value.ready
         proofNeeded=current.verified
         current=current.copy(stage=Stage.Lost,connected=false,verified=false,bytes=current.safe,attempt=0)
-        engine.client.disconnectFromEndpoint(id)
+        engine.drop(id)
         haptic.play("error")
         scan()
         retry()
@@ -559,6 +599,7 @@ class TransferRepository(val app:Androp) {
         block=BLOCK
         gated=false; proofNeeded=false
         val id=current.peer?.endpoint
+        if(engine.loop==null && near.state.value.met) near.dismiss()
         // Çoklu gönderimde sıradaki kişiler hâlâ yakında; listeyi koru ki yeniden aranmasınlar.
         current=State(peers=if(group.active) current.peers.filterNot { it.endpoint==id } else emptyList())
         timeout?.cancel()
@@ -567,7 +608,7 @@ class TransferRepository(val app:Androp) {
         sending?.cancel()
         active?.let { engine.client.cancelPayload(it) }
         active=null
-        incomingFile=null
+        incomingId=null
         success=null
         partial?.let { if(!keep || !checkpoints.holds(it)) { checkpoints.clear(it); app.erase(it) } }
         partial=null
@@ -585,7 +626,7 @@ class TransferRepository(val app:Androp) {
         text=""
         app.clearOffer()
         if(!group.active) app.stopService(Intent(app,TransferService::class.java))
-        if(id!=null) engine.client.disconnectFromEndpoint(id)
+        if(id!=null) engine.drop(id)
         scan()
     }
 }
@@ -599,6 +640,27 @@ fun TransferRepository.demo(mode:String) {
             // Uygulama kapalıyken görünme: güvenilen bir cihaz varmış gibi dinlemeyi açar.
             data.change { it.copy(back=BACK_TRUSTED,trusted=it.trusted+("deneme01" to TrustedDevice("Ece",key=newKey()))) }
             app.suggest(Peer("x","Ece",3,"deneme01")); app.suggest(Peer("x","Sadullah",0,"deneme02"))
+            return@launch
+        }
+        if(mode.startsWith("near")) {
+            val p=Peer("demo","Galaxy Tab S10 FE",2,"demo"); val rows=listOf(Item("Tatil.jpg",48000000,"image"),Item("Köy.mp4",310000000,"video"),Item("Notlar.pdf",6000000,"file"))
+            demoTab.send(0)
+            when(mode) {
+                "near" -> { state.value=State(peers=listOf(p)); for(i in 0..34) { near.demo("demo",i/34f,false); delay(70) }; near.demo("demo",1f,true) }
+                "near-pick" -> { near.demo("demo",1f,true); state.value=State(peer=p,incoming=true,connected=true) }
+                else -> { near.demo("demo",1f,true); val total=rows.sumOf { it.size }; for(i in 0..60) { state.value=State(Stage.Active,p,items=rows,incoming=mode=="near-in",connected=true,bytes=total*i/60,speed=41e6); delay(130) }; state.value=State(Stage.Done,p,items=rows,incoming=mode=="near-in",bytes=total,seconds=9) }
+            }
+            return@launch
+        }
+        if(mode=="move-pick") { cable.demo(true,true); state.value=State(Stage.Pick,Peer(CABLE,"Galaxy Tab S10 FE",2,"demo"),connected=true); demoTab.send(5); return@launch }
+        if(mode.startsWith("cable")) {
+            val p=Peer(CABLE,"Galaxy Tab S10 FE",2,"demo"); val rows=listOf(Item("Tatil.jpg",48000000,"image"),Item("Köy.mp4",310000000,"video"),Item("Notlar.pdf",6000000,"file")); val total=rows.sumOf { it.size }
+            cable.demo(true,when(mode) { "cable"->null; "cable-in"->false; else->true })
+            when(mode) {
+                "cable" -> state.value=State()
+                "cable-wait" -> state.value=State(peer=p,incoming=true,connected=true)
+                else -> { for(i in 0..60) { state.value=if(i in 30..42) State(Stage.Lost,p,items=rows,incoming=mode=="cable-in",safe=total/2,bytes=total/2) else State(Stage.Active,p,items=rows,incoming=mode=="cable-in",connected=true,bytes=total*(if(i>42) i-12 else i)/48,speed=41e6); delay(130) }; state.value=State(Stage.Done,p,items=rows,incoming=mode=="cable-in",bytes=total,seconds=9) }
+            }
             return@launch
         }
         if(mode=="intro") { demoTab.send(8); return@launch }

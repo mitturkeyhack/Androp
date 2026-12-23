@@ -139,7 +139,7 @@ class Wire(private val pipe:Pipe,private val me:Peer,private val quiet:Long=6000
                         BYE -> { runCatching { send(BYE) }; Thread.sleep(60); throw LinkBroken("Öteki cihaz ayrıldı") }
                         else -> {
                             listening.await(5,TimeUnit.SECONDS); val box=inbox
-                            if(r.more || parts.size()>0) { parts.write(r.bytes,HEAD,r.size); if(parts.size()>4 shl 20) throw LinkBroken("Mesaj çok büyük"); if(!r.more) { val all=parts.toByteArray(); parts.reset(); box?.take(r.type,all,0,all.size) } }
+                            if(r.more || parts.size()>0) { parts.write(r.bytes,HEAD,r.size); if(parts.size()>24 shl 20) throw LinkBroken("Mesaj çok büyük"); if(!r.more) { val all=parts.toByteArray(); parts.reset(); box?.take(r.type,all,0,all.size) } }
                             else box?.take(r.type,r.bytes,HEAD,r.size)
                         }
                     }

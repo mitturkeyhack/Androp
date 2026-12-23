@@ -1,4 +1,4 @@
-package com.erkamyazilim.androp.kablo
+package com.erkamyazilim.androp
 
 import android.database.ContentObserver
 import android.graphics.*

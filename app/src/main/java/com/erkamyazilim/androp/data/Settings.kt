@@ -22,7 +22,9 @@ import java.io.File
     /** Bize güvenen cihazların verdiği anahtarlar. */
     val keys:Map<String,String> = emptyMap(),
     /** Uygulama kapalıyken görünme: 0 kapalı, 1 güvenilenler, 2 herkes. */
-    val back:Int=1
+    val back:Int=1,
+    /** Telefonları yaklaştırınca tanışma ve duyarlılığı: 0 değecek kadar, 1 normal, 2 uzaktan. */
+    val near:Boolean=true,val nearLevel:Int=1
 ) {
     val enabled get()=visible>System.currentTimeMillis()
     val endpoint get()="${name.replace('|',' ')}|$color|$id"

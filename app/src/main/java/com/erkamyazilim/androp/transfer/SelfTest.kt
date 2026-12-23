@@ -94,6 +94,30 @@ suspend fun Androp.selfTest():String {
         b.connected("uç-a"); a.connected("uç-b"); wait("bitiş") { a.current.stage==Stage.Done && b.current.stage==Stage.Done }
         check(same("s-kopan.bin")); "$safe bayttan sürdü"
     }
+    // Kablo: gerçek hat ve motor, USB yerine çekirdek soketi. Ortada kopar, kablodan sürer; sonra kopup kablosuz sürer.
+    suspend fun wires():Pair<com.erkamyazilim.androp.link.Wire,com.erkamyazilim.androp.link.Wire> = withContext(Dispatchers.IO) {
+        val x=java.io.FileDescriptor(); val y=java.io.FileDescriptor(); android.system.Os.socketpair(android.system.OsConstants.AF_UNIX,android.system.OsConstants.SOCK_STREAM,0,x,y)
+        fun end(f:java.io.FileDescriptor)=com.erkamyazilim.androp.link.Wire(com.erkamyazilim.androp.link.AccessoryPipe(android.os.ParcelFileDescriptor.dup(f)),com.erkamyazilim.androp.link.Peer(data.settings.value.endpoint,"sınama"),20000) {}
+        val w1=end(x); val w2=end(y); android.system.Os.close(x); android.system.Os.close(y); w1.start(); w2.start(); check(w1.await(20000) && w2.await(20000)); w1 to w2
+    }
+    fun cut(w:Pair<com.erkamyazilim.androp.link.Wire,com.erkamyazilim.androp.link.Wire>) { val e=com.erkamyazilim.androp.link.LinkBroken("sınama"); w.first.fail(e); w.second.fail(e); a.cable.detach(); b.cable.detach() }
+    step("kablo") {
+        a.reset(); b.reset(); delay(100); a.shared.value=withContext(Dispatchers.IO) { listOf(make("s-kablo.bin",80_000_000),make("s-kablobos.txt",0),make("s-kablokucuk.jpg",300_000,"image",old)) }
+        var w=wires(); b.cable.attach(w.second); a.cable.role(true); a.cable.attach(w.first)
+        wait("teklif") { b.current.stage==Stage.Offer }; b.accept(false); val t=SystemClock.elapsedRealtime()
+        wait("ilerleme") { b.current.safe>8_000_000 }; cut(w); wait("kopma") { a.current.stage==Stage.Lost && b.current.stage==Stage.Lost }; val one=b.current.safe
+        w=wires(); b.cable.attach(w.second); a.cable.attach(w.first); wait("yeniden") { b.current.safe>one+8_000_000 }
+        cut(w); wait("ikinci kopma") { a.current.stage==Stage.Lost && b.current.stage==Stage.Lost }; val two=b.current.safe; delay(200)
+        link(9); a.state.value=a.current.copy(peer=Peer("uç-b","B",0,me)); b.state.value=b.current.copy(peer=Peer("uç-a","A",0,me)); b.connected("uç-a"); a.connected("uç-b")
+        wait("bitiş") { a.current.stage==Stage.Done && b.current.stage==Stage.Done }
+        check(same("s-kablo.bin") && same("s-kablobos.txt") && same("s-kablokucuk.jpg")) { "içerik farklı" }
+        // Kablodayken durdurma, sonra aynı hattan yeniden bağlanma.
+        a.reset(); b.reset(); delay(200); a.shared.value=withContext(Dispatchers.IO) { listOf(make("s-kablo2.bin",30_000_000)) }
+        w=wires(); b.cable.attach(w.second); a.cable.attach(w.first); wait("teklif 2") { b.current.stage==Stage.Offer }; b.cancel(); wait("ret") { a.current.stage==Stage.Home && b.current.stage==Stage.Home }; delay(300)
+        a.shared.value=withContext(Dispatchers.IO) { listOf(make("s-kablo3.bin",30_000_000)) }; a.cable.role(true); wait("teklif 3") { b.current.stage==Stage.Offer }; b.accept(false)
+        wait("bitiş 3") { a.current.stage==Stage.Done && b.current.stage==Stage.Done }; check(same("s-kablo3.bin")); cut(w); a.cable.role(null)
+        "$one bayttan kabloyla, $two bayttan kablosuz sürdü, ret ve yeniden bağlanma tamam · ${SystemClock.elapsedRealtime()-t} ms"
+    }
     step("hız") {
         val full=b.limit; val times=ArrayList<String>()
         try { for((n,cap) in listOf(BLOCK,full,BLOCK,full).withIndex()) {

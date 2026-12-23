@@ -72,9 +72,12 @@ class HostPipe(private val line:UsbDeviceConnection,private val face:UsbInterfac
  * İki Androp'u kabloyla buluşturur. Hangi cihazın hattı yöneteceğini Android seçer; ikisi de aynı kodu çalıştırır.
  * Yöneten taraf öbürünü aksesuar kipine alır, cihaz bir an düşüp geri gelir: bu kopma sayılmaz.
  */
-class CableManager(context:Context,private val me:Peer) {
+class CableManager(context:Context,private val who:()->Peer) {
+    private val me by lazy(who)
     enum class Step { Off, Waiting, Plugged, Asking, Denied, Switching, Greeting, Ready }
-    data class State(val step:Step=Step.Off,val host:Boolean?=null,val peer:Peer?=null,val hint:String="")
+    /** Kullanıcıya ne söyleneceği; metni ekran yazar. */
+    enum class Hint { None, Allow, AllowThere, OpenThere, Replug, Restart, Refused }
+    data class State(val step:Step=Step.Off,val host:Boolean?=null,val peer:Peer?=null,val hint:Hint=Hint.None)
     private val app=context.applicationContext; private val usb=app.getSystemService(Context.USB_SERVICE) as UsbManager
     private val now=MutableStateFlow(State()); val state:StateFlow<State> =now
     private val main=Handler(Looper.getMainLooper())
@@ -90,7 +93,7 @@ class CableManager(context:Context,private val me:Peer) {
         when(i.action) {
             PERMIT -> { val ok=i.getBooleanExtra(UsbManager.EXTRA_PERMISSION_GRANTED,false); note(if(ok) "izin verildi" else "izin verilmedi"); if(!ok && asked!=null) denied=asked; asked=null }
             UsbManager.ACTION_USB_DEVICE_DETACHED,UsbManager.ACTION_USB_ACCESSORY_DETACHED -> { note("USB ayrıldı"); asked=null; if(i.action==UsbManager.ACTION_USB_ACCESSORY_DETACHED) gone=0 }
-            STATE -> { val on=i.getBooleanExtra("connected",false); link=on; if(!on) denied=null; if(!on || !i.getBooleanExtra("accessory",false)) gone=0; note("USB durumu: bağlı=$on hazır=${i.getBooleanExtra("configured",false)} aksesuar=${i.getBooleanExtra("accessory",false)} mtp=${i.getBooleanExtra("mtp",false)}") }
+            STATE -> { val on=i.getBooleanExtra("connected",false); link=on; if(!on) denied=null; if(!i.getBooleanExtra("accessory",false)) gone=0; note("USB durumu: bağlı=$on hazır=${i.getBooleanExtra("configured",false)} aksesuar=${i.getBooleanExtra("accessory",false)} mtp=${i.getBooleanExtra("mtp",false)}") }
         }
         poke()
     } }
@@ -110,7 +113,7 @@ class CableManager(context:Context,private val me:Peer) {
     /** Kullanıcı yeniden denemek isteyince. */
     fun retry() { denied=null; asked=null; poke() }
 
-    private fun step(s:Step,host:Boolean?=null,hint:String="") { now.value=State(s,host,if(s==Step.Ready) wire?.peer else null,hint) }
+    private fun step(s:Step,host:Boolean?=null,hint:Hint=Hint.None) { now.value=State(s,host,if(s==Step.Ready) wire?.peer else null,hint) }
     private var pluggedAt=0L; @Volatile private var own=false
     private fun round() {
         @Suppress("USELESS_ELVIS") val guest=(usb.accessoryList ?: emptyArray()).firstOrNull { it.manufacturer==MAKER && it.model==MODEL }
@@ -120,7 +123,7 @@ class CableManager(context:Context,private val me:Peer) {
             if(!usb.hasPermission(guest)) {
                 // Sistem "Androp ile aç" penceresini kendisi gösterir; gelmezse biz isteriz.
                 if(denied=="g") { step(Step.Denied,false); nap(700); return }
-                step(Step.Asking,false,"Açılan pencereden izin ver"); if(asked!="g") { asked="g"; own=false; askedAt=Wire.now(); note("aksesuar görüldü, izin bekleniyor") }
+                step(Step.Asking,false,Hint.Allow); if(asked!="g") { asked="g"; own=false; askedAt=Wire.now(); note("aksesuar görüldü, izin bekleniyor") }
                 else if(!focused) askedAt=Wire.now() else if(!own && Wire.now()-askedAt>4000 && denied==null) { own=true; note("izin penceresi biz istedik"); main.post { if(!focused || usb.hasPermission(guest)) own=false else runCatching { usb.requestPermission(guest,permit()) }.onFailure { denied="g"; note("izin istenemedi: ${it.message}"); poke() } } }
                 nap(400); return
             }
@@ -132,7 +135,7 @@ class CableManager(context:Context,private val me:Peer) {
         val ours=all.firstOrNull { it.vendorId==0x18D1 && it.productId in 0x2D00..0x2D05 }
         val other=ours ?: all.firstOrNull(::phone)
         if(other==null) {
-            if(link) { if(pluggedAt==0L) pluggedAt=Wire.now(); step(Step.Plugged,false,if(Wire.now()-pluggedAt>9000) "Öteki cihazda da bu uygulamayı aç ve izin ver" else "") }
+            if(link) { if(pluggedAt==0L) pluggedAt=Wire.now(); step(Step.Plugged,false,if(Wire.now()-pluggedAt>9000) Hint.OpenThere else Hint.None) }
             else { pluggedAt=0; denied=null; step(Step.Waiting) }
             nap(400); return
         }
@@ -140,7 +143,7 @@ class CableManager(context:Context,private val me:Peer) {
         val key=if(ours!=null) "o" else "d"
         if(!usb.hasPermission(other)) {
             if(denied==key) { step(Step.Denied,true); nap(700); return }
-            step(Step.Asking,true,"Açılan pencereden izin ver")
+            step(Step.Asking,true,Hint.Allow)
             // Uygulama bu cihaza kayıtlıysa pencereyi sistem açar ("her zaman" denirse bir daha sormaz); açmazsa biz isteriz.
             if(asked!=key) { asked=key; own=false; askedAt=Wire.now(); note("cihaz görüldü: ${other.manufacturerName ?: ""} ${other.productName ?: ""} ${"%04x:%04x".format(other.vendorId,other.productId)} arayüz=${(0 until other.interfaceCount).map { other.getInterface(it).interfaceClass }}") }
             else if(!focused) askedAt=Wire.now()
@@ -157,18 +160,18 @@ class CableManager(context:Context,private val me:Peer) {
     private var misses=0
     /** Karşı cihazı aksesuar kipine alır. */
     private fun switch(line:UsbDeviceConnection) {
-        step(Step.Switching,true,if(misses>=2) "Öteki cihazda uygulamayı kapatıp yeniden aç" else "")
+        step(Step.Switching,true,if(misses>=2) Hint.Restart else Hint.None)
         try {
             val v=ByteArray(2); val n=line.controlTransfer(0xC0,51,0,0,v,2,2000); val version=if(n==2) (v[0].toInt() and 255) or (v[1].toInt() shl 8) else 0
             note("aksesuar sürümü=$version (yanıt $n)")
-            if(version<1) { step(Step.Switching,true,"Öteki cihaz kabloyla konuşmayı reddetti"); nap(3000); return }
+            if(version<1) { step(Step.Switching,true,Hint.Refused); nap(3000); return }
             listOf(MAKER,MODEL,"Androp kablo bağlantısı","1","https://androp.app","1").forEachIndexed { i,s -> val b=(s+"\u0000").toByteArray(); check(line.controlTransfer(0x40,52,0,i,b,b.size,2000)==b.size) { "kimlik gönderilemedi" } }
             check(line.controlTransfer(0x40,53,0,0,null,0,2000)>=0) { "aksesuar kipi başlatılamadı" }
             note("aksesuar kipine geçiliyor")
         } finally { line.close() }
         val until=Wire.now()+12_000; Thread.sleep(700)
         while(running && Wire.now()<until) { if(usb.deviceList.values.any { it.vendorId==0x18D1 && it.productId in 0x2D00..0x2D05 }) { note("cihaz aksesuar olarak döndü"); misses=0; return }; nap(200) }
-        note("cihaz aksesuar olarak dönmedi"); if(++misses>=2) step(Step.Switching,true,"Öteki cihazda uygulamayı kapatıp yeniden aç")
+        note("cihaz aksesuar olarak dönmedi"); if(++misses>=2) step(Step.Switching,true,Hint.Restart)
     }
     private fun run(pipe:Pipe,host:Boolean) {
         step(Step.Greeting,host); note("hat açıldı, ${if(host) "yöneten" else "bağlanan"} taraf")
@@ -176,11 +179,11 @@ class CableManager(context:Context,private val me:Peer) {
         active=w; w.start()
         try {
             // Öteki cihazda izin penceresi hâlâ açık olabilir; hat acele kapatılmaz, yalnızca ne yapılacağı söylenir.
-            var n=0; while(running && !w.await(1000)) if(++n==7) step(Step.Greeting,host,"Öteki cihazda açılan pencereye izin ver") else if(n==45) step(Step.Greeting,host,"Kabloyu çıkarıp yeniden tak")
+            var n=0; while(running && !w.await(1000)) if(++n==7) step(Step.Greeting,host,Hint.AllowThere) else if(n==45) step(Step.Greeting,host,Hint.Replug)
             if(running) { wire=w; note("bağlandı: ${w.peer?.name} (${w.peer?.note})"); step(Step.Ready,host); end.await() }
         } catch(_:LinkBroken) {} finally {
             wire=null; active=null; if(!running) w.close(); step(Step.Plugged,host)
-            var n=0; while(running && !w.freed(500)) if(++n==8) { note("hat bırakılamadı"); step(Step.Plugged,host,"Kabloyu çıkarıp yeniden tak") }
+            var n=0; while(running && !w.freed(500)) if(++n==8) { note("hat bırakılamadı"); step(Step.Plugged,host,Hint.Replug) }
         }
         nap(400)
     }

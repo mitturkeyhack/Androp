@@ -102,6 +102,15 @@ import kotlin.math.*
             }) }; BackChoice(cfg,repo) }
             Toggle(t(R.string.auto_accept),cfg.auto) { on -> data.change { it.copy(auto=on) } }
         }
+        Label(L("YAKLAŞTIRMA","TAP TOGETHER"))
+        val near by repo.near.state.collectAsState()
+        Group {
+            Toggle(L("Yaklaştırınca bağlan","Connect when close"),cfg.near) { on -> data.change { it.copy(near=on) } }
+            if(cfg.near) Entry(1) { Column(Modifier.weight(1f).padding(vertical=10.dp),Arrangement.spacedBy(8.dp)) {
+                Segments(listOf(L("Değince","Touching"),L("Yanında","Next to it"),L("Bir karıştan","A bit away")),cfg.nearLevel) { i -> data.change { it.copy(nearLevel=i) } }
+                Caption(if(near.dbm>-127) L("Şu an bir Androp duyuluyor · güç ${near.dbm}","Hearing an Androp now · strength ${near.dbm}") else L("İki telefonda da Androp açıkken birbirine yaklaştır","Bring two phones together with Androp open on both"))
+            } }
+        }
         Label(L("AKTARIM","TRANSFER"))
         Group {
             Entry { Text(t(R.string.folder),Modifier.weight(1f)); Caption("Download/Androp") }

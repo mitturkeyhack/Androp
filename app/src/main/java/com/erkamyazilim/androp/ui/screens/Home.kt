@@ -120,6 +120,7 @@ import androidx.lifecycle.compose.*
                 crowd!=null -> GroupPage(repo,crowd!!) { tab=0 }
                 people.isNotEmpty() -> Picker(model,state,people) { rows -> repo.group.start(people,rows); people=emptyList() }
                 tab==7 && home -> NotePage(repo) { tab=0 }
+                state.stage==Stage.Pick && state.peer?.endpoint==CABLE -> Move(repo,state)
                 tab==5 && (home || state.stage==Stage.Pick) -> Move(repo,state)
                 state.stage==Stage.Pick && !state.connected -> Share(repo,cfg,state) {}
                 state.stage==Stage.Pick && shared.isNotEmpty() -> Page { Caption(if(state.preparing) repo.preparationText(repo.preparation.collectAsState().value) else L("Bağlanıyor…","Connecting…")) }
@@ -151,6 +152,11 @@ import androidx.lifecycle.compose.*
             Box(Modifier.align(Alignment.CenterHorizontally).widthIn(max=560.dp)) { Offer(state,repo,cfg) }
         }
     }
+    // Yaklaşma ve kablo sahneleri durum çubuğunun altına dek uzanır.
+    val wired by repo.cable.room.collectAsStateWithLifecycle()
+    val opened=ready && (allowed && cfg.started || demo) && splash<0 && !tour
+    if(opened && crowd==null && !wired.open) NearStage(repo,state,tab==0 && state.stage==Stage.Home && state.peer==null && people.isEmpty() && reading==null) { tab=it }
+    if(opened && wired.open && !(state.stage==Stage.Pick && state.connected) && (state.peer==null || state.peer?.endpoint==CABLE)) CableStage(repo,state) { tab=it }
     // Açılış bütün ekranı kaplar; ana ekran altta hazır bekler.
     if(ready && (tour || !cfg.started && !denied && !demo)) Intro(repo.haptic,cfg.name,cfg.color,tour,{ name,color -> data.change { it.copy(name=name.ifBlank { it.name },color=color) } }) {
         if(tour) { tour=false; tab=0; splash=1.72f } else { splash=1.72f; if(allowed) data.change { it.copy(started=true,visible=System.currentTimeMillis()+600000) } else launcher.launch(permissions()) }

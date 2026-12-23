@@ -42,7 +42,7 @@ class NearbyEngine(val app:Androp,val repo:TransferRepository) {
             if(id==repo.current.peer?.endpoint) repo.update(u)
         }
     }
-    private fun peer(id:String,text:String):Peer? {
+    internal fun peer(id:String,text:String):Peer? {
         val parts=text.split('|')
         if(parts.size!=3 || parts[2].length!=8) return null
         return Peer(id,parts[0],parts[1].toIntOrNull()?.coerceIn(0,5) ?: 0,parts[2])
@@ -135,10 +135,12 @@ class NearbyEngine(val app:Androp,val repo:TransferRepository) {
         }
     }
     fun connect(id:String) {
+        if(id==CABLE) { repo.cable.join(); return }
         client.requestConnection(name,id,lifecycle).addOnFailureListener { repo.lost(id) }
     }
     fun send(msg:Message) {
         val id=repo.current.peer?.endpoint ?: return
+        if(id==CABLE) { repo.cable.text(codec.encodeToString(msg)); return }
         loop?.let { other -> val text=codec.encodeToString(msg); app.scope.launch { yield(); if(other.current.peer!=null) other.receive(codec.decodeFromString(text)) }; return }
         val bytes=codec.encodeToString(msg).encodeToByteArray()
         fun write(frame:ByteArray) {
@@ -154,6 +156,7 @@ class NearbyEngine(val app:Androp,val repo:TransferRepository) {
             write(codec.encodeToString(Chunk(type="chunk",id=token,index=i,count=count,data=data)).encodeToByteArray())
         }
     }
+    fun drop(id:String) { if(id==CABLE) repo.cable.leave() else client.disconnectFromEndpoint(id) }
     suspend fun sendFile(id:String,p:Payload) {
         loop?.let { it.file(p); it.update(PayloadTransferUpdate.Builder().setPayloadId(p.id).setStatus(PayloadTransferUpdate.Status.SUCCESS).build()); return }
         client.sendPayload(id,p).await()

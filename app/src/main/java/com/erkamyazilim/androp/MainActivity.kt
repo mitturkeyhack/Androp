@@ -58,6 +58,11 @@ class MainActivity:ComponentActivity() {
             share { listOf(app.noteItem(words)) }
             return
         }
+        // Kablo takılınca Android uygulamayı bununla açar.
+        if(intent.action==android.hardware.usb.UsbManager.ACTION_USB_ACCESSORY_ATTACHED || intent.action==android.hardware.usb.UsbManager.ACTION_USB_DEVICE_ATTACHED) {
+            if(app.repo.current.stage==Stage.Home && !app.repo.cable.room.value.open) app.repo.cable.open(null)
+            return
+        }
         val uris=when(intent.action) {
             Intent.ACTION_SEND -> listOfNotNull(intent.getParcelableExtra<Uri>(Intent.EXTRA_STREAM))
             Intent.ACTION_SEND_MULTIPLE -> intent.getParcelableArrayListExtra<Uri>(Intent.EXTRA_STREAM).orEmpty()
@@ -65,6 +70,7 @@ class MainActivity:ComponentActivity() {
         }
         share { uris.filter { it.scheme=="content" && it.authority!="$packageName.files" }.mapNotNull { runCatching { document(it) }.getOrNull() } }
     }
+    override fun onWindowFocusChanged(has:Boolean) { super.onWindowFocusChanged(has); app.repo.cable.focus(has) }
     override fun onResume() {
         super.onResume()
         model.repo.foreground=true
@@ -73,6 +79,8 @@ class MainActivity:ComponentActivity() {
         app.manager.cancel(3)
         app.clearOffer()
     }
+    override fun onStart() { super.onStart(); app.repo.cable.hidden(false) }
+    override fun onStop() { if(!isChangingConfigurations) app.repo.cable.hidden(true); super.onStop() }
     override fun onPause() {
         model.repo.foreground=false
         // İstek ekrandayken çıkılırsa bildirimde kalsın.

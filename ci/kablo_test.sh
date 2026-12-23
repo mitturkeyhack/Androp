@@ -1,13 +1,27 @@
 #!/usr/bin/env bash
-# Kablo denemesi uygulaması: ekranlar ve soket üzerinden uçtan uca aktarım (emülatörde USB yoktur).
+# Kısa sınama: kablo ve yaklaşma sahneleri, taşıma ekranı ve aktarım motoru (emülatörde USB ve Bluetooth yoktur).
 set -u
-APK=kablo/build/outputs/apk/debug/kablo-debug.apk; PKG=com.erkamyazilim.androp.kablo; OUT=ci-out; mkdir -p "$OUT"
-until [ "$(adb shell getprop sys.boot_completed | tr -d '\r')" = "1" ]; do sleep 2; done; sleep 60; adb install -r $APK > "$OUT/install.txt" 2>&1; adb logcat -c
+APK="$1"; PKG=com.erkamyazilim.androp; OUT=ci-out; mkdir -p "$OUT"
+until [ "$(adb shell getprop sys.boot_completed | tr -d '\r')" = "1" ]; do sleep 2; done; sleep 45; adb install -r "$APK" > "$OUT/install.txt" 2>&1; adb logcat -c
 adb shell settings put global hide_error_dialogs 1; adb shell am force-stop com.google.android.apps.nexuslauncher
+for p in BLUETOOTH_SCAN BLUETOOTH_ADVERTISE BLUETOOTH_CONNECT NEARBY_WIFI_DEVICES POST_NOTIFICATIONS READ_MEDIA_IMAGES READ_MEDIA_VIDEO; do adb shell pm grant $PKG android.permission.$p 2>/dev/null; done
+adb shell cmd locale set-app-locales $PKG --locales tr
 s(){ sleep "$2"; adb exec-out screencap -p > "$OUT/$1.png"; }
-adb shell am start -n $PKG/.MainActivity >/dev/null; s 01-bekle 8; adb shell am force-stop $PKG
-( adb shell screenrecord --time-limit 26 /sdcard/k.mp4 ) & sleep 1; adb shell am start -n $PKG/.MainActivity --es gosteri fazlar >/dev/null; wait; adb pull /sdcard/k.mp4 "$OUT/fazlar.mp4" >/dev/null; s 02-bitti 2; adb shell am force-stop $PKG
-adb shell am start -n $PKG/.MainActivity --es gosteri aktarim >/dev/null; for i in 1 2 3 4 5 6; do s 03-aktarim-$i 5; done
-for n in $(seq 40); do adb shell ls /sdcard/Android/data/$PKG/files/kablo.txt >/dev/null 2>&1 && break; sleep 4; done; adb shell cat /sdcard/Android/data/$PKG/files/kablo.txt | tr -d '\r' > "$OUT/kablo.txt"; s 04-sonuc 3
-adb shell input keyevent HOME; sleep 2; adb shell am start -n $PKG/.MainActivity >/dev/null; s 05-geri 3
-adb logcat -d -v time > "$OUT/logcat.txt"; adb logcat -d -b crash > "$OUT/crash.txt"; echo "ÇÖKME $(grep -c FATAL "$OUT/logcat.txt")" > "$OUT/steps.txt"
+demo(){ adb shell am start -n $PKG/.MainActivity --es androp_demo $1 >/dev/null 2>&1; }
+tap(){ adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1; adb pull /sdcard/ui.xml /tmp/ui.xml >/dev/null 2>&1
+  c=$(python3 -c "
+import re,sys
+for n in re.findall(r'<node [^>]*>',open('/tmp/ui.xml',encoding='utf-8').read()):
+    if 'text=\"'+sys.argv[1]+'\"' in n:
+        x,y,X,Y=map(int,re.search(r'bounds=\"\[(\d+),(\d+)\]\[(\d+),(\d+)\]\"',n).groups()); print((x+X)//2,(y+Y)//2); break" "$1"); [ -n "$c" ] && adb shell input tap $c || echo "BULUNAMADI $1" >> "$OUT/steps.txt"; }
+film(){ ( adb shell screenrecord --time-limit $3 /sdcard/$1.mp4 ) & sleep 1; demo $2; wait; adb pull /sdcard/$1.mp4 "$OUT/$1.mp4" >/dev/null 2>&1; s $1-son 1; adb shell am force-stop $PKG; sleep 2; }
+demo inbox; sleep 20
+demo web-move; sleep 6; s 01-tasi 1; tap "Android"; s 02-android 2; tap "Devam et"; s 03-kablo-tak 6; tap "Yeni telefonum · buraya al"; s 03b-kablo 2; adb shell input keyevent BACK; s 04-geri 3; adb shell am force-stop $PKG; sleep 2
+for m in cable cable-wait; do demo $m; s 05-$m 5; adb shell am force-stop $PKG; sleep 1; done
+film kablo-gonder cable-out 18; film kablo-al cable-in 18; film yakin near 9; film yakin-al near-in 18; film yakin-gonder near-out 18
+demo near-pick; s 06-yakin-seciyor 5; adb shell am force-stop $PKG; sleep 1
+demo inbox; sleep 4; demo move-pick; sleep 4; s 07-neleri 4; adb shell input swipe 500 1700 500 600 300; s 07b-neleri 3; adb shell am force-stop $PKG; sleep 1
+adb shell cmd uimode night no; demo cable-out; s 08-acik-tema 6; adb shell am force-stop $PKG; demo inbox; sleep 4; tap "Ayarlar"; s 09-ayarlar 3; adb shell input swipe 500 1700 500 900 300; s 09b-ayarlar 2; adb shell cmd uimode night yes; adb shell am force-stop $PKG
+F=/sdcard/Android/data/$PKG/files/sinama.txt; demo inbox; sleep 25; b=$(date +%s); demo self; for n in $(seq 100); do sleep 5; adb shell cat $F 2>/dev/null | grep -q BİTTİ && break; done
+echo "SÜRE $(( $(date +%s)-b )) sn" >> "$OUT/steps.txt"; adb shell cat $F | tr -d '\r' | sed 's/^/MOTOR /' >> "$OUT/steps.txt"
+adb logcat -d -v time > "$OUT/logcat.txt"; grep -A30 "FATAL EXCEPTION" "$OUT/logcat.txt" > "$OUT/crash.txt"; echo "ÇÖKME $(grep -c 'FATAL EXCEPTION' "$OUT/logcat.txt")" >> "$OUT/steps.txt"

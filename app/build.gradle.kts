@@ -35,6 +35,7 @@ android {
     kotlinOptions { jvmTarget = "17" }
 }
 dependencies {
+    implementation(project(":link"))
     implementation(libs.zxing)
     implementation(libs.camera2)
     implementation(libs.cameraLifecycle)
