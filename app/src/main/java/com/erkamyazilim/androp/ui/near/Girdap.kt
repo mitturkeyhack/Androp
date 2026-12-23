@@ -359,7 +359,7 @@ private class GirdapScene {
     }
 
     // Şeritler üçgenlerle çizilir: büyük, içbükey yolları her karede yeniden hesaplatmak orta seviye telefonu yorar.
-    private val steps = 56
+    private val steps = 88
     private val each = (steps+1)*8
     private val verts = FloatArray(12*each*2)
     private val tints = IntArray(verts.size)
