@@ -26,10 +26,10 @@ class AccessoryPipe(private val file:ParcelFileDescriptor):Pipe {
 
 /** Hattı yöneten (USB ana) taraf. Okuma için sürekli sırada bekleyen istekler olduğundan iki paket arasında boşluk kalmaz. */
 class HostPipe(private val line:UsbDeviceConnection,private val face:UsbInterface):Pipe {
-    override val burst=4*RECORD
+    override val burst=if(Build.VERSION.SDK_INT>=28) 4*RECORD else RECORD // eski Android 16 KiB üstünü kırpar
     private val out:UsbEndpoint; private val asks:List<UsbRequest>; @Volatile private var shut=false
     private class Slot(val room:ByteBuffer) { var size=0 }
-    private val unit=if(Build.VERSION.SDK_INT>=28) burst else RECORD
+    private val unit=burst; private val gate=Any()
     private val sends:List<UsbRequest>; private val idle=java.util.concurrent.LinkedBlockingQueue<UsbRequest>()
     @Volatile override var turbo=false
     init {
@@ -44,7 +44,7 @@ class HostPipe(private val line:UsbDeviceConnection,private val face:UsbInterfac
         val r=(if(Build.VERSION.SDK_INT>=26) try { line.requestWait(1000) } catch(e:TimeoutException) { if(shut) throw LinkBroken("Kapatıldı"); return 0 } else line.requestWait()) ?: throw LinkBroken("Kablo çıktı")
         (r.clientData as? Slot)?.let { if(shut || it.room.position()!=it.size) throw LinkBroken("Kabloya yazılamadı (${it.room.position()}/${it.size})"); idle.add(r); return 0 }
         val b=r.clientData as ByteBuffer; val n=b.position(); b.flip(); b.get(into,0,n)
-        if(shut || !ask(r)) throw LinkBroken("Kablo çıktı")
+        synchronized(gate) { if(shut || !ask(r)) throw LinkBroken("Kablo çıktı") }
         return n
     }
     @Suppress("DEPRECATION") override fun write(from:ByteArray,bytes:Int) {
@@ -54,7 +54,7 @@ class HostPipe(private val line:UsbDeviceConnection,private val face:UsbInterfac
             while(at<bytes) {
                 val q=idle.poll(4,java.util.concurrent.TimeUnit.SECONDS) ?: throw LinkBroken("Kablo yanıt vermiyor"); if(shut) throw LinkBroken("Kapatıldı")
                 val s=q.clientData as Slot; val n=minOf(unit,bytes-at); s.room.clear(); s.room.put(from,at,n); s.room.flip(); s.size=n
-                if(!(if(Build.VERSION.SDK_INT>=26) q.queue(s.room) else q.queue(s.room,n))) throw LinkBroken("Kablo çıktı")
+                synchronized(gate) { if(shut || !(if(Build.VERSION.SDK_INT>=26) q.queue(s.room) else q.queue(s.room,n))) throw LinkBroken("Kablo çıktı") }
                 at+=n
             }
             return
@@ -63,7 +63,7 @@ class HostPipe(private val line:UsbDeviceConnection,private val face:UsbInterfac
         val until=Wire.now()+4000; while(idle.size<SLOTS) { if(shut || Wire.now()>until) throw LinkBroken("Kablo yanıt vermiyor"); Thread.sleep(1) }
         val n=line.bulkTransfer(out,from,0,bytes,4000); if(n!=bytes) throw LinkBroken("Kabloya yazılamadı ($n/$bytes)")
     }
-    override fun close() { shut=true; (asks+sends).forEach { runCatching { it.cancel() } } }
+    override fun close() { synchronized(gate) { shut=true; (asks+sends).forEach { runCatching { it.cancel() } } } }
     override fun release() { (asks+sends).forEach { runCatching { it.close() } }; runCatching { line.releaseInterface(face) }; line.close() }
     private companion object { const val SLOTS=4 }
 }
@@ -81,7 +81,7 @@ class CableManager(context:Context,private val me:Peer) {
     @Volatile var wire:Wire?=null; private set
     @Volatile private var running=false; @Volatile private var denied:String?=null; @Volatile private var asked:String?=null; @Volatile private var askedAt=0L
     /** Ekranımız önde ve odakta mı? Sistem penceresi açıkken ikinci pencere istenmez. */
-    @Volatile var focused=true
+    @Volatile var focused=false
     val journal=StringBuffer(); private val born=Wire.now(); private var last=""
     fun note(text:String) { if(text==last) return; last=text; journal.append(String.format(Locale.ROOT,"%6.1f  %s\n",(Wire.now()-born)/1000.0,text)) }
     private val wake=Object(); private fun poke() = synchronized(wake) { wake.notifyAll() }
@@ -111,7 +111,7 @@ class CableManager(context:Context,private val me:Peer) {
     fun retry() { denied=null; asked=null; poke() }
 
     private fun step(s:Step,host:Boolean?=null,hint:String="") { now.value=State(s,host,if(s==Step.Ready) wire?.peer else null,hint) }
-    private var pluggedAt=0L; private var own=false
+    private var pluggedAt=0L; @Volatile private var own=false
     private fun round() {
         @Suppress("USELESS_ELVIS") val guest=(usb.accessoryList ?: emptyArray()).firstOrNull { it.manufacturer==MAKER && it.model==MODEL }
         if(guest!=null) {
@@ -121,12 +121,13 @@ class CableManager(context:Context,private val me:Peer) {
                 // Sistem "Androp ile aç" penceresini kendisi gösterir; gelmezse biz isteriz.
                 if(denied=="g") { step(Step.Denied,false); nap(700); return }
                 step(Step.Asking,false,"Açılan pencereden izin ver"); if(asked!="g") { asked="g"; own=false; askedAt=Wire.now(); note("aksesuar görüldü, izin bekleniyor") }
-                else if(!focused) askedAt=Wire.now() else if(!own && Wire.now()-askedAt>4000 && denied==null) { own=true; note("izin penceresi biz istedik"); main.post { runCatching { usb.requestPermission(guest,permit()) }.onFailure { denied="g"; note("izin istenemedi: ${it.message}"); poke() } } }
+                else if(!focused) askedAt=Wire.now() else if(!own && Wire.now()-askedAt>4000 && denied==null) { own=true; note("izin penceresi biz istedik"); main.post { if(!focused || usb.hasPermission(guest)) own=false else runCatching { usb.requestPermission(guest,permit()) }.onFailure { denied="g"; note("izin istenemedi: ${it.message}"); poke() } } }
                 nap(400); return
             }
             asked=null; val file=usb.openAccessory(guest) ?: run { note("aksesuar açılamadı"); nap(700); return }
             run(AccessoryPipe(file),false); return
         }
+        gone=0
         val all=usb.deviceList.values
         val ours=all.firstOrNull { it.vendorId==0x18D1 && it.productId in 0x2D00..0x2D05 }
         val other=ours ?: all.firstOrNull(::phone)
@@ -143,7 +144,7 @@ class CableManager(context:Context,private val me:Peer) {
             // Uygulama bu cihaza kayıtlıysa pencereyi sistem açar ("her zaman" denirse bir daha sormaz); açmazsa biz isteriz.
             if(asked!=key) { asked=key; own=false; askedAt=Wire.now(); note("cihaz görüldü: ${other.manufacturerName ?: ""} ${other.productName ?: ""} ${"%04x:%04x".format(other.vendorId,other.productId)} arayüz=${(0 until other.interfaceCount).map { other.getInterface(it).interfaceClass }}") }
             else if(!focused) askedAt=Wire.now()
-            else if(!own && Wire.now()-askedAt>1200) { own=true; main.post { runCatching { usb.requestPermission(other,permit()) }.onFailure { denied=key; note("izin istenemedi: ${it.message}"); poke() } } }
+            else if(!own && Wire.now()-askedAt>1200) { own=true; main.post { if(!focused || usb.hasPermission(other)) own=false else runCatching { usb.requestPermission(other,permit()) }.onFailure { denied=key; note("izin istenemedi: ${it.message}"); poke() } } }
             nap(300); return
         }
         asked=null
@@ -171,7 +172,7 @@ class CableManager(context:Context,private val me:Peer) {
     }
     private fun run(pipe:Pipe,host:Boolean) {
         step(Step.Greeting,host); note("hat açıldı, ${if(host) "yöneten" else "bağlanan"} taraf")
-        val end=java.util.concurrent.CountDownLatch(1); val w=Wire(pipe,me) { if(!host && it.cause is ErrnoException) gone=Wire.now()+8000; note("hat kapandı: ${it.message}"); end.countDown() }
+        val end=java.util.concurrent.CountDownLatch(1); val w=Wire(pipe,me) { if(!host && it.cause!=null) gone=Wire.now()+8000; note("hat kapandı: ${it.message}"); end.countDown() }
         active=w; w.start()
         try {
             // Öteki cihazda izin penceresi hâlâ açık olabilir; hat acele kapatılmaz, yalnızca ne yapılacağı söylenir.

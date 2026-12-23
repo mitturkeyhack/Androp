@@ -36,10 +36,10 @@ class Wire(private val pipe:Pipe,private val me:Peer,private val quiet:Long=6000
     private val open get()=ready.count==0L
     val alive get()=open && ended==null
 
-    private val workers=listOf(thread(start=false,name="kablo-oku",isDaemon=true,priority=Thread.MAX_PRIORITY) { rawLoop() },thread(start=false,name="kablo-yaz",isDaemon=true) { guard(::writeLoop) })
+    private val workers=listOf(thread(start=false,name="kablo-oku",isDaemon=true,priority=Thread.MAX_PRIORITY) { rawLoop() },thread(start=false,name="kablo-ayır",isDaemon=true) { guard(::readLoop) },thread(start=false,name="kablo-yaz",isDaemon=true) { guard(::writeLoop) })
     private val freed=CountDownLatch(1)
     fun start() {
-        workers.forEach { it.start() }; thread(name="kablo-ayır",isDaemon=true) { guard(::readLoop) }
+        workers.forEach { it.start() }
         // Yazma sürücüde takılsa bile suskunluk fark edilir.
         thread(name="kablo-nöbet",isDaemon=true) { while(ended==null) { Thread.sleep(300); if(alive && now()-heard>quiet) fail(LinkBroken("Karşı cihaz yanıt vermiyor")) } }
     }

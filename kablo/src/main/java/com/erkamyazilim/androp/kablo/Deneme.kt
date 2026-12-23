@@ -55,7 +55,7 @@ class Deneme(private val app:Context,private val kablo:CableManager?,private val
 
     private fun put(f:Ekran.()->Ekran) { ekran.value=ekran.value.f() }
     private fun hiz(bytes:Long,ms:Long)=String.format(Locale("tr"),"%.1f MB/sn",bytes/1e6/(ms.coerceAtLeast(1)/1000.0))
-    private fun bastan() { sira=0; sum=Mover.Sum(); boylar.clear(); alinan.clear(); bitenler.clear(); sonuc.clear(); surende=-1; ekran.value=Ekran(Faz.Hazir) }
+    private fun bastan() { sira=0; sum=Mover.Sum(); boylar.clear(); alinan.clear(); bitenler.clear(); sonuc.clear(); surende=-1; bozdu=false; hizlar.fill(0.0); ekran.value=Ekran(Faz.Hazir) }
 
     /** Hat her kurulduğunda çağrılır; hat kapanana dek çalışır. */
     fun oyna(w:Wire,host:Boolean) {
@@ -75,8 +75,8 @@ class Deneme(private val app:Context,private val kablo:CableManager?,private val
                 de("yer"); val yer=minOf(bekle().substringAfter(' ').toLong(),app.cacheDir.usableSpace); if(surende<0) Thread.sleep(1400)
                 while(sira<adimlar.size) {
                     val a=adimlar[sira]; val size=boylar.getOrPut(sira) { (minOf(a.mb*1_000_000L,(yer/3).coerceAtLeast(20_000_000))*olcek).toLong() }; val id="$run-$sira"
-                    w.turbo=!bozdu && (sira==1 || sira>1 && hizlar[1]>hizlar[0]); if(sira>1) note("yazma yolu: ${if(w.turbo) "hızlı" else "düz"}")
-                    de("adim $sira $size $id"); tasi(m,sira,size,id,a.gidis)
+                    val hizli=!bozdu && (sira==1 || sira>1 && hizlar[1]>hizlar[0]); w.turbo=hizli; if(sira>1) note("yazma yolu: ${if(hizli) "hızlı" else "düz"}")
+                    de("adim $sira $size $id ${if(hizli) 1 else 0}"); tasi(m,sira,size,id,a.gidis)
                     sira++; sum=Mover.Sum(); Thread.sleep(500)
                 }
                 de("son"); if(bekle()!="tamam") throw LinkBroken("Bitiş onayı gelmedi"); if(!ekran.value.bitti) bitir()
@@ -85,7 +85,7 @@ class Deneme(private val app:Context,private val kablo:CableManager?,private val
                 val k=(if(ekran.value.bitti) bekle(Long.MAX_VALUE/4) else bekle()).split(" ")
                 when(k[0]) {
                     "yer" -> de("yer "+app.cacheDir.usableSpace)
-                    "adim" -> { val s=k[1].toInt(); val r=k[3].substringBefore('-'); if(r!=run) { if(alinan.isNotEmpty() || bitenler.isNotEmpty()) bastan(); run=r }; if(s!=sira) { sira=s; sum=Mover.Sum() }; tasi(m,s,k[2].toLong(),k[3],!adimlar[s].gidis) }
+                    "adim" -> { val s=k[1].toInt(); w.turbo=k.getOrNull(4)=="1"; val r=k[3].substringBefore('-'); if(r!=run) { if(alinan.isNotEmpty() || bitenler.isNotEmpty()) bastan(); run=r }; if(s!=sira) { sira=s; sum=Mover.Sum() }; tasi(m,s,k[2].toLong(),k[3],!adimlar[s].gidis) }
                     "son" -> { if(!ekran.value.bitti) bitir(); de("tamam") }
                 }
             }
