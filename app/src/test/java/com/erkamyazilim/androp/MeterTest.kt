@@ -15,7 +15,7 @@ class MeterTest {
     }
     @Test fun resetCounter() {
         val t=Traffic()
-        for(n in listOf(-1L,500L,10L)) t.sample(mapOf("ap0" to n))
+        for(n in listOf(500L,-1L,10L)) t.sample(mapOf("ap0" to n))
         assertEquals("bilinmiyor",t.route())
         t.sample(mapOf("ap0" to 30L))
         assertEquals("ap0 hotspot %100",t.route())

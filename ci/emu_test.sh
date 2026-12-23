@@ -50,7 +50,7 @@ if git log -1 --format=%B | grep -q '\[motor-hızlı\]'; then
   adb shell am start -n $PKG/.MainActivity --es androp_demo inbox >/dev/null 2>&1; sleep 90; b=$(date +%s)
   adb shell am start -n $PKG/.MainActivity --es androp_demo self >/dev/null 2>&1
   for n in $(seq 80); do sleep 5; adb shell cat $F 2>/dev/null | grep -q BİTTİ && break; done
-  echo "SÜRE $(( $(date +%s)-b )) sn" >> "$OUT/steps.txt"; adb shell cat $F | tr -d '\r' | sed 's/^/MOTOR /' >> "$OUT/steps.txt"; adb logcat -d -v time > "$OUT/logcat.txt"; exit 0
+  echo "SÜRE $(( $(date +%s)-b )) sn" >> "$OUT/steps.txt";  adb shell dumpsys notification --noredact > "$OUT/bildirim.txt"; adb shell cat $F | tr -d '\r' | sed 's/^/MOTOR /' >> "$OUT/steps.txt"; adb logcat -d -v time > "$OUT/logcat.txt"; exit 0
 fi
 # Kıyas: commit iletisinde [kıyas] varsa eski ve yeni sürümün aktarım motoru aynı makinede sırayla ölçülür.
 if git log -1 --format=%B | grep -q '\[kıyas\]'; then
