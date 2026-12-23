@@ -741,6 +741,7 @@ class TransferRepository(val app:Androp) {
             val records=mutableListOf<Record>()
             val starts=rows.runningFold(0) { pos,row -> pos+row.size.toInt() }
             val temp=arrayOfNulls<String>(rows.size)
+            val out=arrayOfNulls<String>(rows.size)
             val result=runCatching {
                 withContext(Dispatchers.IO) {
                     for((i,row) in rows.withIndex()) {
@@ -765,11 +766,16 @@ class TransferRepository(val app:Androp) {
                             } }.awaitAll()
                         }
                     }
+                    // Android 10 öncesinde aynı adlı dosyalar çakışmasın diye tek tek yayımlanır.
+                    if(sdk>=29) coroutineScope {
+                        check(d===disk)
+                        batch.map { i -> async(Dispatchers.IO) { runCatching { out[i]=app.publish(temp[i]!!,rows[i].name,rows[i].folder,rows[i].time); temp[i]=null } } }.awaitAll()
+                    }
                     // Kopmada tamamlananlar listenin başında kalsın.
                     for(i in batch) {
                         check(d===disk)
                         val row=rows[i]
-                        val path=whenRoom(d,0) {
+                        val path=out[i] ?: whenRoom(d,0) {
                             withContext(Dispatchers.IO) { app.publish(temp[i]!!,row.name,row.folder,row.time) }
                         }
                         temp[i]=null
@@ -778,7 +784,7 @@ class TransferRepository(val app:Androp) {
                 }
             }
             withContext(Dispatchers.IO) {
-                temp.filterNotNull().forEach { app.erase(it) }
+                (temp.filterNotNull()+out.drop(records.size).filterNotNull()).forEach { app.erase(it) }
             }
             if(records.isNotEmpty()) {
                 runCatching {
