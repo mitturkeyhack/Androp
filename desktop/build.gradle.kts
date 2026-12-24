@@ -33,8 +33,9 @@ compose.desktop.application {
         targetFormats(TargetFormat.Msi, TargetFormat.Exe, TargetFormat.Dmg, TargetFormat.Deb)
         packageName = "Androp"
         packageVersion = surum.substringBefore('-')
-        vendor = "Erkam Yazılım"
-        description = "Telefon, tablet ve bilgisayar arasında dosya gönder"
+        // Kurulum aracı (WiX) burada Türkçe harf kabul etmiyor.
+        vendor = "Erkam Yazilim"
+        description = "Androp"
         modules("jdk.crypto.ec", "jdk.unsupported", "java.instrument")
         windows {
             iconFile = file("simge/androp.ico"); menu = true; menuGroup = "Androp"; shortcut = true

@@ -14,7 +14,7 @@ mkdir -p veri/klasor/alt; head -c 400000000 /dev/urandom > veri/Buyuk.bin; head 
 go pair-take-pc; sleep 12
 bak(){ # dosya
   a=$(sha256sum "veri/$1" | cut -c1-64); b=$(adb shell "sha256sum '/sdcard/Download/Androp/$(basename $1)' 2>/dev/null" | cut -c1-64); [ "$a" = "$b" ] && yaz "GEÇTİ $1 aynı" || yaz "KALDI $1 $a $b"; }
-yaz "== bilgisayardan telefona"; timeout 240 $APP --sinama-gonder veri/Buyuk.bin 2>&1 | tail -4 | tee -a $OUT/steps.txt; bak Buyuk.bin; sleep 8
+yaz "== bilgisayardan telefona"; timeout 240 $APP --sinama-gonder veri/Buyuk.bin 2>&1 | grep -E 'GÖNDER|Exception|Aktarım' | head -5 | tee -a $OUT/steps.txt; bak Buyuk.bin; sleep 8
 timeout 240 $APP --sinama-gonder veri/klasor 2>&1 | tail -1 | tee -a $OUT/steps.txt; sleep 8; yaz "klasör: $(adb shell 'find /sdcard/Download/Androp -name "k*.txt" | wc -l' | tr -d '\r') / 300"
 yaz "== yarıda kesip sürdürme"; timeout -s KILL 7 $APP --sinama-gonder veri/Yarim.bin; sleep 3; adb logcat -d -s CIFT:I | tail -2 >> $OUT/steps.txt
 timeout 300 $APP --sinama-gonder veri/Yarim.bin 2>&1 | tail -3 | tee -a $OUT/steps.txt; bak Yarim.bin

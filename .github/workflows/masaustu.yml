@@ -32,7 +32,7 @@ jobs:
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: '21' }
       - uses: gradle/actions/setup-gradle@v4
-      - run: cd desktop && ./gradlew --no-daemon test packageMsi packageExe createDistributable -Psurum=1.0.0
+      - run: cd desktop && ./gradlew --no-daemon test packageMsi packageExe createDistributable -Psurum=1.0.0 || { cat build/compose/logs/*/*.txt; exit 1; }
         shell: bash
       - name: Aç ve ekran görüntüsü al
         shell: pwsh
