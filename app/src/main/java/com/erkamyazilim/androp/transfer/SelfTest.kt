@@ -424,7 +424,24 @@ suspend fun Androp.selfTest():String {
         } } finally { b.limit=full }
         times.joinToString(", ")
     }
+    step("vazgeçip baştan gönderme") {
+        a.engine.loopLine=true; b.engine.loopLine=true
+        val row=withContext(Dispatchers.IO) { make("s-vazgec-${uuid()}.bin",90_000_000) }
+        join(listOf(row)); wait("teklif") { b.current.stage==Stage.Offer }; b.accept(false)
+        wait("ilerleme") { b.current.safe>30_000_000 }
+        // Gönderen kapanıyor; vazgeçme iletisi alana ulaşmıyor.
+        val own=a.current.peer!!; a.engine.loop=null; a.line?.cut(); a.reset(true); b.lost("uç-a"); wait("kopuk") { b.current.stage==Stage.Lost }
+        val kept=b.current.safe; delay(500); a.engine.loop=b; b.engine.loop=a; link(41)
+        a.shared.value=listOf(row); a.state.value=State(Stage.Pick,own); b.connected("uç-a"); a.connected("uç-b")
+        wait("yeni istek") { b.current.stage==Stage.Offer }; b.accept(false)
+        val from=withTimeout(20000) { b.state.first { it.stage==Stage.Active && it.safe>0 }.safe }
+        wait("bitiş") { a.current.stage==Stage.Done && b.current.stage==Stage.Done }; check(same(row.name)); check(from>=kept) { "$from<$kept" }
+        a.engine.loopLine=null; b.engine.loopLine=null
+        "ilk istekte $from bayttan sürdü"
+    }
     step("yer bitmesi") {
+        // Önceki adımların dosyaları emülatörün diskini doldurmasın.
+        withContext(Dispatchers.IO) { dir.listFiles()?.forEach { it.delete() }; data.history.value.filter { it.direction=="received" && it.item.name.startsWith("s-") }.flatMap { it.paths }.forEach { erase(it) } }
         val row=withContext(Dispatchers.IO) { make("s-dolu.bin",80_000_000) }
         join(listOf(row)); wait("teklif") { b.current.stage==Stage.Offer }; b.accept(false)
         wait("ilerleme") { b.current.safe>8_000_000 }; b.room={ 0 }

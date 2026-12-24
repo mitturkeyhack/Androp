@@ -534,6 +534,8 @@ class TransferRepository(val app:Androp) {
                     }
                     return
                 }
+                // Gönderen vazgeçip baştan gönderdi: eski aktarımın inen kısmı saklanır, yeni istek karşılanır.
+                if(current.stage==Stage.Lost && current.connected && transfer!=m.transferId) renew()
                 if(current.stage!=Stage.Home || manifest.isNotEmpty() || m.items.isEmpty() || m.items.any {
                     it.size<0 || it.kind !in kinds || (it.kind!="app" && !it.sha256.matches(hashFormat) && !(modern && it.sha256.isEmpty() && it.mark.matches(hashFormat) && (!late || it.note.isEmpty()))) || (it.kind!="app" && it.apkParts.isNotEmpty())
                 } || m.items.distinctBy { it.id }.size!=m.items.size) return fail()
@@ -1172,11 +1174,20 @@ class TransferRepository(val app:Androp) {
         if(current.connected) engine.send(Message(if(current.stage==Stage.Offer) "reject" else "cancel",transfer,name=if(keep) "keep" else ""))
         reset(keep)
     }
-    fun reset(keep:Boolean=false) {
-        closeLine()
-        pending.clear()
-        route=CompletableDeferred()
-        net=0
+    /** Bağlantı ve hat dururken yalnızca aktarımın kendisi sıfırlanır. */
+    private fun renew() {
+        val s=current
+        reset(true,true)
+        current=State(peer=s.peer,peers=s.peers,incoming=true,connected=true,verified=s.verified)
+        scan()
+    }
+    fun reset(keep:Boolean=false,hold:Boolean=false) {
+        if(!hold) {
+            closeLine()
+            pending.clear()
+            route=CompletableDeferred()
+            net=0
+        }
         breaks=0
         switching=false
         slowPeer=false
@@ -1193,16 +1204,15 @@ class TransferRepository(val app:Androp) {
         jobs.clear()
         window=-1
         requiresTwo=false
-        late=false
+        if(!hold) late=false
         batches=0
         answer=null
-        hello=CompletableDeferred()
-        modern=false
+        if(!hold) { hello=CompletableDeferred(); modern=false }
         pack=emptyList()
         fullSha=""
         packs=0
         queried=false
-        theirs=0
+        if(!hold) theirs=0
         block=BLOCK
         gated=false; proofNeeded=false
         val id=current.peer?.endpoint
@@ -1243,6 +1253,7 @@ class TransferRepository(val app:Androp) {
         text=""
         app.clearOffer()
         if(!group.active) app.stopService(Intent(app,TransferService::class.java))
+        if(hold) return
         if(id!=null) engine.drop(id)
         scan()
     }
