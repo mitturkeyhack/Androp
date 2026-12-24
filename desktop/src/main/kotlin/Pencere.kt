@@ -1,5 +1,7 @@
 package com.erkamyazilim.androp
 
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.*
 import androidx.compose.runtime.*
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
@@ -85,24 +87,29 @@ class Masa(val a:Ayar?=null,val motor:Motor?=null){
                         ust=null
                     }
                 )){
-                    Column(Modifier.padding(16.dp).width(84.dp).height(312.dp).kart(r,r.kart,30).padding(6.dp),Arrangement.spacedBy(6.dp)){
+                    Box(Modifier.padding(16.dp).width(84.dp).height(312.dp).kart(r,r.kart,30).padding(6.dp)){
+                        val y by animateDpAsState(76.dp*sayfa,tween(sure))
+                        Box(Modifier.offset(y=y).fillMaxWidth().height(70.dp).background(r.secili,RoundedCornerShape(26.dp)))
+                        Column(verticalArrangement=Arrangement.spacedBy(6.dp)){
                         menu.forEachIndexed { i,(ikon,t)->
                             val c=if(i==sayfa)r.mavi else r.soluk
-                            Column(Modifier.fillMaxWidth().height(70.dp).background(if(i==sayfa)r.secili else Color.Transparent,RoundedCornerShape(26.dp)).clickable { sayfa=i },
+                            Column(Modifier.fillMaxWidth().height(70.dp).clip(RoundedCornerShape(26.dp)).tikla { sayfa=i },
                                 Arrangement.spacedBy(4.dp,Alignment.CenterVertically),Alignment.CenterHorizontally){
                                 if(i==0)Damla(24.dp,c) else Simge(ikon,24.dp,c)
                                 Y(t,12,c)
                             }
                         }
                     }
-                    if(sayfa!=0) Sayfa(sayfa,s,a,d.peers)
-                    else {
+                    }
+                    Crossfade(sayfa,Modifier.weight(1f),tween(sure)){ ekran->
+                    if(ekran!=0) Sayfa(ekran,s,a,d.peers)
+                    else Row(Modifier.fillMaxSize()){
                         Box(Modifier.weight(1f).fillMaxHeight(),Alignment.Center){
                             if(d.stage==Stage.Home){
                                 Orgu(cihazlar=d.peers,secili=hedef?.id,baglanan=d.peer?.id,imlec=imlec,
                                     sec={sec(yollar,if(hedef?.id==it.id)null else it)},uzerinde={ust=it},
                                     modifier=Modifier.fillMaxSize().onGloballyPositioned { konum=it.positionInRoot() })
-                                Row(Modifier.align(Alignment.TopCenter).padding(top=25.dp).background(r.secili,RoundedCornerShape(24.dp)).clickable {
+                                Row(Modifier.align(Alignment.TopCenter).padding(top=25.dp).background(r.secili,RoundedCornerShape(24.dp)).tikla {
                                     a?.change { it.copy(visible=!it.visible) }
                                 }.padding(15.dp,8.dp),Arrangement.spacedBy(8.dp),Alignment.CenterVertically){
                                     Simge("eye",18.dp,r.mavi)
@@ -119,7 +126,7 @@ class Masa(val a:Ayar?=null,val motor:Motor?=null){
                                 Row(Modifier.align(Alignment.BottomCenter).padding(bottom=22.dp).kart(r,r.kart).padding(14.dp,8.dp),Arrangement.spacedBy(8.dp),Alignment.CenterVertically){
                                     if(yollar.isNotEmpty()){
                                         Y("${yollar.size} "+L("öğe","items")+" · $toplam\n"+L("Göndermek için cihaza tıkla","Click a device to send"),12,r.soluk,Modifier.weight(1f),satir=2)
-                                        Y(L("Vazgeç","Cancel"),13,r.mavi,Modifier.clickable { sec(emptyList(),null) })
+                                        Y(L("Vazgeç","Cancel"),13,r.mavi,Modifier.tikla { sec(emptyList(),null) })
                                     }else Y("●  "+(hedef?.name?:L("Dosyaları bir cihaza bırak","Drop files on a device")),13,r.soluk)
                                 }
                             }else Akis(d,s)
@@ -134,12 +141,12 @@ class Masa(val a:Ayar?=null,val motor:Motor?=null){
                                         al=true
                                     }
                                 }
-                                Row(Modifier.padding(vertical=14.dp).fillMaxWidth().height(66.dp).kart(r).clickable { pano(false) }.padding(horizontal=18.dp),Arrangement.spacedBy(16.dp),Alignment.CenterVertically){
+                                Row(Modifier.padding(vertical=14.dp).fillMaxWidth().height(66.dp).kart(r).tikla { pano(false) }.padding(horizontal=18.dp),Arrangement.spacedBy(16.dp),Alignment.CenterVertically){
                                     Simge("edit",21.dp,r.mavi)
                                     Column { Y(L("Metin, bağlantı ya da pano","Text, link or clipboard"));Y(L("Yaz, yapıştır ve gönder","Type, paste and send"),12,r.soluk) }
                                 }
                             }
-                            Y(L("SON AKTARIMLAR","RECENT TRANSFERS"),12,r.soluk,Modifier.padding(6.dp))
+                            Y(L("SON AKTARIMLAR","RECENT TRANSFERS"),12,r.soluk,Modifier.padding(horizontal=6.dp,vertical=10.dp))
                             Column(Modifier.fillMaxWidth().kart(r)){
                                 if(s.history.isEmpty())Y(L("Henüz aktarım yok","No transfers yet"),13,r.soluk,Modifier.padding(16.dp))
                                 s.history.take(3).forEachIndexed { i,t->
@@ -150,10 +157,11 @@ class Masa(val a:Ayar?=null,val motor:Motor?=null){
                         }
                     }
                 }
+                }
                 if(al && d.stage==Stage.Home) AlertDialog({al=false},confirmButton={Tus(L("Tamam","OK")){al=false}},
                     text={Text(L("Diğer cihazda Gönder’e dokun ve ${s.name} cihazını seç.","Tap Send on the other device and choose ${s.name}."))})
                 metin?.let { t->AlertDialog({metin=null},confirmButton={if(t.isNotBlank())Tus(L("Gönder","Send"),on=true){yaz()}},
-                    dismissButton={Tus(L("Vazgeç","Cancel")){metin=null}},text={OutlinedTextField(t,{metin=it},Modifier.height(160.dp))}) }
+                    dismissButton={Tus(L("Vazgeç","Cancel")){metin=null}},text={Alan(t,Modifier.height(160.dp).kart(r),tek=false){metin=it}}) }
             }
         }
     }
@@ -162,52 +170,76 @@ class Masa(val a:Ayar?=null,val motor:Motor?=null){
     val r=LocalRenk.current
     val son=d.stage==Stage.Done
     val teklif=d.stage==Stage.Offer
-    val duragan=son && java.lang.Boolean.getBoolean("androp.sakin")
-    var guven by remember(d.stage){mutableStateOf(false)}
+    val su=son || d.stage==Stage.Active
+    val ad=d.peer?.name.orEmpty()
     val hiz=if(son)(d.sessionBytes?:d.bytes).toDouble()/d.seconds.coerceAtLeast(1) else d.speed
-    Box(Modifier.fillMaxSize().padding(vertical=16.dp).clip(RoundedCornerShape(24.dp)).kart(r,r.kart,24)){
-        if(duragan) Damla(128.dp,r.mavi,modifier=Modifier.align(Alignment.Center))
-        else if(!teklif) Girdap(d.progress,!d.incoming,son,when(d.items.firstOrNull()?.kind){"image"->1;"video"->2;else->0},Modifier.fillMaxSize())
-        CompositionLocalProvider(LocalRenk provides if(teklif || duragan)r else koyu){
-            Column(Modifier.fillMaxSize().padding(16.dp),
-                Arrangement.spacedBy(8.dp,Alignment.CenterVertically),Alignment.CenterHorizontally){
-            Y(when(d.stage){
-                Stage.Done->if(d.incoming)L("Alındı","Received") else L("Gönderildi","Sent")
-                Stage.Offer->L("Gelen istek","Incoming request")
-                Stage.Lost->L("Bağlantı koptu, yeniden bağlanıyor","Connection lost, reconnecting")
-                Stage.Waiting->if(d.preparing)L("Hazırlanıyor","Preparing") else L("Bekleniyor","Waiting")
-                else->"${(100*d.progress).toInt()}%"
-            },if(d.stage==Stage.Lost)18 else 32,satir=2)
-            Y((if(d.incoming)L("Kimden","From") else L("Kime","To"))+" · "+d.peer?.name,16)
-            if(d.code.isNotBlank()) Y(d.code,30,if(teklif)r.mavi else koyu.yazi)
-            if(teklif){
-                Y("${d.items.size} · ${boy(d.total)}",16)
-                Y(d.items.joinToString("\n",limit=5){it.name},14,r.soluk,Modifier.weight(1f,fill=false).verticalScroll(rememberScrollState()),satir=6)
-                Row(verticalAlignment=Alignment.CenterVertically){
-                    Checkbox(guven,{guven=it})
-                    Y(L("Bu cihaza her zaman güven","Always trust this device"))
+    val oran=boy(hiz.toLong())+L("/sn","/s")
+    var guven by remember(d.stage){mutableStateOf(false)}
+    Box(Modifier.fillMaxSize().padding(vertical=16.dp).kart(r,r.kart,24),Alignment.Center){
+        if(su) Girdap(d.progress,!d.incoming,son,when(d.items.firstOrNull()?.kind){"image"->1;"video"->2;else->0},Modifier.fillMaxSize())
+        CompositionLocalProvider(LocalRenk provides if(su)koyu else r){
+            Column(Modifier.fillMaxWidth().padding(horizontal=22.dp),Arrangement.spacedBy(6.dp),Alignment.CenterHorizontally){
+                if(son){
+                    Spacer(Modifier.fillMaxHeight(.46f))
+                    Y(if(d.incoming)L("Alındı","Received") else L("Gönderildi","Sent"),24,Color.White)
+                    Y("${d.items.size} "+L("öğe","items")+" · ${boy(d.total)} · ${d.seconds} "+L("sn","s")+" · $oran")
+                }else if(su){
+                    val yuzde=kotlin.math.round(100*d.progress).toInt()
+                    Y(L("%$yuzde","$yuzde%"),52,Color.White)
+                    val yon=when {
+                        d.incoming->L("$ad üzerinden alınıyor","Receiving from $ad")
+                        ad.endsWith("telefonu")->L("${ad}na gidiyor","Sending to $ad")
+                        else->L("Gönderiliyor · $ad","Sending to $ad")
+                    }
+                    Y(if(d.paused)L("Duraklatıldı","Paused") else yon,16,Color.White)
+                    val sn=if(hiz>0)kotlin.math.ceil((d.total-d.bytes)/hiz).toLong() else 0
+                    val kalan=if(sn>0)L(" · $sn sn kaldı"," · $sn s left") else ""
+                    val toplam=boy(d.total)
+                    val miktar=boy(d.bytes).removeSuffix(" "+toplam.substringAfterLast(' '))
+                    Y("$miktar / $toplam · $oran$kalan",14,koyu.yazi)
+                }else{
+                    val renk=palet.getOrElse(d.peer?.color?:0){palet.first()}
+                    Box(Modifier.size(76.dp).background(renk,RoundedCornerShape(50)),Alignment.Center){Y(ad.take(1),32,koyu.zemin)}
+                    Y(ad,24)
+                    val ozet="${d.items.size} "+L("dosya","files")+" · "+boy(d.total)
+                    Y(when {
+                        teklif->L("$ozet göndermek istiyor","Wants to send $ozet")
+                        d.stage==Stage.Lost->L("Bağlantı koptu, yeniden bağlanıyor","Connection lost, reconnecting")
+                        d.preparing->L("Hazırlanıyor","Preparing")
+                        else->L("Onay bekleniyor","Waiting for approval")
+                    },16,r.soluk)
+                    if(!teklif)Y(ozet,14,r.soluk)
+                    if(d.code.isNotBlank()){
+                        Column(Modifier.padding(vertical=10.dp).fillMaxWidth().kart(r).padding(12.dp),horizontalAlignment=Alignment.CenterHorizontally){
+                            Y(L("Telefondaki kod aynı mı?","Does the code match your phone?"),14,r.soluk)
+                            Text(d.code.filter(Char::isDigit).chunked(3).joinToString(" "),color=r.mavi,fontFamily=baslik,fontSize=34.sp,letterSpacing=3.sp)
+                        }
+                    }
+                    if(teklif){
+                        Y(d.items.joinToString(", ",limit=3){it.name},13,r.soluk)
+                        Row(Modifier.fillMaxWidth().height(52.dp),verticalAlignment=Alignment.CenterVertically){
+                            Y(L("Bu cihaza her zaman güven","Always trust this device"),m=Modifier.weight(1f))
+                            Salter(guven){guven=it}
+                        }
+                    }
                 }
-            }else{
-                Spacer(Modifier.weight(1f))
-                val zaman=if(son)"${d.seconds} s" else if(hiz>0)"~${((d.total-d.bytes)/hiz).toLong()} s" else ""
-                Y((if(son)"" else boy(d.bytes)+" / ")+boy(d.total)+" · "+boy(hiz.toLong())+L("/sn","/s")+"  "+zaman,14,LocalRenk.current.yazi)
+                if(d.skipped.isNotEmpty())Y("${d.skipped.size} "+L("öğe zaten var","already present"))
             }
-            if(d.skipped.isNotEmpty())Y("${d.skipped.size} "+L("öğe zaten var","already present"))
-            Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
+            Row(Modifier.align(Alignment.BottomCenter).padding(20.dp),horizontalArrangement=Arrangement.spacedBy(10.dp)){
                 if(son){
                     Tus(L("Klasörü aç","Open folder")){
                         ac(if(d.incoming) File(s.folder) else File(d.items.firstOrNull()?.sources?.firstOrNull()?:s.folder).parentFile?:File(s.folder))
                     }
                     Tus(L("Bitti","Done"),on=true){motor?.sifirla()}
                 }else if(teklif){
-                    Tus(L("Reddet","Decline")){motor?.reddet()}
-                    Tus(L("Kabul et","Accept"),on=true){motor?.kabul(guven)}
+                    val m=Modifier.weight(1f).height(52.dp)
+                    Tus(L("Reddet","Decline"),m){motor?.reddet()}
+                    Tus(L("Kabul et","Accept"),m,true){motor?.kabul(guven)}
                 }else{
-                    if(d.stage==Stage.Active)Tus(if(d.paused)L("Sürdür","Resume") else L("Duraklat","Pause")){motor?.duraklat()}
+                    if(su)Tus(if(d.paused)L("Sürdür","Resume") else L("Duraklat","Pause")){motor?.duraklat()}
                     Tus(L("İptal","Cancel")){motor?.iptal()}
                 }
             }
-        }
         }
     }
 }

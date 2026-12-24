@@ -15,7 +15,7 @@ import kotlinx.coroutines.flow.first
     SideEffect { scene.input(bitti,ilerleme,gonderen,tur) }
     val active=cizimAcik()
     LaunchedEffect(active,bitti) {
-        if(sakinCizim) { scene.step(0f); frame++; return@LaunchedEffect }
+        if(sakinCizim) return@LaunchedEffect
         if(!active) return@LaunchedEffect
         do {
             var last=withFrameNanos { it }
@@ -32,6 +32,10 @@ import kotlinx.coroutines.flow.first
     }
     ComposeCanvas(modifier) {
         frame
+        if(sakinCizim){
+            scene.input(bitti,ilerleme,gonderen,tur)
+            scene.step(0f)
+        }
         scene.draw(drawContext.canvas.nativeCanvas,size.width,size.height)
     }
 }
@@ -63,7 +67,6 @@ private class GirdapScene {
 
     private var done=false
     private var near = 0f
-    private var open = 0f
     private var clock = 0f
     private var pulse = 1f
     private var idle = 0f
@@ -86,7 +89,6 @@ private class GirdapScene {
         val dt=elapsed.coerceIn(0f,.05f)
         if(sakinCizim) {
             near=1f
-            open=1f
             finish=if(done) 2.3f else 0f
             return false
         }
@@ -96,7 +98,6 @@ private class GirdapScene {
         val flowing=!done && idle<2.5f
         clock+=dt*(if(flowing) 1.22f else 1f)
         near=mix(near,1f,1-exp(-dt*9))
-        open=unit(open+dt/.43f)
         pulse += dt
         var busy = false
         for (file in files) {
@@ -128,8 +129,6 @@ private class GirdapScene {
         intArrayOf(0xff0b356b.toInt(),0xff061d44.toInt(),0xff020a1d.toInt()))
     private val eye = Shader.makeRadialGradient(0f,0f,1f,intArrayOf(0xff010617.toInt(),0xff041335.toInt(),
         0xff138adc.toInt(),0x551761cb,0x004cff),null)
-    private val ball = Shader.makeRadialGradient(0f,0f,1f,intArrayOf(0xff72eeff.toInt(),
-        0xaa126aff.toInt(),0xff82ffff.toInt()),floatArrayOf(0f,.76f,1f))
 
     private val washColors=intArrayOf(0xd08fe0ff.toInt(),0x783f9fff,0x4fc3ff)
     private val shineColors=intArrayOf(0xfff0fcff.toInt(),0x90a9e6ff.toInt(),0x4fc3ff)
@@ -153,21 +152,13 @@ private class GirdapScene {
         val fade = ease(finish,0f,.35f)
         save()
         clipRect(Rect.makeWH(w,h))
-        translate(w/2,0f)
+        translate(w/2,h/2)
         scale(k,k)
-        if (fade < 1f) {
-            save()
-            translate(0f,bottom*.5f*fade)
-            val gather = 1-.82f*fade
-            scale(gather,gather)
-            water(hypot(half,bottom)*1.12f,bottom,1-fade)
-            restore()
-            for (file in files) if (file.active) flight(file,bottom,half,1-fade)
-            glow(0f,bottom*.52f,bottom*.55f,1-fade,shade)
-        }
+        water(hypot(half,bottom*.5f)*1.12f,bottom,1-.65f*fade)
+        for (file in files) if (file.active) flight(file,bottom,half,1-fade)
+        glow(0f,0f,min(half,bottom*.5f)*.9f,1f,shade)
         if (fade > 0f) {
-            translate(0f,bottom/2)
-            val z = min(half*2,bottom*.62f)*.33f/R
+            val z = min(half*2,bottom*.44f)*.33f/R
             scale(z,z)
             finale(fade)
         }
@@ -220,7 +211,7 @@ private class GirdapScene {
 
     private fun Canvas.water(span: Float, bottom: Float, alpha: Float) {
         val hit = 0f
-        val a = ease(open)
+        val a = 1f
         val beat = sin(TAU*.5f*unit(pulse/.39f))
         val p = beat*beat
         glow(0f,0f,span,alpha*(.2f+.24f*near+.08f*p))
@@ -234,29 +225,19 @@ private class GirdapScene {
             val q = i*2.399f+clock*1.15f-u*4.6f
             val r = 22+span*u
             val y = sin(q)*r
-            if (y < -2 || y > bottom+2) continue
+            if (abs(y)>bottom*.5f+2) continue
             val x = cos(q)*r
             if (abs(x)>129 || (abs(x)<48 && y>bottom*.42f && y<bottom*.6f)) continue
             val size = (if (i%9==0) 1.7f else .8f)*sin(TAU*.5f*u)*(1+.25f*p)
             drawCircle(x,y,size,ink(if (i%13==0) Color.WHITE else 0xa5e4ff,alpha*.75f))
         }
-        val radius = 26+4*p
+        val radius = 10+2*p
         glow(0f,0f,2*radius,a*alpha,eye)
         for (i in 0..2) {
             val r = radius+i-1
             val angle = clock*1.65f*360/TAU+i*120
             drawArc(-r,-r,r,r,angle,85f,false,ink(0x52eaff,a*alpha*.31f,4f))
             drawArc(-r,-r,r,r,angle,85f,false,ink(0xa6fbff,a*alpha,1f))
-        }
-        if (a<1) {
-            val y = mix(min(100f,bottom*.48f),6f,near)
-            val r = 26+6*near
-            val opacity = alpha*(1-a)
-            glow(0f,y,70f,.6f*opacity)
-            glow(0f,y,r,opacity,ball)
-            glow(-8f,y-9,14f,opacity*.47f,light)
-            val b = r*.86f
-            drawArc(-b,y-b,b,y+b,clock*3*360/TAU,72f,false,ink(0xceffff,opacity,1.6f))
         }
     }
 
@@ -331,17 +312,16 @@ private class GirdapScene {
         val age = file.age
         val end = file.end
         val size = min(26f,bottom*.115f)
-        val landing = bottom*.885f
+        val landing = bottom*.5f
         var length = 0f
         for (i in 0..30) {
             val time = age-.4f*i/30
             val u = ease(time,0f,end)
             val v = if (file.send) 1-u else u
-            // Tek akıcı yay: gözden karşı yana salınır, yazının yanından dolaşır, ortaya döner.
-            val lane = ease(v,.16f,.52f)*(1-ease(v,.64f,1f))
-            val sway = if (v<.4f) sin(v/.4f*TAU*.5f) else 0f
-            xs[i] = file.side*half*(lane*.76f-.2f*sway*sway)
-            ys[i] = landing*v
+            val angle = v*4.7f + clock*.45f
+            val radius = v*hypot(half,landing)
+            xs[i] = file.side*radius*cos(angle)
+            ys[i] = file.side*radius*sin(angle)
             if (i>0) length += hypot(xs[i]-xs[i-1],ys[i]-ys[i-1])
         }
         val visible = if (file.send) ease(age,0f,.16f)*(1-ease(age,end-.23f,end))

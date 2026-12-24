@@ -41,12 +41,12 @@ internal suspend fun Androp.pairTest(mode:String) {
     repo.permitted=true; repo.scan()
     scope.launch { repo.state.map { it.stage to it.connected }.distinctUntilChanged().collect { say("durum ${it.first} bağlı=${it.second} güvende=${repo.current.safe/1000000} MB hız=${(repo.current.speed/1e6).toInt()} yol=${repo.meter?.where()}") } }
     if(mode.startsWith("pair-take")) {
-        repo.state.collect { if(it.stage==Stage.Offer) repo.accept(false); if(it.stage==Stage.Done) { say("ALINDI ${it.total/1000000} MB ${it.seconds} sn"); delay(6000); repo.reset() } }
+        repo.state.collect { if(it.stage==Stage.Offer) { say("teklif ${it.items.size} dosya, tanındı=${it.verified}, kod=${it.code}"); repo.accept(false) }; if(it.stage==Stage.Done) { say("ALINDI ${it.total/1000000} MB ${it.seconds} sn"); delay(6000); repo.reset() } }
     }
     var round=0; var fails=0
     while(round<5 && fails<8) {
         say("tur $round arıyor")
-        val peer=withTimeoutOrNull(120000) { repo.state.map { it.peers.firstOrNull() }.first { it!=null } } ?: run { say("KALDI cihaz bulunamadı"); say("BİTTİ"); return }
+        val peer=withTimeoutOrNull(120000) { repo.state.map { it.peers.firstOrNull { p -> !mode.endsWith("-pc") || p.sort=="pc" } }.first { it!=null } } ?: run { say("KALDI cihaz bulunamadı"); say("BİTTİ"); return }
         say("bulundu")
         // İkinci tur küçük dosya: hat beklenmeden Nearby'den gider.
         val big=File(dir,"buyuk.bin"); withContext(Dispatchers.IO) { val r=java.util.Random(); val b=ByteArray(1 shl 20); big.outputStream().use { o -> repeat(if(round==1) 5 else 60) { r.nextBytes(b); o.write(b) } } }

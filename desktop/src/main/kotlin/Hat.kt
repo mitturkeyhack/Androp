@@ -148,7 +148,11 @@ class Hat(scope:CoroutineScope,private val ayar:Ayar,host:Boolean=false,port:Int
             ready(s)
         }.onFailure { w.close() }
     }
+    /** Yalnızca sınama: sanal telefonun kapısı adb ile bu makineye taşınır. */
+    private val adb=System.getenv("ANDROP_ADB")
+    private var kapi=0
     private fun seen(s:LanSeen) {
+        if(adb!=null && s.port>0 && s.port!=kapi) { ProcessBuilder(adb,"forward","tcp:${s.port}","tcp:${s.port}").start().waitFor(); kapi=s.port }
         work.launch {
             if(devices.size<128 || s.face.id in devices) devices[s.face.id]=s to System.nanoTime()
             refresh()

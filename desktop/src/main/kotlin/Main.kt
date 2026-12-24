@@ -24,7 +24,7 @@ fun main(args:Array<String>){
     try {
         if(kip=="--sinama-al" || kip=="--sinama-gonder"){
             val a=if(kip=="--sinama-al") Ayar(ayarDizini().resolve("sinama-al")) else Ayar()
-            Hat(scope,a,host=kip=="--sinama-al").use { h->
+            Hat(scope,a,hosts=setOfNotNull(System.getenv("ANDROP_ADRES")?.let(java.net.InetAddress::getByName))).use { h->
                 val motor=Motor(scope,a,h)
                 runBlocking {
                     if(kip=="--sinama-al"){

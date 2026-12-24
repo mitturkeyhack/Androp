@@ -28,11 +28,19 @@ dependencies {
 tasks.processResources { val v = surum; inputs.property("surum", v); filesMatching("surum.txt") { expand("surum" to v) } }
 compose.desktop.application {
     mainClass = "com.erkamyazilim.androp.MainKt"
+    jvmArgs("-Xmx768m", "-Dfile.encoding=UTF-8", "-Dstdout.encoding=UTF-8")
     nativeDistributions {
         targetFormats(TargetFormat.Msi, TargetFormat.Exe, TargetFormat.Dmg, TargetFormat.Deb)
         packageName = "Androp"
         packageVersion = surum.substringBefore('-')
         vendor = "Erkam Yazılım"
         description = "Telefon, tablet ve bilgisayar arasında dosya gönder"
+        modules("jdk.crypto.ec", "jdk.unsupported", "java.instrument")
+        windows {
+            iconFile = file("simge/androp.ico"); menu = true; menuGroup = "Androp"; shortcut = true
+            // Yönetici izni istemeden kullanıcıya kurulur; yeni sürüm eskisinin üstüne geçer.
+            perUserInstall = true; upgradeUuid = "6f1a3a5e-6f0b-4a53-9a0e-2d9b2f7c5a11"
+        }
+        linux { iconFile = file("simge/androp.png") }
     }
 }
