@@ -12,6 +12,11 @@ class OwnLineTest {
         assertEquals(spot to b,common(listOf(a,spot),listOf(b)))
     }
 
+    @Test fun linkLocal() {
+        val x=Lan("fe80::1",64); val y=Lan("fe80::2",64)
+        assertTrue(x.shares(y)); assertFalse(x.shares(x)); assertFalse(x.shares(a)); assertFalse(a.shares(x))
+    }
+
     @Test fun subnet() {
         assertTrue(a.shares(b))
         assertFalse(a.shares(a))

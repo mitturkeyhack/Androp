@@ -125,8 +125,10 @@ internal class OwnLine(private val repo:TransferRepository) {
         val cm=repo.app.getSystemService(ConnectivityManager::class.java)!!
         val known=cm.allNetworks.flatMap { cm.getLinkProperties(it)?.linkAddresses.orEmpty() }.map { it.address }
         NetworkInterface.getNetworkInterfaces().toList().filter { it.isUp && NAMES.any(it.name::startsWith) && (lan || it.name.startsWith("p2p")) }
-            .flatMap { it.interfaceAddresses }.filter { it.address is Inet4Address && it.address.isSiteLocalAddress }
-            .map { Lan(it.address.hostAddress!!,it.networkPrefixLength.toInt(),it.address !in known) }.take(12)
+            .sortedBy { it.name=="p2p0" || it.name.startsWith("p2p-dev") }
+            .flatMap { net -> net.interfaceAddresses.filter { it.address is Inet4Address && it.address.isSiteLocalAddress }
+                .map { Lan(it.address.hostAddress!!,it.networkPrefixLength.toInt(),it.address !in known) }+
+                if(net.name.startsWith("p2p")) net.interfaceAddresses.filter { it.address is Inet6Address && it.address.isLinkLocalAddress }.map { Lan(it.address.hostAddress!!.substringBefore('%'),64) } else emptyList() }.take(12)
     }.getOrDefault(emptyList()) }
     fun start() {
         job=repo.scope.launch {
@@ -141,10 +143,13 @@ internal class OwnLine(private val repo:TransferRepository) {
         var remote=emptyList<Lan>(); var able=false; var heard=false; val tried=mutableSetOf<Pair<Lan,Lan>>()
         var k=0
         val until=SystemClock.elapsedRealtime()+if(loop) 1500 else 8000
+        var quick=0L
         while(SystemClock.elapsedRealtime()<until) {
             while(true) { val m=inbox.tryReceive().getOrNull() ?: break; if(m.type=="netLan") { remote=m.addresses.take(12); able=m.net>=1; heard=true } }
             val mine=addresses()
-            val pair=if(loop) (if(heard) mine[0] to mine[0] else null) else common(mine.filter { a -> tried.none { it.first==a } },remote)
+            val pair=if(loop) (if(heard) mine[0] to mine[0] else null) else common(mine.filter { a -> tried.none { it.first==a } && (!a.six || repo.engine.fast) },remote)
+            // Nearby Wi‑Fi'ye geçti ama ağına girilemiyor: beklemenin yararı yok.
+            if(repo.engine.fast && pair==null && !loop) { if(quick==0L) quick=SystemClock.elapsedRealtime() else if(SystemClock.elapsedRealtime()-quick>2500) return STAY }
             if(pair!=null && tried.add(pair)) {
                 if(serve(++k,0,pair)) return DONE
             }
@@ -191,7 +196,7 @@ internal class OwnLine(private val repo:TransferRepository) {
     private fun name(band:Int,pair:Pair<Lan,Lan>?)=when {
         band==5 -> "Direct 5 GHz"
         band==2 -> "Direct 2,4 GHz"
-        pair!!.first.ip.startsWith("192.168.49.") -> "Nearby Direct"
+        pair!!.first.six || pair.first.ip.startsWith("192.168.49.") -> "Nearby Direct"
         pair.first.hotspot || pair.second.hotspot -> "hotspot"
         else -> "aynı ağ"
     }
@@ -224,8 +229,13 @@ internal class OwnLine(private val repo:TransferRepository) {
                     p.open(m,false)
                 }
                 check(loop || Lan(own,24).shares(Lan(target,24)) || m.band==0 && Lan(own,16).shares(Lan(target,16)))
-                val net=NetLink { it.bind(InetSocketAddress(own,0)) }; link=net
-                val pipe=runInterruptible(Dispatchers.IO) { net.connect(listOf(InetAddress.getByName(target)),m.port,Base64.decode(m.secret,Base64.NO_WRAP)) }
+                // IPv6'da hangi arayüzden çıkılacağı da söylenmeli.
+                val from=if(!Lan(own,64).six) InetAddress.getByName(own) else withContext(Dispatchers.IO) {
+                    NetworkInterface.getNetworkInterfaces().toList().filter { it.name.startsWith("p2p") }.flatMap { it.inetAddresses.toList() }.first { it.hostAddress!!.substringBefore('%')==own }
+                }
+                val to=InetAddress.getByName(target).let { if(from is Inet6Address) Inet6Address.getByAddress(null,it.address,from.scopeId) else it }
+                val net=NetLink { it.bind(InetSocketAddress(from,0)) }; link=net
+                val pipe=runInterruptible(Dispatchers.IO) { net.connect(listOf(to),m.port,Base64.decode(m.secret,Base64.NO_WRAP)) }
                 ready(net,pipe,name(m.band,m.addresses.takeIf { it.size==2 }?.let { it[0] to it[1] })); true
             }==true
         } catch(e:Exception) { currentCoroutineContext().ensureActive() }

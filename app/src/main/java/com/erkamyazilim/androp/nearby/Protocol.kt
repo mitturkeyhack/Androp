@@ -101,7 +101,10 @@ data class Lan(val ip:String,val prefix:Int,val hotspot:Boolean=false) {
         }
         return n.takeIf { n ushr 24==10 || n ushr 20==0xac1 || n ushr 16==0xc0a8 }
     }
+    /** Nearby'nin Direct ağında yalnızca bağlantı-yerel IPv6 bulunur. */
+    val six get()=ip.startsWith("fe80:")
     fun shares(other:Lan):Boolean {
+        if(six || other.six) return six && other.six && ip!=other.ip
         val a=number() ?: return false
         val b=other.number() ?: return false
         return a!=b && (a xor b).countLeadingZeroBits()>=maxOf(prefix,other.prefix)
