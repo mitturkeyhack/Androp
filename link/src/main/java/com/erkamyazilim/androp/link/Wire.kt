@@ -77,11 +77,12 @@ class Wire(private val pipe:Pipe,private val me:Peer,private val quiet:Long=6000
     private fun guard(work:()->Unit) = try { work() } catch(e:Throwable) { fail(e) }
 
     private fun writeLoop() {
-        val size=(pipe.burst/RECORD).coerceIn(1,8); val pack=ByteArray(size*RECORD); var seq=0; var said=0L
+        val size=(pipe.burst/RECORD).coerceIn(1,8); val pack=ByteArray(size*RECORD); val outs=arrayOfNulls<Out>(size); val sess=IntArray(size); val seqs=IntArray(size); var seq=0; var said=0L
         val hello=(me.name+"\n"+me.note).toByteArray().let { ByteBuffer.allocate(5+it.size).put(PROTOCOL).putInt(nonce).put(it).array() }
         while(ended==null) {
             var n=0
-            fun put(o:Out,s:Int,q:Int) { Record(o.bytes).seal(s,q,o.type,o.flags,o.size); System.arraycopy(o.bytes,0,pack,n*RECORD,RECORD); n++; pool.offer(o.bytes) }
+            // Kilit altında yalnızca sıra alınır; özet ve kopya dışarıda yapılır, üretici beklemez.
+            fun put(o:Out,s:Int,q:Int) { outs[n]=o; sess[n]=s; seqs[n]=q; n++ }
             synchronized(lock) {
                 if(!open) {
                     // Karşı uygulama geç açılabilir: selam, yanıt gelene dek yinelenir.
@@ -96,6 +97,7 @@ class Wire(private val pipe:Pipe,private val me:Peer,private val quiet:Long=6000
                     lock.notifyAll()
                 }
             }
+            for(i in 0 until n) { val o=outs[i]!!; outs[i]=null; Record(o.bytes).seal(sess[i],seqs[i],o.type,o.flags,o.size); System.arraycopy(o.bytes,0,pack,i*RECORD,RECORD); pool.offer(o.bytes) }
             if(n>0) pipe.write(pack,n*RECORD)
         }
     }

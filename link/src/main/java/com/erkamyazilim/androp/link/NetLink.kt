@@ -109,7 +109,8 @@ class NetLink(private val factory:SocketFactory=SocketFactory.getDefault(),
             timer.schedule({ discard(s) },3,TimeUnit.SECONDS)
         }
         try {
-            s.tcpNoDelay=true; s.sendBufferSize=512*1024; s.receiveBufferSize=512*1024
+            // Tampon boyu verilmez: elle verilince Linux pencereyi hatta göre büyütmeyi bırakıyor.
+            s.tcpNoDelay=true
             if(target!=null) { bind(s); s.connect(target,1500) }
             val handshake=Handshake(s,key,target==null)
             // Yalnız kazanan sunucu onayı gönderir. Doğrulanan deneme artık süreyle ya da kalabalıkla düşmez: iki uç ayrı karar vermesin.
