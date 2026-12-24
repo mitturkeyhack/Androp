@@ -60,7 +60,7 @@ internal class Handshake(socket:Socket,key:ByteArray,private val server:Boolean)
         valid(MessageDigest.isEqual(finish(if(server) "client" else "server"),receive(32)))
     }
     fun confirm() { if(server) output.write(finish("server")) }
-    fun pipe(socket:Socket)=NetPipe(socket,derive(if(server) "s2c" else "c2s"),derive(if(server) "c2s" else "s2c"))
+    fun pipe(socket:Socket)=NetPipe(socket,derive(if(server) "s2c" else "c2s"),derive(if(server) "c2s" else "s2c"),derive("bind"))
 }
 
 private class Direction(bytes:ByteArray) {
@@ -80,7 +80,10 @@ private class Direction(bytes:ByteArray) {
 }
 
 /** Tek okur, tek yazar. */
-class NetPipe internal constructor(private val socket:Socket,send:ByteArray,receive:ByteArray):Pipe {
+class NetPipe internal constructor(private val socket:Socket,send:ByteArray,receive:ByteArray,
+    /** Yalnızca bu hattın iki ucunun bildiği değer; araya giren iki hatta farklı değer görür. */
+    val binding:ByteArray):Pipe {
+    val host:java.net.InetAddress get()=socket.inetAddress
     private val input=DataInputStream(socket.getInputStream())
     private val output=socket.getOutputStream()
     private val tx=Direction(send); private val rx=Direction(receive)

@@ -113,8 +113,8 @@ class NetTest {
         ServerSocket(0,10,local).use { listener ->
             for(i in -3 until 52) sockets(listener) { a,x -> sockets(listener) { b,y ->
                 val session=key.copyOf().also { it[0]=i.toByte() }
-                val sender=NetPipe(a,session,ByteArray(32))
-                val receiver=NetPipe(b,ByteArray(32),session)
+                val sender=NetPipe(a,session,ByteArray(32),ByteArray(32))
+                val receiver=NetPipe(b,ByteArray(32),session,ByteArray(32))
                 sender.write(key,32)
                 val frame=x.take(52)
                 val out=ByteArray(32)
