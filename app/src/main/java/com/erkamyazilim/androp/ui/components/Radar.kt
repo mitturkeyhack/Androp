@@ -319,7 +319,10 @@ private fun DrawScope.profile(node:Node,c:Offset,a:Float,p:Float,away:Float,puls
     drawPath(path,color,fade)
     if(radius>=14) {
         pens.initial.color=navy.copy(alpha=fade*smooth(radius,14f,20f)).toArgb()
-        drawContext.canvas.nativeCanvas.drawText(node.peer.name.take(1).uppercase(),c.x,c.y+pens.initialLine,pens.initial)
+        if(node.peer.sort=="pc") {
+            drawRect(navy,c-Offset(11f,9f)*size,Size(22f,15f)*size,fade,Stroke(2f))
+            drawLine(navy,c+Offset(-14f,10f)*size,c+Offset(14f,10f)*size,2.5f,alpha=fade)
+        } else drawContext.canvas.nativeCanvas.drawText(node.peer.name.take(1).uppercase(),c.x,c.y+pens.initialLine,pens.initial)
     }
     if(trusted && size>.9f) {
         val at=c+Offset(18f,17f)

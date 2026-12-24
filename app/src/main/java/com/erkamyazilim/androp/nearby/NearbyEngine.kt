@@ -103,6 +103,7 @@ class NearbyEngine(val app:Androp,val repo:TransferRepository) {
     private var adGeneration=0
     private var generation=0
     private fun lostLater(id:String) {
+        if(wired(id)) return
         losses.getOrPut(id) {
             app.scope.launch {
                 delay(8000)
@@ -199,6 +200,7 @@ class NearbyEngine(val app:Androp,val repo:TransferRepository) {
         repo.scan()
     }
     fun connect(id:String) {
+        if(network(id)) return repo.lan.join(id)
         if(id==CABLE) { repo.cable.join(); return }
         // Hız için Wi-Fi serbestçe kullanılır; grup gönderiminde her cihazda yeniden kurulmasın diye dokunulmaz.
         if(asking?.first==id && busy) return
@@ -216,7 +218,7 @@ class NearbyEngine(val app:Androp,val repo:TransferRepository) {
         }
     }
     fun send(msg:Message) {
-        val wire=repo.line?.wire
+        val wire=repo.line?.wire ?: repo.lan.wire
         if(wire!=null) {
             val bytes=codec.encodeToString(msg).encodeToByteArray()
             if(bytes.size>512*22000) { repo.warn(R.string.large); repo.reset(); return }
@@ -226,6 +228,7 @@ class NearbyEngine(val app:Androp,val repo:TransferRepository) {
     }
     internal fun radio(msg:Message) {
         val id=repo.current.peer?.endpoint ?: return
+        if(network(id)) { repo.lan.wire?.send(CableLink.TEXT,codec.encodeToString(msg).encodeToByteArray()); return }
         if(id==CABLE) { repo.cable.text(codec.encodeToString(msg)); return }
         loop?.let { other -> val text=codec.encodeToString(msg); app.scope.launch { if(lag>0) delay(lag) else yield(); if(other.current.peer!=null) other.receive(codec.decodeFromString(text)) }; return }
         val bytes=codec.encodeToString(msg).encodeToByteArray()
@@ -243,7 +246,7 @@ class NearbyEngine(val app:Androp,val repo:TransferRepository) {
             write(codec.encodeToString(Chunk(type="chunk",id=token,index=i,count=count,data=data)).encodeToByteArray())
         }
     }
-    fun drop(id:String) { owner=null; outgoing=null; flying=null; asking=null; shaking=0; if(id==CABLE) repo.cable.leave() else client.disconnectFromEndpoint(id) }
+    fun drop(id:String) { owner=null; outgoing=null; flying=null; asking=null; shaking=0; if(network(id)) repo.lan.leave() else if(id==CABLE) repo.cable.leave() else client.disconnectFromEndpoint(id) }
     suspend fun sendFile(id:String,p:Payload,size:Int=0) {
         loop?.let { if(rate>0) delay(lag+size*1000L/rate); it.file(p); it.update(PayloadTransferUpdate.Builder().setPayloadId(p.id).setStatus(PayloadTransferUpdate.Status.SUCCESS).build()); return }
         flying?.let { if(withTimeoutOrNull(3000) { it.second.await() }==null) repo.meter?.note("önceki parça 3 sn'de kapanmadı") }

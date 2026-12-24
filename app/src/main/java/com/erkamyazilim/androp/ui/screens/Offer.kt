@@ -30,6 +30,7 @@ import kotlin.math.*
         val phase=cycle(2400)
         Box(Modifier.scale(1f+.04f*sin(phase*2*PI).toFloat())) { DeviceIcon(p,64) }
         Heading(p.name)
+        if(s.code.isNotEmpty() && !s.verified) Line(L("Bilgisayardaki kod aynı mı?  ${s.code}","Does the code on the computer match?  ${s.code}"))
         if(s.verified) Row(verticalAlignment=Alignment.CenterVertically) {
             Symbol(R.drawable.shield,16)
             Pill(L("Güvenilen cihaz · doğrulandı","Trusted device · Verified"))

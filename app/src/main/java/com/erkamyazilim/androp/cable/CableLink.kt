@@ -91,19 +91,24 @@ class CableLink(private val repo:TransferRepository) {
             }
         } catch(e:java.io.IOException) { /* kopma detach ile bildirilir */ }
     }
-    private fun currentLine(line:Wire?)=if(line==null) repo.current.peer?.endpoint==CABLE else repo.line?.wire===line
+    private fun currentLine(line:Wire?)=if(line==null) repo.current.peer?.endpoint==CABLE else repo.line?.wire===line || repo.lan.wire===line
     private fun progress(id:Long,at:Int,size:Int,line:Wire?) { repo.scope.launch(Dispatchers.Main) { if(currentLine(line)) repo.update(PayloadTransferUpdate.Builder().setPayloadId(id).setBytesTransferred(at.toLong()).setTotalBytes(size.toLong()).setStatus(PayloadTransferUpdate.Status.IN_PROGRESS).build()) } }
     private fun code(a:ByteArray,b:ByteArray)=MessageDigest.getInstance("SHA-256").run { update("androp-kablo".toByteArray()); update(a); digest(b) }
 
-    internal inner class Inbox(private val line:Wire?=null):Wire.Inbox {
+    internal inner class Inbox(private val line:Wire?=null,private val lan:Boolean=false):Wire.Inbox {
         private var id=0L; private var block=ByteArray(0); private var at=0; private var told=0L
         private val mine=wire
-        private fun main(run:()->Unit) { repo.scope.launch(Dispatchers.Main) { if(line==null && wire===mine || line!=null && currentLine(line)) run() } }
+        private fun main(run:()->Unit) { if(lan) return runBlocking(Dispatchers.Main) { check(currentLine(line)); run() }; repo.scope.launch(Dispatchers.Main) { if(line==null && wire===mine || line!=null && currentLine(line)) run() } }
         override fun take(type:Int,data:ByteArray,from:Int,size:Int) {
             if(line!=null && type !in TEXT..BODY) return
+            if(lan) when(type) {
+                TEXT -> check(size in 1..512*22000)
+                START -> check(size==12 && block.isEmpty())
+                BODY -> check(size in 1..(block.size-at))
+            }
             when(type) {
                 TEXT -> { val m=runCatching { codec.decodeFromString<Message>(String(data,from,size)) }; main { if(line!=null || repo.current.peer?.endpoint==CABLE) m.fold(repo::receive) { repo.fail() } } }
-                START -> { val b=ByteBuffer.wrap(data,from,size); id=b.getLong(); val n=b.getInt(); block=if(n in 0..MAX_BLOCK) ByteArray(n) else ByteArray(0); at=0; if(n==0) done() }
+                START -> { val b=ByteBuffer.wrap(data,from,size); id=b.getLong(); val n=b.getInt(); if(lan) main { check(repo.expects(id,n)) }; block=if(n in 0..MAX_BLOCK) ByteArray(n) else ByteArray(0); at=0; if(n==0) done() }
                 BODY -> if(at+size<=block.size) {
                     System.arraycopy(data,from,block,at,size); at+=size
                     if(at==block.size) done() else { val now=System.currentTimeMillis(); if(now-told>=200) { told=now; progress(id,at,block.size,line) } }

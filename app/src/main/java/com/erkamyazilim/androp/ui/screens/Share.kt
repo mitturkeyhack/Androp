@@ -61,7 +61,7 @@ import androidx.lifecycle.compose.*
                 Text(L("  Görünürsün · gönderi bekleniyor","  Visible · Waiting for a transfer"),fontSize=13.sp,color=muted)
             }
         } else if(state.peers.isEmpty()) Caption(t(R.string.empty))
-        state.peers.drop(6).forEach { p -> CamKart({ tap(p) },p.id in chosen) { Avatar(p.name,p.color); Text(p.name) } }
+        state.peers.drop(6).forEach { p -> CamKart({ tap(p) },p.id in chosen) { if(p.sort=="pc") Symbol(R.drawable.laptop) else Avatar(p.name,p.color); Text(p.name) } }
     }
     val actions:@Composable ColumnScope.()->Unit={
         Row(horizontalArrangement=Arrangement.spacedBy(10.dp)) {

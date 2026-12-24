@@ -31,6 +31,7 @@ import kotlin.math.*
             Stage.Lost -> Lost(s,p,repo)
             else -> Page {
                 EkranBasligi(t(if(s.stage==Stage.Waiting) R.string.wait_accept else R.string.active),true)
+                if(s.stage==Stage.Waiting && s.code.isNotEmpty() && !s.verified) Line(L("Bilgisayarda bu kodu gör: ${s.code}","Look for this code on the computer: ${s.code}"))
                 Scene(s,p,Modifier.fillMaxWidth())
                 IlerlemeHalkasi(s)
                 Stats(s)

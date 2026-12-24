@@ -41,7 +41,7 @@ import kotlin.math.*
     Box(Modifier.size(size.dp).drawBehind {
         drawCircle(ring,radius=this.size.width/2+3.dp.toPx(),style=Stroke(1.5.dp.toPx()))
     }.background(soft,CircleShape),contentAlignment=Alignment.Center) {
-        if(peer==null) Symbol(R.drawable.phone,size/2) else Avatar(peer.name,peer.color,size)
+        if(peer==null) Symbol(R.drawable.phone,size/2) else if(peer.sort=="pc") Symbol(R.drawable.laptop,size/2) else Avatar(peer.name,peer.color,size)
         if(trusted) Symbol(R.drawable.shield,12,navy,Modifier.align(Alignment.BottomEnd).background(blue,CircleShape).padding(2.dp))
     }
 }

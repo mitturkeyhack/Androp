@@ -41,7 +41,7 @@ data class Message(
     val hashes:Map<String,String> = emptyMap(),val pack:List<Slice> = emptyList()
 )
 
-data class Peer(val endpoint:String,val name:String,val color:Int,val id:String)
+data class Peer(val endpoint:String,val name:String,val color:Int,val id:String,val sort:String="phone")
 enum class Stage { Home, Pick, Waiting, Offer, Active, Lost, Done }
 data class State(
     val stage:Stage=Stage.Home, val peer:Peer?=null, val peers:List<Peer> = emptyList(),
@@ -51,7 +51,7 @@ data class State(
     /** Yer bittiği için beklemede. */
     val full:Boolean=false,
     /** Karşı cihaz, güvenilen cihaz olduğunu kanıtladı. */
-    val verified:Boolean=false, val sessionBytes:Long?=null
+    val verified:Boolean=false, val sessionBytes:Long?=null,val code:String=""
 ) {
     val total get()=items.sumOf { it.size }
     val progress get()=if(stage==Stage.Done) 1f else (bytes.toFloat()/total.coerceAtLeast(1)).coerceIn(0f,1f)
