@@ -54,7 +54,7 @@ private class P2p(app:Androp):Direct {
         repeat(8) {
             val g=group() ?: return false
             // İptalden sonra geç oluşmuş kendi grubumuz.
-            if(g.networkName in ours) runCatching { action { manager.removeGroup(channel,it) } }
+            if(synchronized(ours) { g.networkName in ours }) runCatching { action { manager.removeGroup(channel,it) } }
             delay(300)
         }
         return true
@@ -260,10 +260,12 @@ internal class OwnLine(private val repo:TransferRepository) {
         check(runInterruptible(Dispatchers.IO) { w.await(3000) })
         val met=CompletableDeferred<Unit>(); val inner=repo.cable.Inbox(w)
         w.listen { type,data,from,size ->
-            if(type==READY) repo.scope.launch(Dispatchers.Main) { if(link===net && repo.line===this@OwnLine) { wire=w; met.complete(Unit) } }
+            if(type==READY) repo.scope.launch(Dispatchers.Main) { if(link===net && repo.line===this@OwnLine && wire==null) { wire=w; if(receiver) w.send(READY); met.complete(Unit) } }
             else inner.take(type,data,from,size)
         }
-        w.send(READY); met.await(); check(w.alive)
+        // Önce gönderen seslenir, alan geçip yanıtlar: gönderen geçtiyse alan kesin geçmiştir.
+        if(!receiver) w.send(READY)
+        met.await(); check(w.alive)
         repo.meter?.path("kendi hattımız · $path")
         repo.routeReady()
         // Başka bir ağdaysak Nearby bırakılır: boşuna ikinci Wi‑Fi hattı kurup radyoyu bölmesin. Kendi kurduğu Direct'teyken ağı o ayakta tutar.

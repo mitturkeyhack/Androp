@@ -225,9 +225,8 @@ internal suspend fun gather(input:java.io.InputStream,max:Int,size:()->Int,wait:
     var ended=false
     while(size()<0 && !ended) {
         val b=ByteArray(65536); var n=0
-        while(n<b.size && size()<0) { val r=input.read(b,n,b.size-n); if(r<0) { ended=true; break }; n+=r }
+        while(n<b.size && size()<0) { val r=input.read(b,n,b.size-n); if(r<0) { ended=true; break }; n+=r; check(have+n<=max) { "parça çok büyük" } }
         if(n>0) { parts+=if(n==b.size) b else b.copyOf(n); have+=n }
-        check(have<=max) { "parça çok büyük" }
     }
     if(size()<0) wait()
     val total=size()

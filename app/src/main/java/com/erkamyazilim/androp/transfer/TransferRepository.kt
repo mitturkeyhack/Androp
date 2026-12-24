@@ -287,6 +287,7 @@ class TransferRepository(val app:Androp) {
         if(current.incoming) { reset(); fallbackNote=" · $reason"; return }
         // Seçim ve hazırlanmakta olan dosyalar aynı kalır.
         switching=true
+        if(route.isCompleted) route=CompletableDeferred()
         hello=CompletableDeferred()
         current=current.copy(connected=false)
         engine.drop(id)
@@ -791,6 +792,13 @@ class TransferRepository(val app:Androp) {
         incomingId=id; buffer=bytes; success=id
         saveReady()
     }
+    /** Okunmakta olan gövde; kopunca kapatılır, yoksa okuyan iş parçacığı askıda kalır. */
+    private var feed:java.io.InputStream?=null
+    private fun dropFeed() {
+        val f=feed ?: return; feed=null
+        incomingId?.let { runCatching { engine.client.cancelPayload(it) } }
+        scope.launch(Dispatchers.IO) { runCatching { f.close() } }
+    }
     fun file(p:Payload) {
         if(!current.incoming || current.stage!=Stage.Active || !requested || incomingId!=null || item==null) {
             meter?.note("parça alınmadan iptal: istek=$requested gelen=${incomingId!=null} öğe=${item!=null} ${current.stage}")
@@ -801,7 +809,8 @@ class TransferRepository(val app:Androp) {
         sending=scope.launch {
             try {
                 // Boyu bildiren ileti gövdenin arkasında kalabilir. Gövde beklemeden okunur: okunmazsa hat dolar, ileti hiç gelemez.
-                buffer=withContext(Dispatchers.IO) { p.asStream()!!.asInputStream().use { input -> gather(input,MAX_BLOCK,{ if(active==p.id) expected.toInt() else -1 }) {
+                val body=p.asStream()!!.asInputStream(); feed=body
+                buffer=withContext(Dispatchers.IO) { body.use { input -> gather(input,maxOf(limit,BLOCK),{ if(active==p.id) expected.toInt() else -1 }) {
                     withTimeoutOrNull(15000) { while(active!=p.id) delay(2) } ?: error("boy")
                 } } }
                 saveReady()
@@ -1095,6 +1104,7 @@ class TransferRepository(val app:Androp) {
         if(current.stage !in listOf(Stage.Active,Stage.Lost)) { ending=L("Bağlanılamadı","Couldn’t connect"); warn(if(current.stage==Stage.Pick && !current.connected) R.string.connection_failed else R.string.disconnected); reset(); return }
         engine.fragments.clear()
         sending?.cancel()
+        dropFeed()
         active=null
         incomingId=null
         success=null
@@ -1184,6 +1194,7 @@ class TransferRepository(val app:Androp) {
         retry?.cancel()
         engine.fragments.clear()
         sending?.cancel()
+        dropFeed()
         active?.let { engine.client.cancelPayload(it) }
         active=null
         incomingId=null
