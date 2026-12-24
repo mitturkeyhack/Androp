@@ -65,7 +65,7 @@ suspend fun Androp.selfTest():String {
         wait("sürme") { b.current.stage==Stage.Active }
         check(b.current.safe>=safe && a.line?.wire!=null && a.line?.wire!==first)
         wait("bitiş",240000) { a.current.stage==Stage.Done && b.current.stage==Stage.Done }
-        wait("hat kapanışı") { a.line==null && b.line==null }; check(same(row.name))
+        wait("hat kapanışı") { a.line==null && b.line==null }; check(same(row.name)); erase(last(row.name).paths[0]); File(dir,row.name).delete()
         "$safe bayttan sürdü"
     }
     step("hat iptali") {

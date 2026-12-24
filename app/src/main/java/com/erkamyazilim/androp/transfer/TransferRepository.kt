@@ -1248,6 +1248,7 @@ fun TransferRepository.demo(mode:String) {
             app.updater.demo(when(mode) { "update-offer"->0f; "update-half"->.55f; "update-ready"->1f; else->2f })
             demoTab.send(0); return@launch
         }
+        if(mode.startsWith("pair-")) { app.pairTest(mode); return@launch }
         if(mode=="self") {
             val out=java.io.File(app.getExternalFilesDir(null),"sinama.txt"); out.delete()
             val text=runCatching { app.selfTest() }.getOrElse { "KALDI $it" }
