@@ -80,6 +80,8 @@ class TransferRepository(val app:Androp) {
     private class Disk {
         var path:String?=null
         var written=Written(0)
+        var done=emptyList<String>()
+        var sizes=emptyList<Long>()
         var row:Item?=null
         var discard=false
         var failed=false
@@ -318,7 +320,7 @@ class TransferRepository(val app:Androp) {
             else -> 0
         }
         if(net>0) routeTimeout=scope.launch {
-            delay(8000)
+            delay(20000)
             if(!route.isCompleted) fallback("süre doldu")
         }
         engine.radio(Message("hello",net=net,level=level,name=config.name,color=config.color,deviceId=config.id,block=limit,
@@ -326,7 +328,7 @@ class TransferRepository(val app:Androp) {
         if(resumed) {
             val greeting=hello
             routeTimeout=scope.launch {
-                val level=withTimeoutOrNull(8000) { greeting.await() }
+                val level=withTimeoutOrNull(20000) { greeting.await() }
                 if(hello===greeting) {
                     if(level==null) reset() else routeReady()
                 }
@@ -371,7 +373,7 @@ class TransferRepository(val app:Androp) {
         window=index
         hashJob(row)
         current.items.subList(index+1,current.items.size).firstOrNull {
-            it.mark.isNotEmpty() && it.size>minOf(limit,theirs)
+            it.kind!="app" && it.mark.isNotEmpty() && it.size>minOf(limit,theirs)
         }?.let { hashJob(it) }
     }
     private suspend fun respond(ids:List<String>) {
@@ -446,12 +448,12 @@ class TransferRepository(val app:Androp) {
                     return@launch
                 }
                 transfer=uuid()
-                manifest=rows.map { it.copy(id=uuid()) }
+                manifest=withContext(Dispatchers.IO) { rows.map { it.copy(id=uuid(),mark=if(it.kind=="app") app.apkMark(it) else it.mark) } }
                 shared.value=emptyList()
                 current=current.copy(stage=Stage.Waiting,items=manifest,preparing=false)
-                requiresTwo=late && manifest.any { it.mark.isNotEmpty() }
+                requiresTwo=late && manifest.any { it.kind!="app" && it.mark.isNotEmpty() }
                 offer()
-                if(!late) startHashes(manifest.filter { it.mark.isNotEmpty() })
+                if(!late) startHashes(manifest.filter { it.kind!="app" && it.mark.isNotEmpty() })
             } catch(e:CancellationException) { throw e } catch(e:Exception) { fail() }
         }
     }
@@ -495,7 +497,7 @@ class TransferRepository(val app:Androp) {
             "hashQuery" -> if(modern && !current.incoming && current.stage==Stage.Waiting && transfer==m.transferId) {
                 if(queried) return fail()
                 queried=true
-                val allowed=if(late) manifest.filter { it.mark.isNotEmpty() }.map { it.id }.toSet() else hashes.keys
+                val allowed=if(late) manifest.filter { it.kind!="app" && it.mark.isNotEmpty() }.map { it.id }.toSet() else hashes.keys
                 if(sending?.isActive==true || m.skip.toSet().size!=m.skip.size || !allowed.containsAll(m.skip)) return fail()
                 sending=scope.launch {
                     try { respond(m.skip) }
@@ -538,7 +540,7 @@ class TransferRepository(val app:Androp) {
                 timeout?.cancel()
                 transfer=m.transferId
                 manifest=m.items
-                requiresTwo=late && manifest.any { it.mark.isNotEmpty() }
+                requiresTwo=late && manifest.any { it.kind!="app" && it.mark.isNotEmpty() }
                 if(manifest.any { it.note.isNotEmpty() && (it.kind!="file" || it.size>NOTE_LIMIT || it.note.length>200) }) return fail()
                 sending=scope.launch {
                     writes.drain()
@@ -681,11 +683,18 @@ class TransferRepository(val app:Androp) {
         requested=true
         val row=item
         sending=scope.launch {
-            if(position==0L && row!=null && row.kind!="app") {
-                withContext(Dispatchers.IO) { checkpoints.restore(row) }?.let { (path,at) ->
-                    disk.path=path; disk.written=Written(at); disk.row=row
-                    position=at
-                    offset+=at
+            if(position==0L && part==0 && row!=null) {
+                withContext(Dispatchers.IO) { checkpoints.restore(row) }?.let { half ->
+                    disk.path=half.path.ifEmpty { null }
+                    disk.written=Written(half.offset)
+                    disk.row=row
+                    disk.done=half.done
+                    disk.sizes=half.sizes
+                    paths.addAll(half.done)
+                    part=half.done.size
+                    position=half.offset
+                    remaining=row.size-half.total
+                    offset+=half.total
                     previous=offset
                     current=current.copy(safe=offset,bytes=offset)
                 }
@@ -699,7 +708,7 @@ class TransferRepository(val app:Androp) {
         val row=d.row ?: return@withContext
         d.written.flush(force) { at ->
             app.contentResolver.openFileDescriptor(Uri.parse(path),"rw")!!.use { it.fileDescriptor.sync() }
-            checkpoints.mark(row,path,at)
+            checkpoints.mark(row,path,at,d.done,d.sizes)
         }
     }
     private fun flushLater() {
@@ -747,7 +756,7 @@ class TransferRepository(val app:Androp) {
                 pack=if(modern && part==0 && at==0L) packRows(current.items,index,minOf(limit,theirs),late=late) else emptyList()
                 val body=if(pack.isEmpty()) null else withContext(Dispatchers.IO) { app.combine(pack) }
                 if(body==null) pack=emptyList() else packs++
-                if(late && body==null && row.mark.isNotEmpty() && (at>0 || row.size>size)) startWindow(row)
+                if(late && body==null && row.kind!="app" && row.mark.isNotEmpty() && (at>0 || row.size>size)) startWindow(row)
                 val (bytes,final)=if(body!=null) body to true else source.take(path,at,size,if(theirs>0) minOf(limit,theirs) else BLOCK) {
                     runCatching { measurement?.read(it) }
                 }
@@ -852,6 +861,7 @@ class TransferRepository(val app:Androp) {
         if(pack.isNotEmpty()) return savePack(pack,bytes,id)
         val offered=item!!
         val row=resolved(offered)
+        val lastPart=part==row.parts.lastIndex
         val name=row.parts[part]
         val d=disk
         val at=position
@@ -904,7 +914,9 @@ class TransferRepository(val app:Androp) {
                     elapsed+=SystemClock.elapsedRealtime()-start
                     if(final && !verified && row.kind!="app") {
                         val check=SystemClock.elapsedRealtime()
-                        val same=withContext(Dispatchers.IO) { (d.written.hash() ?: app.input(path).use(::sha))==row.sha256 }
+                        val same=withContext(Dispatchers.IO) {
+                            (d.written.hash() ?: app.input(path).use(::sha))==row.sha256
+                        }
                         runCatching { measurement?.verified(SystemClock.elapsedRealtime()-check) }
                         if(!same) {
                             d.discard=true
@@ -922,9 +934,19 @@ class TransferRepository(val app:Androp) {
                     } else null
                 }
                 if(published!=null) {
-                    withContext(Dispatchers.IO) { checkpoints.clear(path) }
+                    if(!lastPart) {
+                        d.done=d.done+published
+                        d.sizes=d.sizes+d.written.at
+                    }
                     d.path=null
                     d.written=Written(0)
+                    withContext(Dispatchers.IO) {
+                        if(lastPart) {
+                            checkpoints.clear(d.done.firstOrNull() ?: path)
+                            d.done=emptyList()
+                            d.sizes=emptyList()
+                        } else checkpoints.mark(row,"",0,d.done,d.sizes)
+                    }
                     if(row.kind!="app" && row.note.isEmpty()) withContext(Dispatchers.IO) { runCatching { received.add(row,published) } }
                 }
                 if(d!==disk) return@add
@@ -1200,10 +1222,11 @@ class TransferRepository(val app:Androp) {
         incomingId=null
         success=null
         writes.add {
-            val path=old.path ?: return@add
             if(!old.discard) runCatching { flush(old) }
             withContext(Dispatchers.IO) {
-                if(old.discard || !checkpoints.holds(path)) { checkpoints.clear(path); app.erase(path) }
+                for(path in old.done+listOfNotNull(old.path)) {
+                    if(old.discard || !checkpoints.holds(path)) { checkpoints.clear(path); app.erase(path) }
+                }
             }
         }
         position=0

@@ -131,7 +131,14 @@ internal class Written(start:Long) {
 }
 
 internal const val MIB=1048576
-internal val Item.checkpoint get()=sha256.ifEmpty { if(mark.isEmpty()) "" else "m:"+mark }
+internal val Item.checkpoint get()=when {
+    kind!="app" -> sha256.ifEmpty { if(mark.isEmpty()) "" else "m:"+mark }
+    pkg.isBlank() || versionCode<0 || !mark.matches(shaPattern) || parts.any { it.isBlank() } -> ""
+    else -> "apk:"+buildString {
+        for(value in listOf(pkg,versionCode.toString(),size.toString(),mark)+parts)
+            append(value.length).append(':').append(value)
+    }.toByteArray().blockSha()
+}
 
 internal fun fingerprint(size:Long,time:Long,read:(Long,ByteArray)->Unit):String {
     val digest=MessageDigest.getInstance("SHA-256")

@@ -109,7 +109,22 @@ fun Androp.erase(path:String)=runCatching {
 }.getOrDefault(false)
 
 /** Yarım kalan dosya: nerede, kaç baytı güvende, ne zaman. */
-@kotlinx.serialization.Serializable data class Half(val path:String,val offset:Long,val time:Long)
+@kotlinx.serialization.Serializable data class Half(val path:String,val offset:Long,val time:Long,
+    val done:List<String> = emptyList(),val sizes:List<Long> = emptyList(),val seal:String="") {
+    fun checksum(key:String)=(key+codec.encodeToString(copy(seal=""))).toByteArray().blockSha()
+    val total get()=sizes.sum()+offset
+    fun files()=if(path.isEmpty()) done else done+path
+    fun valid(row:Item,length:(String)->Long):Boolean {
+        if(done.size>=row.parts.size || sizes.size!=done.size || files().distinct().size!=files().size) return false
+        var left=row.size
+        for(i in done.indices) {
+            if(sizes[i] !in 1 until left || length(done[i])!=sizes[i]) return false
+            left-=sizes[i]
+        }
+        return if(path.isEmpty()) done.isNotEmpty() && offset==0L
+            else offset in 1..left && length(path)>=offset
+    }
+}
 
 // Konum, dosya diske eşitlendikten sonra kaydedilir. Her dosya kendi özetiyle ayrı tutulur.
 class Checkpoints(private val app:Androp) {
@@ -122,31 +137,49 @@ class Checkpoints(private val app:Androp) {
         all
     }
     private fun write()=store.edit().clear().putString("rows",codec.encodeToString(rows.toMap())).commit()
-    @Synchronized fun mark(row:Item,path:String,offset:Long) {
-        if(row.checkpoint.isEmpty()) return
-        rows.put(row.checkpoint,Half(path,offset,System.currentTimeMillis()))?.takeIf { it.path!=path }?.let { app.erase(it.path) }
-        while(rows.size>5) { val old=rows.minByOrNull { it.value.time }!!; rows.remove(old.key); app.erase(old.value.path) }
+    @Synchronized fun mark(row:Item,path:String,offset:Long,done:List<String> = emptyList(),sizes:List<Long> = emptyList()) {
+        val key=row.checkpoint
+        if(key.isEmpty()) return
+        val half=Half(path,offset,System.currentTimeMillis(),done,sizes)
+        val old=rows.put(key,if(row.kind=="app") half.copy(seal=half.checksum(key)) else half)
+        old?.files()?.minus(half.files().toSet())?.forEach { app.erase(it) }
+        while(rows.size>5) {
+            val key=rows.minByOrNull { it.value.time }!!.key
+            rows.remove(key)!!.files().forEach { app.erase(it) }
+        }
         check(write())
     }
-    @Synchronized fun restore(row:Item):Pair<String,Long>? {
-        val half=rows[row.checkpoint] ?: return null
-        if(row.kind!="app" && half.offset in 1..row.size && runCatching {
-                app.contentResolver.openFileDescriptor(Uri.parse(half.path),"r")!!.use { it.statSize>=half.offset }
-            }.getOrDefault(false)) return half.path to half.offset
+    @Synchronized fun restore(row:Item):Half? {
+        val key=row.checkpoint
+        val half=rows[key] ?: return null
+        if(row.kind=="app" && half.seal!=half.checksum(key)) {
+            rows.remove(key)
+            write()
+            return null
+        }
+        if(runCatching { half.valid(row,app::sourceSize) }.getOrDefault(false)) return half
+        rows.remove(key)
+        write()
+        half.files().forEach { app.erase(it) }
         return null
     }
     /** Bu öğelerin önceden inmiş kısmı. */
-    fun held(items:List<Item>)=items.distinctBy { it.checkpoint }.sumOf { restore(it)?.second ?: 0L }
-    @Synchronized fun holds(path:String)=rows.values.any { it.path==path }
-    @Synchronized fun clear(path:String) { if(rows.values.removeAll { it.path==path }) write() }
+    fun held(items:List<Item>)=items.distinctBy { it.checkpoint }.sumOf { restore(it)?.total ?: 0L }
+    @Synchronized fun holds(path:String)=rows.values.any { path in it.files() }
+    @Synchronized fun clear(path:String) { if(rows.values.removeAll { path in it.files() }) write() }
     /** Üç gün sahipsiz kalan yarım dosya telefonda yer tutmasın. */
     @Synchronized fun expire() {
         val old=rows.filterValues { System.currentTimeMillis()-it.time>259_200_000 }
         if(old.isEmpty()) return
-        rows.keys.removeAll(old.keys); write(); old.values.forEach { app.erase(it.path) }
+        rows.keys.removeAll(old.keys); write(); old.values.flatMap { it.files() }.forEach { app.erase(it) }
     }
 }
 
+/** Uygulamanın kimliği içerik okunmadan: paket, sürüm ve her parçanın yeri, boyu, tarihi. Bütünlüğü kurarken Android'in imza denetimi doğrular. */
+internal fun Androp.apkMark(row:Item)=runCatching {
+    val files=row.sources.map { path -> contentResolver.openFileDescriptor(Uri.parse(path),"r")!!.use { android.system.Os.fstat(it.fileDescriptor).let { s -> "$path ${s.st_size} ${s.st_mtime}" } } }
+    (listOf(data.settings.value.id,row.pkg,row.versionCode.toString())+files).joinToString("\n").toByteArray().blockSha()
+}.getOrDefault("")
 internal fun Androp.sample(row:Item):String? {
     if(row.kind=="app" || row.note.isNotEmpty() || row.size<=64L*MIB) return null
     return runCatching {

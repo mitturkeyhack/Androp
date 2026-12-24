@@ -162,6 +162,44 @@ suspend fun Androp.selfTest():String {
         withContext(Dispatchers.IO) { got.paths.forEachIndexed { i,p -> check(input(p).use(::sha)==File(dir,"s-$id-${sizes[i].first}").inputStream().use(::sha)) { "parça $i farklı" } } }
         "$safe bayttan sürdü, dört parça aynı"
     }
+    step("uygulamayı yeniden gönderme") {
+        val id=uuid()
+        val files=withContext(Dispatchers.IO) {
+            listOf(20,96,24,1).mapIndexed { i,n -> make("s-$id-$i.apk",n*MIB) }
+        }
+        val row=Item("Sınama-$id",files.sumOf { it.size },"app",pkg="sinama.yok",versionCode=1,
+            apkParts=files.map { it.name },sources=files.map { it.sources.single() })
+        suspend fun send(app:Item):Long {
+            join(listOf(app))
+            wait("teklif") { b.current.stage==Stage.Offer }
+            b.accept(false)
+            return withTimeout(20000) { b.state.first { it.safe>0 }.safe }
+        }
+        suspend fun cut():Long {
+            wait("ikinci parça") { b.current.safe>40L*MIB }
+            b.pause(true)
+            val at=b.current.safe
+            check(at<116L*MIB)
+            b.reset(true); a.reset(true)
+            return at
+        }
+        send(row)
+        cut()
+        val next=row.copy(versionCode=2)
+        check(send(next)<=MAX_BLOCK)
+        val at=cut()
+        val from=send(next)
+        check(from in at until 116L*MIB)
+        wait("bitiş") { a.current.stage==Stage.Done && b.current.stage==Stage.Done }
+        val got=last(row.name).paths
+        check(got.size==4)
+        withContext(Dispatchers.IO) {
+            got.zip(row.sources).forEach { (p,q) -> check(input(p).use(::sha)==input(q).use(::sha)) }
+        }
+        send(row)
+        b.reset(false); a.reset(false)
+        "$from bayttan sürdü, sürüm değişince baştan başladı"
+    }
     step("kopma") {
         val row=withContext(Dispatchers.IO) { make("s-kopan.bin",80_000_000) }
         join(listOf(row)); wait("teklif") { b.current.stage==Stage.Offer }; b.accept(false)
