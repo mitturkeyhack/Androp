@@ -111,5 +111,3 @@ data class Lan(val ip:String,val prefix:Int,val hotspot:Boolean=false) {
 internal fun common(receiver:List<Lan>,sender:List<Lan>)=
     receiver.flatMap { r -> sender.filter(r::shares).map { r to it } }
         .maxByOrNull { (r,s) -> r.hotspot || s.hotspot }
-
-internal fun receiverServes(pair:Pair<Lan,Lan>)=pair.first.hotspot || !pair.second.hotspot

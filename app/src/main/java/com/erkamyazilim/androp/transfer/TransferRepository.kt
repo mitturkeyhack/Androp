@@ -271,6 +271,13 @@ class TransferRepository(val app:Androp) {
         if(net>0) fallback("pazarlık kesildi")
         else lost(id,why)
     }
+    /** Kendi hattımız gerekmedi ya da kurulmadı ama Nearby zaten hızlı: bağlantı bozulmadan sürer. */
+    internal fun stay() { closeLine(); routeReady() }
+    /** Küçük gönderimde hat beklenmez; kurulmuşsa yine kullanılır. */
+    private fun hurry(rows:List<Item>) {
+        if(net<=0 || line==null || line?.wire!=null || line?.joining==true || rows.sumOf { it.size }>SMALL) return
+        engine.radio(Message("netSkip")); stay()
+    }
     internal fun fallback(reason:String) {
         val id=current.peer?.endpoint ?: return
         closeLine()
@@ -424,6 +431,7 @@ class TransferRepository(val app:Androp) {
         sending=scope.launch {
             try {
                 negotiate()
+                hurry(items)
                 route.await()
                 val quick=modern && !group.active
                 val clean=items.map { it.copy(mark="") }
@@ -453,6 +461,7 @@ class TransferRepository(val app:Androp) {
     fun receive(m:Message) {
         val peer=current.peer ?: return
         if(m.type!="hello" && current.incoming && !current.verified && (gated || proofNeeded && current.stage==Stage.Lost)) { if(current.stage==Stage.Lost) reset(true) else cancel(); return }
+        if(m.type=="netSkip") { if(current.incoming && net>0 && line?.wire==null) stay(); return }
         if(m.type.startsWith("net")) { line?.take(m); return }
         when(m.type) {
             "hello" -> if(m.deviceId!=peer.id) reset() else {
@@ -463,7 +472,7 @@ class TransferRepository(val app:Androp) {
                 }
                 theirs=m.block
                 if(current.incoming) current=current.copy(verified=proven(config.trusted[peer.id]?.key.orEmpty(),engine.link,peer.id,m.proof))
-                hello.complete(m.level)
+                val greeting=hello
                 if(net>0) when {
                     current.incoming && (gated || proofNeeded) && !current.verified -> cancel()
                     m.net>=1 -> {
@@ -480,6 +489,7 @@ class TransferRepository(val app:Androp) {
                     }
                     else -> fallback("karşı uç desteklemiyor")
                 }
+                greeting.complete(m.level)
             }
             "hashQuery" -> if(modern && !current.incoming && current.stage==Stage.Waiting && transfer==m.transferId) {
                 if(queried) return fail()

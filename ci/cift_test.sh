@@ -19,10 +19,10 @@ yaz(){ for d in $A $B; do echo "-- $1 $d" >> $OUT/steps.txt; adb -s $d logcat -d
 go $A pair-p2p-own; sleep 3; go $B pair-p2p-join; son $A pair-p2p-own 60; yaz p2p
 for d in $A $B; do adb -s $d shell am force-stop $PKG; adb -s $d logcat -c; done
 go $B pair-take; sleep 8; go $A pair-send
-# İkinci turda gönderen uygulamadan çıkıp geri döner.
-for i in $(seq 120); do adb -s $A logcat -d -s CIFT:I | grep -q "tur 1" && break; sleep 3; done
-for i in $(seq 60); do adb -s $A logcat -d -s CIFT:I | sed -n '/tur 1/,$p' | grep -q "durum Active" && break; sleep 1; done
-for k in 1 2 3; do sleep 3; adb -s $A shell input keyevent KEYCODE_HOME; sleep 4; adb -s $A shell am start -n $PKG/.MainActivity >/dev/null 2>&1; done
-son $A pair-send 110; yaz nearby
+# Her turda, aktarım başlar başlamaz gönderen ve alan uygulamadan çıkıp geri döner.
+( for r in 0 1 2 3; do for i in $(seq 200); do adb -s $A logcat -d -s CIFT:I | grep -q "tur $r" && break; sleep 3; done
+  for i in $(seq 200); do adb -s $A logcat -d -s CIFT:I | sed -n "/tur $r/,\$p" | grep -q "durum Active" && break; sleep 1; done
+  for d in $A $B $A; do sleep 3; adb -s $d shell input keyevent KEYCODE_HOME; sleep 4; adb -s $d shell am start -n $PKG/.MainActivity >/dev/null 2>&1; done; done ) & H=$!
+son $A pair-send 200; kill $H; yaz nearby
 for d in $A $B; do adb -s $d exec-out screencap -p > $OUT/$d.png; done
 grep -hE "FATAL EXCEPTION|ANR in $PKG" -A12 $OUT/log-*.txt | head -60 >> $OUT/steps.txt; exit 0

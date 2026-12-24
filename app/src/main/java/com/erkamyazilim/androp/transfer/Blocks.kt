@@ -205,3 +205,6 @@ internal class HashReply(ids:List<String>) {
         return values
     }
 }
+
+/** Bu boya kadar kendi hattımızın kurulması beklenmez (bayt). */
+internal const val SMALL=20_000_000L

@@ -42,8 +42,9 @@ internal suspend fun Androp.pairTest(mode:String) {
     if(mode=="pair-take") {
         repo.state.collect { if(it.stage==Stage.Offer) repo.accept(false); if(it.stage==Stage.Done) { say("ALINDI ${it.total/1000000} MB ${it.seconds} sn"); delay(6000); repo.reset() } }
     }
-    val big=File(dir,"buyuk.bin"); withContext(Dispatchers.IO) { val r=java.util.Random(7); val b=ByteArray(1 shl 20); big.outputStream().use { o -> repeat(300) { r.nextBytes(b); o.write(b) } } }
-    repeat(3) { round ->
+    val big=File(dir,"buyuk.bin"); withContext(Dispatchers.IO) { val r=java.util.Random(7); val b=ByteArray(1 shl 20); big.outputStream().use { o -> repeat(60) { r.nextBytes(b); o.write(b) } } }
+    var round=0; var fails=0
+    while(round<4 && fails<8) {
         say("tur $round arıyor")
         val peer=withTimeoutOrNull(120000) { repo.state.map { it.peers.firstOrNull() }.first { it!=null } } ?: run { say("KALDI cihaz bulunamadı"); say("BİTTİ"); return }
         say("bulundu")
@@ -52,6 +53,7 @@ internal suspend fun Androp.pairTest(mode:String) {
         val t=SystemClock.elapsedRealtime(); repo.choose(peer)
         val ok=withTimeoutOrNull(240000) { repo.state.first { it.stage==Stage.Done || it.stage==Stage.Home && SystemClock.elapsedRealtime()-t>3000 }.stage }
         say("TUR $round ${if(ok==Stage.Done) "GEÇTİ" else "KALDI $ok ${repo.current.stage}"} ${SystemClock.elapsedRealtime()-t} ms")
+        if(ok==Stage.Done) round++ else fails++
         delay(9000); repo.reset(); delay(3000); repo.permitted=true; repo.scan()
     }
     say("BİTTİ")

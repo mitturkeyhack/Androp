@@ -7,10 +7,7 @@ class OwnLineTest {
     private val a=Lan("192.168.2.1",24)
     private val b=Lan("192.168.2.200",24)
 
-    @Test fun roles() {
-        assertTrue(receiverServes(a to b))
-        assertTrue(receiverServes(a.copy(hotspot=true) to b))
-        assertFalse(receiverServes(a to b.copy(hotspot=true)))
+    @Test fun hotspotFirst() {
         val spot=a.copy(hotspot=true)
         assertEquals(spot to b,common(listOf(a,spot),listOf(b)))
     }
