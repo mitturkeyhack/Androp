@@ -1,0 +1,41 @@
+name: Virüs taraması
+on:
+  push:
+    branches: [codex/tara]
+permissions: { contents: write }
+jobs:
+  tara:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '21' }
+      - uses: gradle/actions/setup-gradle@v4
+      - run: cd desktop && ./gradlew --no-daemon packageMsi packageExe createDistributable -Psurum=1.0.0
+        shell: bash
+      - shell: pwsh
+        run: |
+          mkdir out -Force | Out-Null; $o="$PWD\out\tarama.txt"
+          curl.exe -sL -o yayin.exe https://github.com/mitturkeyhack/Androp/raw/yayin/windows/Androp-Windows-1.0.0.exe
+          Compress-Archive desktop\build\compose\binaries\main\app\Androp Androp.zip
+          Copy-Item (Get-ChildItem -Recurse desktop\build\compose\binaries\main -Include *.msi)[0].FullName Androp.msi
+          Copy-Item (Get-ChildItem desktop\build\compose\binaries\main\exe -Filter *.exe)[0].FullName yeni.exe
+          Get-Service WinDefend | Format-List Status,StartType | Out-File $o -Encoding utf8
+          Start-Service WinDefend -ErrorAction SilentlyContinue
+          $mp=(Get-ChildItem "C:\ProgramData\Microsoft\Windows Defender\Platform\*\MpCmdRun.exe" -ErrorAction SilentlyContinue | Select-Object -Last 1).FullName; if(!$mp){$mp="C:\Program Files\Windows Defender\MpCmdRun.exe"}
+          & $mp -SignatureUpdate 2>&1 | Out-File $o -Append -Encoding utf8
+          Get-MpComputerStatus | Format-List AMServiceEnabled,AntivirusEnabled,AntivirusSignatureVersion,AntivirusSignatureLastUpdated | Out-File $o -Append -Encoding utf8
+          # Tarayıcı gerçekten çalışıyor mu: zararsız standart deneme dosyası yakalanmalı.
+          $e='X5O!P%@AP[4\PZX54(P^)7CC)7}$'+'EICAR-STANDARD-ANTIVIRUS-TEST-FILE!$H+H*'; Set-Content eicar.txt $e -NoNewline
+          foreach($f in 'eicar.txt','yayin.exe','yeni.exe','Androp.msi','Androp.zip','desktop\build\compose\binaries\main\app\Androp'){
+            "=== $f" | Out-File $o -Append -Encoding utf8
+            if(Test-Path $f -PathType Leaf){ (Get-FileHash $f).Hash | Out-File $o -Append -Encoding utf8 }
+            & $mp -Scan -ScanType 3 -File "$PWD\$f" -DisableRemediation 2>&1 | Out-File $o -Append -Encoding utf8; "çıkış $LASTEXITCODE" | Out-File $o -Append -Encoding utf8 }
+          Get-MpThreatDetection | Format-List | Out-File $o -Append -Encoding utf8
+          Copy-Item Androp.msi,Androp.zip out
+          exit 0
+      - if: always()
+        env: { GH_TOKEN: '${{ secrets.GITHUB_TOKEN }}' }
+        shell: bash
+        run: cd out; 7z a ../w.zip . > /dev/null; cd ..; gh release create "tara-${{ github.run_number }}" --prerelease --title "Tarama #${{ github.run_number }}" --notes test w.zip
