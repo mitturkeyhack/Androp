@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
 # İki emülatör, gerçek Nearby + Wi-Fi Direct.
-set -u; APK=$1; T=${2:-}; PKG=com.erkamyazilim.androp; OUT=ci-out; mkdir -p $OUT; S=$ANDROID_HOME; export PATH=$S/emulator:$S/platform-tools:$S/cmdline-tools/latest/bin:$PATH
+set -u; APK=$1; T=${2:-}; [ "$T" = -ag ] && T=""; PKG=com.erkamyazilim.androp; OUT=ci-out; mkdir -p $OUT; S=$ANDROID_HOME; export PATH=$S/emulator:$S/platform-tools:$S/cmdline-tools/latest/bin:$PATH
 export ANDROID_AVD_HOME=$HOME/.android/avd; mkdir -p $ANDROID_AVD_HOME
 emulator -version | head -2 > $OUT/steps.txt; IMG="system-images;android-36;google_apis;x86_64"
 for n in 1 2; do echo no | avdmanager create avd -f -n c$n -k "$IMG" -d pixel_6 2>&1 | tail -2 >> $OUT/steps.txt; done
 A=emulator-5554; B=emulator-5556
 for n in 1 2; do emulator -avd c$n -port $((5552+2*n)) -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -memory 3072 -cores 2 -partition-size 6000 > $OUT/emu$n.txt 2>&1 & sleep 20; done
-for d in $A $B; do timeout 240 adb -s $d wait-for-device || { echo "AÇILMADI $d" >> $OUT/steps.txt; tail -20 $OUT/emu*.txt >> $OUT/steps.txt; exit 1; }; for i in $(seq 100); do [ "$(adb -s $d shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ] && break; sleep 4; done; done; sleep 40
+for d in $A $B; do timeout 240 adb -s $d wait-for-device || { echo "AÇILMADI $d" >> $OUT/steps.txt; tail -20 $OUT/emu*.txt >> $OUT/steps.txt; exit 1; }; for i in $(seq 100); do [ "$(adb -s $d shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ] && break; sleep 4; done; done; sleep 110
 for d in $A $B; do
   adb -s $d install -r -g $APK 2>&1 | tail -1 >> $OUT/steps.txt
   adb -s $d shell settings put global window_animation_scale 0; adb -s $d shell svc wifi enable; adb -s $d shell svc bluetooth enable; adb -s $d shell cmd location set-location-enabled true
@@ -19,10 +19,10 @@ yaz(){ for d in $A $B; do echo "-- $1 $d" >> $OUT/steps.txt; adb -s $d logcat -d
 if [ "$T" = p2p ]; then go $B pair-p2p-join; sleep 4; go $A pair-p2p-own; son $B pair-p2p-join 60; yaz p2p; exit 0; fi
 go $B pair-take$T; sleep 8; go $A pair-send$T
 # Her turda, aktarım başlar başlamaz gönderen ve alan uygulamadan çıkıp geri döner.
-( for r in 0 1 2 3; do for i in $(seq 200); do adb -s $A logcat -d -s CIFT:I | grep -q "tur $r" && break; sleep 3; done
+( for r in 0 2 3 4; do for i in $(seq 200); do adb -s $A logcat -d -s CIFT:I | grep -q "tur $r" && break; sleep 3; done
   for i in $(seq 200); do adb -s $A logcat -d -s CIFT:I | sed -n "/tur $r/,\$p" | grep -q "durum Active" && break; sleep 1; done
   # Zorlama: ortak ağda 2. ve 3. turda Wi-Fi aktarımın ortasında kapanıp açılır.
-  if [ -z "$T" ] && [ $r -ge 2 ]; then sleep 8; echo "Wi-Fi kesildi tur $r" >> $OUT/steps.txt; adb -s $B shell svc wifi disable; sleep 6; adb -s $B shell svc wifi enable; continue; fi
+  if [ -z "$T" ] && [ $r -ge 3 ]; then sleep 8; echo "Wi-Fi kesildi tur $r" >> $OUT/steps.txt; adb -s $B shell svc wifi disable; sleep 6; adb -s $B shell svc wifi enable; continue; fi
   for d in $A $B $A; do sleep 3; adb -s $d shell input keyevent KEYCODE_HOME; sleep 4; adb -s $d shell am start -n $PKG/.MainActivity >/dev/null 2>&1; done; done ) & H=$!
 son $A pair-send$T 260; kill $H; yaz nearby
 for d in $A $B; do adb -s $d exec-out screencap -p > $OUT/$d.png; done

@@ -215,3 +215,27 @@ internal suspend fun prepareFast(rows:List<Item>,step:(Int)->Unit,stat:(String)-
 /** Dosya yerinde değişirse eski yarım kopya sürdürülmesin. */
 internal fun Androp.sourceStamp(path:String)=runCatching { contentResolver.openFileDescriptor(Uri.parse(path),"r")!!.use { android.system.Os.fstat(it.fileDescriptor).st_mtime.toString() } }.getOrDefault("")
 internal fun Androp.sourceSize(path:String)=contentResolver.openFileDescriptor(Uri.parse(path),"r")!!.use { it.statSize }
+
+/**
+ * Gövdeyi hemen okur; boy [size] ile sonradan öğrenilir (bilinmiyorsa -1). Boy bilinince tek diziye geçilir.
+ * Gövde boydan önce biterse [wait] ile boy beklenir.
+ */
+internal suspend fun gather(input:java.io.InputStream,max:Int,size:()->Int,wait:suspend ()->Unit):ByteArray {
+    val parts=ArrayList<ByteArray>(); var have=0
+    var ended=false
+    while(size()<0 && !ended) {
+        val b=ByteArray(65536); var n=0
+        while(n<b.size && size()<0) { val r=input.read(b,n,b.size-n); if(r<0) { ended=true; break }; n+=r }
+        if(n>0) { parts+=if(n==b.size) b else b.copyOf(n); have+=n }
+        check(have<=max) { "parça çok büyük" }
+    }
+    if(size()<0) wait()
+    val total=size()
+    check(total in have..max) { "boy $have/$total" }
+    val out=ByteArray(total); var at=0
+    for(p in parts) { p.copyInto(out,at); at+=p.size }
+    parts.clear()
+    while(at<total) { val r=if(ended) -1 else input.read(out,at,total-at); check(r>=0) { "eksik $at/$total" }; at+=r }
+    check(ended || input.read()==-1) { "fazla veri" }
+    return out
+}

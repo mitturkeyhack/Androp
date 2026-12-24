@@ -44,7 +44,7 @@ class TransferRepository(val app:Androp) {
     private var manifest=listOf<Item>()
     private val saved=mutableSetOf<String>()
     private val paths=mutableListOf<String>()
-    private var active:Long?=null
+    @Volatile private var active:Long?=null
     private var incomingId:Long?=null
     private var success:Long?=null
     private val received=Received(app)
@@ -90,7 +90,7 @@ class TransferRepository(val app:Androp) {
     @Volatile internal var beforeWrite:(suspend ()->Unit)?=null
     private var readingBlock=false
     private var position=0L
-    private var expected=0L
+    @Volatile private var expected=0L
     private var endPart=false
     private var remaining=0L
     private var buffer:ByteArray?=null
@@ -800,14 +800,10 @@ class TransferRepository(val app:Androp) {
         incomingId=p.id
         sending=scope.launch {
             try {
-                // Boyu bildiren ileti gövdeden sonra gelebilir; fazladan kopya tutmamak için beklenir.
-                withTimeoutOrNull(15000) { while(active!=p.id) delay(2); true } ?: error("boy")
-                val size=expected.toInt()
-                buffer=withContext(Dispatchers.IO) {
-                    java.io.DataInputStream(p.asStream()!!.asInputStream()).use { input ->
-                        ByteArray(size).also { input.readFully(it); check(input.read()==-1) }
-                    }
-                }
+                // Boyu bildiren ileti gövdenin arkasında kalabilir. Gövde beklemeden okunur: okunmazsa hat dolar, ileti hiç gelemez.
+                buffer=withContext(Dispatchers.IO) { p.asStream()!!.asInputStream().use { input -> gather(input,MAX_BLOCK,{ if(active==p.id) expected.toInt() else -1 }) {
+                    withTimeoutOrNull(15000) { while(active!=p.id) delay(2) } ?: error("boy")
+                } } }
                 saveReady()
             } catch(e:CancellationException) { throw e } catch(e:Exception) { current.peer?.let { lost(it.endpoint,"parça okunamadı: $e") } }
         }
