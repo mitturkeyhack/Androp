@@ -38,9 +38,13 @@ jobs:
         shell: pwsh
         run: |
           mkdir out -Force | Out-Null
-          & "desktop\build\compose\binaries\main\app\Androp\Androp.exe" --sinama-ekran "$PWD\out\ekran"
-          Start-Sleep 25
-          $p = Start-Process "desktop\build\compose\binaries\main\app\Androp\Androp.exe" -PassThru
+          $msi = (Get-ChildItem -Recurse desktop\build\compose\binaries\main -Include *.msi)[0].FullName
+          $k = Start-Process msiexec -ArgumentList "/i `"$msi`" /qn /l*v `"$PWD\out\kurulum.txt`"" -Wait -PassThru
+          $exe = (Get-ChildItem "$env:LOCALAPPDATA\Androp","$env:ProgramFiles\Androp" -Recurse -Filter Androp.exe -ErrorAction SilentlyContinue | Select-Object -First 1).FullName
+          "kurulum: $($k.ExitCode) yer: $exe" | Out-File out\kur.txt -Encoding utf8
+          Get-ChildItem "$env:APPDATA\Microsoft\Windows\Start Menu\Programs","$env:USERPROFILE\Desktop" -Recurse -Filter Androp* | ForEach-Object FullName | Out-File out\kur.txt -Append -Encoding utf8
+          $env:JAVA_TOOL_OPTIONS = "-Duser.language=tr -Duser.country=TR"
+          $p = Start-Process $exe -PassThru
           Start-Sleep 25
           Add-Type -AssemblyName System.Windows.Forms,System.Drawing
           $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds; $i = New-Object System.Drawing.Bitmap $b.Width,$b.Height

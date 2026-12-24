@@ -96,13 +96,14 @@ private fun Masa.calistir(istek:Flow<List<Path>>)=application(exitProcessOnExit=
         }
         if(d.stage==Stage.Done && s.feedback)Toolkit.getDefaultToolkit().beep()
     }
+    val simge=remember { androidx.compose.ui.graphics.painter.BitmapPainter(androidx.compose.ui.res.useResource("androp.png") { androidx.compose.ui.res.loadImageBitmap(it) }) }
     Window(onCloseRequest={
         if(tepsi.simge==null)exitApplication()
         else {
             acikMi=false
             if(ayarDizini().resolve("tepsi").toFile().createNewFile())tepsi.bildir(L("Androp tepside çalışıyor","Androp is running in the tray"))
         }
-    },visible=acikMi,state=durum,title="Androp",onPreviewKeyEvent={
+    },visible=acikMi,state=durum,title="Androp",icon=simge,onPreviewKeyEvent={
         if(it.type==KeyEventType.KeyDown && it.isCtrlPressed && metin==null && d.stage==Stage.Home && sayfa==0){
             when(it.key){
                 Key.O->{pencere?.let(::dosya);true}
