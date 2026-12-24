@@ -187,7 +187,11 @@ class NearbyEngine(val app:Androp,val repo:TransferRepository) {
     }
     fun send(msg:Message) {
         val wire=repo.line?.wire
-        if(wire!=null) wire.send(CableLink.TEXT,codec.encodeToString(msg).encodeToByteArray())
+        if(wire!=null) {
+            val bytes=codec.encodeToString(msg).encodeToByteArray()
+            if(bytes.size>512*22000) { repo.warn(R.string.large); repo.reset(); return }
+            wire.send(CableLink.TEXT,bytes)
+        }
         else if(!repo.queue(msg)) radio(msg)
     }
     internal fun radio(msg:Message) {

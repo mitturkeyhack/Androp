@@ -287,8 +287,10 @@ class TransferRepository(val app:Androp) {
         timeout?.cancel()
         timeout=scope.launch {
             delay(850)
-            if(!current.connected) engine.connect(current.peer?.endpoint ?: return@launch)
-            delay(19000)
+            repeat(7) {
+                if(!current.connected) engine.connect(current.peer?.endpoint ?: return@launch)
+                delay(3500)
+            }
             if(!current.connected) reset()
         }
     }
@@ -324,6 +326,11 @@ class TransferRepository(val app:Androp) {
             return
         }
         if(net<=0) routeReady()
+        // Bağlantı döndü ama teklif gelmediyse askıda kalınmaz.
+        if(current.stage==Stage.Lost && current.incoming) hello.let { greeting -> timeout=scope.launch {
+            delay(75000)
+            if(hello===greeting && current.stage==Stage.Lost && current.connected && !current.full) lost(id,"teklif gelmedi")
+        } }
         if(current.stage==Stage.Lost && !current.incoming) sending=scope.launch {
             // Özeti sonradan gidecek dosya varsa karşı ucun sürümü bilinmeden sürdürülmez.
             negotiate(if(hashes.isEmpty() && !requiresTwo) 1500 else 20000)
@@ -642,7 +649,7 @@ class TransferRepository(val app:Androp) {
         if(slowPeer) {
             slowPeer=false
             val id=current.peer?.endpoint
-            scope.launch { delay(6000); if(engine.loop==null && !engine.fast && current.stage==Stage.Active && current.peer?.endpoint==id && current.total-current.bytes>10_000_000) lost(id!!,"yavaş hattan hızlıya geçiş") }
+            scope.launch { delay(8000); if(engine.loop==null && !engine.fast && current.speed<4e6 && current.stage==Stage.Active && current.peer?.endpoint==id && current.total-current.bytes>10_000_000) lost(id!!,"yavaş hattan hızlıya geçiş") }
         }
         haptic.play("start")
         // Arkadayken yeni hizmet başlatmaya izin yok; zaten çalışan dinleme hizmeti bildirimi üstlenir.

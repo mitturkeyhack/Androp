@@ -51,7 +51,12 @@ private class P2p(app:Androp):Direct {
     }
     /** Az önce kapanan grubumuzun silinmesi beklenir; başkasının grubuna dokunulmaz. */
     override suspend fun busy():Boolean {
-        repeat(8) { if(group()==null) return false; delay(300) }
+        repeat(8) {
+            val g=group() ?: return false
+            // İptalden sonra geç oluşmuş kendi grubumuz.
+            if(g.networkName in ours) runCatching { action { manager.removeGroup(channel,it) } }
+            delay(300)
+        }
         return true
     }
     override suspend fun open(m:Message,owner:Boolean):String {
@@ -59,6 +64,7 @@ private class P2p(app:Androp):Direct {
         val config=WifiP2pConfig.Builder().setNetworkName(m.network).setPassphrase(m.password)
             .setGroupOperatingBand(if(m.band==5) WifiP2pConfig.GROUP_OWNER_BAND_5GHZ else WifiP2pConfig.GROUP_OWNER_BAND_2GHZ).build()
         mine=m.network
+        synchronized(ours) { ours+=mine }
         ownerGroup=owner
         action(true) {
             started=true
@@ -80,7 +86,7 @@ private class P2p(app:Androp):Direct {
         try {
             if(!started) return
             if(joining) runCatching { action { manager.cancelConnect(channel,it) } }
-            repeat(7) {
+            repeat(25) {
                 val g=runCatching { group() }.getOrNull()
                 if(g!=null) {
                     if(g.networkName!=mine || g.isGroupOwner!=ownerGroup) return
@@ -91,6 +97,7 @@ private class P2p(app:Androp):Direct {
             }
         } finally { channel.close() }
     }
+    private companion object { val ours=mutableSetOf<String>() }
 }
 private class ExistingGroup:Exception()
 private class PeerFailed:Exception()
@@ -112,14 +119,17 @@ internal class OwnLine(private val repo:TransferRepository) {
         inbox.trySend(m)
         if(wire==null && (m.type=="netFail" || m.type=="netMiss" && m.band==attempt)) link?.close()
     }
+    /** Öbür uç sıradaki denemeye önce geçtiyse iletisi saklanır. */
+    private val early=ArrayDeque<Message>()
     private suspend fun read(type:String,band:Int=0):Message {
+        val order=listOf(0,5,2)
         while(true) {
-            val m=inbox.receive()
+            val m=early.firstOrNull { it.band==band }?.also { early.remove(it) } ?: inbox.receive()
             if(m.type=="netFail") {
                 if(m.band==-1) reason="mevcut Direct grubu"
                 throw PeerFailed()
             }
-            if(m.band!=band) continue
+            if(m.band!=band) { if(order.indexOf(m.band)>order.indexOf(band)) early.add(m); continue }
             if(m.type=="netMiss") error("deneme")
             if(m.type==type) return m
         }
@@ -199,7 +209,9 @@ internal class OwnLine(private val repo:TransferRepository) {
                     val w=Wire(pipe,com.erkamyazilim.androp.link.Peer("","")) { cause ->
                         repo.scope.launch(Dispatchers.Main) {
                             if(repo.line===this@OwnLine && link===net && wire!=null)
-                                repo.lost(endpoint,"kendi hattımız: "+when(cause.message) {
+                                // Henüz bir şey gönderilmediyse seçimler korunarak Nearby'ye dönülür.
+                                if(repo.current.stage==Stage.Pick || repo.current.incoming && repo.current.stage==Stage.Home) repo.fallback("hat hemen koptu")
+                                else repo.lost(endpoint,"kendi hattımız: "+when(cause.message) {
                                     "Karşı cihaz yanıt vermiyor" -> "karşı cihaz yanıt vermiyor"
                                     "Ağ doğrulaması başarısız" -> "doğrulama başarısız"
                                     else -> "bağlantı kesildi"
@@ -208,11 +220,16 @@ internal class OwnLine(private val repo:TransferRepository) {
                     }
                     w.start()
                     check(runInterruptible(Dispatchers.IO) { w.await(2500) })
-                    send(Message("netReady",band=band))
-                    read("netReady",band)
+                    // Son söz hattın kendisinden: iki uç da karşıyı buradan duymadan geçiş yapmaz.
+                    val met=CompletableDeferred<Unit>()
+                    val inner=repo.cable.Inbox(w)
+                    w.listen { type,data,from,size ->
+                        if(type==READY) repo.scope.launch(Dispatchers.Main) { if(link===net && repo.line===this@OwnLine) { wire=w; met.complete(Unit) } }
+                        else inner.take(type,data,from,size)
+                    }
+                    w.send(READY)
+                    met.await()
                     check(w.alive)
-                    wire=w
-                    w.listen(repo.cable.Inbox(w))
                     repo.meter?.path("kendi hattımız · $path")
                     repo.routeReady()
                     true
@@ -222,6 +239,7 @@ internal class OwnLine(private val repo:TransferRepository) {
             catch(_:PeerFailed) { return false }
             catch(_:Exception) { currentCoroutineContext().ensureActive() }
             repo.meter?.note(reason)
+            wire=null
             send(Message("netMiss",band=band))
             release()
         }
@@ -244,5 +262,5 @@ internal class OwnLine(private val repo:TransferRepository) {
         }
     }
     fun cut() { link?.close() }
-    companion object { fun direct(app:Androp):Direct=P2p(app) }
+    companion object { private const val READY=Wire.USER+40; fun direct(app:Androp):Direct=P2p(app) }
 }
