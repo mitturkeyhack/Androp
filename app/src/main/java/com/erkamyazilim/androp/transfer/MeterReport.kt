@@ -58,6 +58,7 @@ internal class Measurement {
     @Volatile var direct:Int?=null
     var quality:String?=null
     var changed=0L
+    var connection=UNKNOWN_VALUE
     var broke=""
     var path=""
     val trace=java.util.Collections.synchronizedList(ArrayList<String>())
@@ -67,12 +68,12 @@ internal class Measurement {
         fun frequency(f:Int?)=f?.let { "$it MHz (${band(it)})" } ?: UNKNOWN_VALUE
         fun ms(n:Long?)=n?.let { "$it ms" } ?: UNKNOWN_VALUE
         appendLine("$phone · Androp $version · ${if(incoming) "Alan" else "Gönderen"}")
-        if(broke.isNotEmpty()) { appendLine("KOPTU: $broke") }
-        if(trace.isNotEmpty()) { appendLine("Son anlar: "+synchronized(trace) { trace.takeLast(8).joinToString(" | ") }) }
-        appendLine("Dosya ${number(total/1e6)} MB · ${ms(duration)}")
-        if(bytes!=total) appendLine("Bu oturum ${number(bytes/1e6)} MB")
         appendLine("Ortalama "+if(duration>0) "${number(bytes/1000.0/duration)} MB/s" else UNKNOWN_VALUE)
         appendLine("Yol "+(if(cable) "kablo" else traffic.route())+if(path.isEmpty()) "" else " · $path")
+        appendLine("Bağlanma $connection")
+        if(broke.isNotEmpty()) { appendLine("KOPTU: $broke") }
+        appendLine("Dosya ${number(total/1e6)} MB · ${ms(duration)}")
+        if(bytes!=total) appendLine("Bu oturum ${number(bytes/1e6)} MB")
         if(!cable) {
             if(traffic.bytes.isNotEmpty()) appendLine(traffic.bytes.entries.joinToString { "${it.key} ${it.value} B" })
             appendLine("Wi-Fi ${frequency(wifi)} · ${speed?.let { "$it Mb/s" } ?: UNKNOWN_VALUE}")
@@ -82,5 +83,6 @@ internal class Measurement {
         appendLine("Hazırlık ${ms(prepare)} · Okuma ${ms(read.takeUnless { incoming })}")
         appendLine("Tel ${ms(wire.takeUnless { incoming })} · Yazma ${ms(write.takeIf { incoming })} · Doğrulama ${ms(verify.takeIf { incoming })}")
         append("Parça $count · Son ${if(count>0) "$last B" else UNKNOWN_VALUE}")
+        if(trace.isNotEmpty()) { append("\nSon anlar: "+synchronized(trace) { trace.takeLast(5).joinToString(" | ") }) }
     }
 }

@@ -58,26 +58,45 @@ class NearbyEngine(val app:Androp,val repo:TransferRepository) {
         if(parts.size!=3 || parts[2].length!=8) return null
         return Peer(id,parts[0],parts[1].toIntOrNull()?.coerceIn(0,5) ?: 0,parts[2])
     }
-    private val lifecycle=object:ConnectionLifecycleCallback() {
+    private var owner:ConnectionLifecycleCallback?=null
+    private var outgoing:ConnectionLifecycleCallback?=null
+    fun yieldTo(id:String) {
+        val old=asking?.first
+        asking=null
+        outgoing=null
+        owner=null
+        shaking=0
+        if(old!=null && old!=id) client.disconnectFromEndpoint(old)
+    }
+    private fun lifecycle(ad:Int?=null)=object:ConnectionLifecycleCallback() {
         override fun onConnectionInitiated(id:String,info:ConnectionInfo) {
+            if(ad==null && outgoing!==this) return
+            if(ad!=null && (ad!=adGeneration || advertising==null)) { client.rejectConnection(id); return }
             val other=peer(id,info.endpointName)
             if(other==null || !repo.allow(other,info.isIncomingConnection)) {
                 client.rejectConnection(id)
                 return
             }
+            owner=this
             shaking=android.os.SystemClock.elapsedRealtime()
             link=info.rawAuthenticationToken
-            client.acceptConnection(id,payloads).addOnFailureListener { if(!repo.current.connected) repo.lost(id) }
+            client.acceptConnection(id,payloads).addOnFailureListener {
+                if(owner===this && !repo.current.connected) repo.connectionFailed(id,it.message ?: "kabul",
+                    (it as? com.google.android.gms.common.api.ApiException)?.statusCode==ConnectionsStatusCodes.STATUS_CONNECTION_REJECTED)
+            }
         }
         override fun onConnectionResult(id:String,result:ConnectionResolution) {
+            if(owner!==this && (owner!=null || outgoing!==this || result.status.isSuccess)) return
+            if(id!=repo.current.peer?.endpoint || repo.current.connected) return
             shaking=0; fast=false
             if(asking?.first==id) asking=null
-            if(result.status.isSuccess) repo.connected(id) else if(!repo.current.connected) repo.lost(id)
+            if(result.status.isSuccess) repo.connected(id) else repo.connectionFailed(id,result.status.toString(),
+                result.status.statusCode==ConnectionsStatusCodes.STATUS_CONNECTION_REJECTED)
         }
         override fun onBandwidthChanged(id:String,info:BandwidthInfo) {
-            if(id==repo.current.peer?.endpoint) { fast=info.quality==BandwidthInfo.Quality.HIGH; runCatching { repo.meter?.quality(info.quality) } }
+            if(owner===this && id==repo.current.peer?.endpoint) { fast=info.quality==BandwidthInfo.Quality.HIGH; runCatching { repo.meter?.quality(info.quality) } }
         }
-        override fun onDisconnected(id:String) { repo.radioLost(id) }
+        override fun onDisconnected(id:String) { if(owner===this || owner==null && outgoing===this) repo.radioLost(id) }
     }
     private val losses=mutableMapOf<String,Job>()
     private var watchdog:Job?=null
@@ -91,6 +110,12 @@ class NearbyEngine(val app:Androp,val repo:TransferRepository) {
                 repo.removePeer(id)
             }
         }
+    }
+    fun refreshDiscovery() {
+        if(watchdog==null || busy || repo.current.peer!=null) return
+        if(discovering) client.stopDiscovery()
+        discovering=false
+        app.scope.launch { delay(500); repo.scan() }
     }
     fun restartAdvertising() {
         if(advertising!=null) client.stopAdvertising()
@@ -144,20 +169,22 @@ class NearbyEngine(val app:Androp,val repo:TransferRepository) {
         if(show && advertising==null) {
             val token=++adGeneration
             advertising=sign
-            client.startAdvertising(name,app.packageName,lifecycle,AdvertisingOptions.Builder().setStrategy(strategy).setLowPower(low)
+            client.startAdvertising(name,app.packageName,lifecycle(token),AdvertisingOptions.Builder().setStrategy(strategy).setLowPower(low)
                 .setConnectionType(mode(low)).build())
                 .addOnFailureListener { if(token==adGeneration) advertising=null; repo.trouble("görünme başlamadı: ${it.message}") }
         }
-        if(find && !discovering) {
-            val token=++generation
-            discovering=true
-            client.startDiscovery(app.packageName,discovery(token),DiscoveryOptions.Builder().setStrategy(strategy).build())
-                .addOnFailureListener { if(token==generation) discovering=false; repo.trouble("arama başlamadı: ${it.message}") }
-        }
+        if(find && !discovering) startDiscovery()
+    }
+    private fun startDiscovery() {
+        val token=++generation
+        discovering=true
+        client.startDiscovery(app.packageName,discovery(token),DiscoveryOptions.Builder().setStrategy(strategy).build())
+            .addOnFailureListener { if(token==generation) discovering=false; repo.trouble("arama başlamadı: ${it.message}") }
     }
     /** Sonucu beklenen bağlantı isteği (cihaz, zaman) ve başlamış el sıkışmanın zamanı. */
     private var asking:Pair<String,Long>?=null
     private var shaking=0L
+    val greeting get()=shaking>0
     /** Nearby Wi‑Fi'ye geçti mi? */
     var fast=false
         private set
@@ -177,12 +204,15 @@ class NearbyEngine(val app:Androp,val repo:TransferRepository) {
         if(asking?.first==id && busy) return
         val ask=id to android.os.SystemClock.elapsedRealtime()
         asking=ask
-        client.requestConnection(name,id,lifecycle,ConnectionOptions.Builder().setConnectionType(mode()).build()).addOnFailureListener {
+        val callback=lifecycle()
+        outgoing=callback
+        client.requestConnection(name,id,callback,ConnectionOptions.Builder().setConnectionType(mode()).build()).addOnFailureListener {
             // Eskimiş ya da kurulmuş hattın üstüne gelen isteğin hatası sağlam bağlantıyı düşürmesin.
-            if(asking!==ask) return@addOnFailureListener
+            if(asking!==ask || outgoing!==callback || owner!=null && owner!==callback) return@addOnFailureListener
             asking=null
             repo.trouble("istek: ${it.message}")
-            if(!repo.current.connected) repo.lost(id)
+            if(!repo.current.connected) repo.connectionFailed(id,it.message ?: "istek",
+                (it as? com.google.android.gms.common.api.ApiException)?.statusCode==ConnectionsStatusCodes.STATUS_CONNECTION_REJECTED)
         }
     }
     fun send(msg:Message) {
@@ -213,7 +243,7 @@ class NearbyEngine(val app:Androp,val repo:TransferRepository) {
             write(codec.encodeToString(Chunk(type="chunk",id=token,index=i,count=count,data=data)).encodeToByteArray())
         }
     }
-    fun drop(id:String) { flying=null; asking=null; shaking=0; if(id==CABLE) repo.cable.leave() else client.disconnectFromEndpoint(id) }
+    fun drop(id:String) { owner=null; outgoing=null; flying=null; asking=null; shaking=0; if(id==CABLE) repo.cable.leave() else client.disconnectFromEndpoint(id) }
     suspend fun sendFile(id:String,p:Payload,size:Int=0) {
         loop?.let { if(rate>0) delay(lag+size*1000L/rate); it.file(p); it.update(PayloadTransferUpdate.Builder().setPayloadId(p.id).setStatus(PayloadTransferUpdate.Status.SUCCESS).build()); return }
         flying?.let { if(withTimeoutOrNull(3000) { it.second.await() }==null) repo.meter?.note("önceki parça 3 sn'de kapanmadı") }

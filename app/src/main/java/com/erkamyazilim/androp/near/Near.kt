@@ -23,13 +23,49 @@ class Near(private val repo:TransferRepository) {
     private var muted=""; private var mutedAt=0L; private var since=0L; private var greeted=""
     private val bluetooth get()=app.getSystemService(BluetoothManager::class.java)?.adapter?.takeIf { it.isEnabled }
 
+    private val starts=ArrayDeque<Long>()
+    private var resume:Job?=null
+    private var silence:Job?=null
+    private var lastRefresh=-6000L
+    suspend fun find(id:String) {
+        delay(3000)
+        repeat(3) {
+            delay((lastRefresh+6000-SystemClock.elapsedRealtime()).coerceAtLeast(0))
+            if(!repo.foreground || repo.current.peer!=null || repo.current.peers.any { it.id==id }) return
+            lastRefresh=SystemClock.elapsedRealtime()
+            repo.engine.refreshDiscovery()
+        }
+    }
+
     fun sync(on:Boolean) {
+        if(!on) {
+            resume?.cancel()
+            resume=null
+            if(repo.current.peer!=null) {
+                stopping?.cancel()
+                if(running) stop()
+                return
+            }
+        }
+        if(on && state.value.met) return
         if(on) { stopping?.cancel(); stopping=null; if(!running) start() }
         // Kısa ekran değişimlerinde tarama kapanıp açılmaz; Android sık başlatmayı engelliyor.
         else if(running && stopping==null) stopping=repo.scope.launch { delay(if(repo.foreground && repo.current.peer==null) 2500 else 0); stop() }
     }
     private fun start() {
         val b=bluetooth ?: return
+        val now=SystemClock.elapsedRealtime()
+        while(starts.isNotEmpty() && now-starts.first()>=30100) starts.removeFirst()
+        if(starts.size>=5) {
+            if(resume==null) resume=repo.scope.launch {
+                delay(30100-(now-starts.first()))
+                resume=null
+                repo.scan()
+            }
+            return
+        }
+        starts.addLast(now)
+        if(muted.isNotEmpty()) mutedAt=now
         running=runCatching {
             announce("")
             b.bluetoothLeScanner.startScan(listOf(ScanFilter.Builder().setManufacturerData(MAKER,byteArrayOf(65,78),byteArrayOf(-1,-1)).build()),
@@ -39,6 +75,7 @@ class Near(private val repo:TransferRepository) {
         clock=repo.scope.launch { while(isActive) { measure(); delay(120) } }
     }
     private fun stop() {
+        silence?.cancel()
         running=false; stopping=null; clock?.cancel(); samples.clear(); since=0
         runCatching { bluetooth?.bluetoothLeAdvertiser?.stopAdvertising(voice) }
         runCatching { bluetooth?.bluetoothLeScanner?.stopScan(heard) }
@@ -84,12 +121,20 @@ class Near(private val repo:TransferRepository) {
         state.value=Now(best.key,level,false,best.value)
         if(level>=1f && (samples[best.key]?.size ?: 0)>=3) { if(since==0L) since=now; if(now-since>=350) meet(best.key) } else since=0
     }
-    private fun meet(id:String) { if(!calm) return; since=0; state.value=Now(id,1f,true,state.value.dbm); if(running) runCatching { announce(id) } }
+    private fun meet(id:String) {
+        if(!calm) return
+        since=0
+        state.value=Now(id,1f,true,state.value.dbm)
+        if(running) runCatching { announce(id) }
+        silence=repo.scope.launch { delay(3000); stop() }
+    }
     /** Ekran kapanınca aynı cihaz uzaklaşana dek yeniden açılmaz. */
     fun dismiss() {
         val s=state.value; if(s.id.isEmpty()) return
+        silence?.cancel()
         muted=s.id; mutedAt=SystemClock.elapsedRealtime(); state.value=Now()
         if(running && greeted.isNotEmpty()) runCatching { announce("") }
+        if(!running && repo.current.peer==null && repo.engine.loop==null) repo.scan()
     }
     fun demo(id:String,level:Float,met:Boolean) { state.value=Now(id,level,met,-48) }
     private companion object {

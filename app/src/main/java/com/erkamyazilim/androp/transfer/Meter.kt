@@ -18,6 +18,10 @@ class Meter(private val app:Androp) {
     private var sent=0L
     private val stall=java.util.concurrent.atomic.AtomicLong()
 
+    fun connection(ms:Long,count:Int,error:String) {
+        data.connection=String.format(java.util.Locale.forLanguageTag("tr"),"%.1f sn · %d. deneme",ms/1000.0,count)+
+            if(error.isBlank()) "" else " · son hata: "+error.take(80)
+    }
     fun quality(value:Int) {
         if(done.isCompleted) return
         val name=when(value) {

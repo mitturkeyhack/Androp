@@ -157,6 +157,7 @@ class TransferRepository(val app:Androp) {
     private var index=0
     private var part=0
     private var offset=0L
+    private var sessionBytes=0L
     private var start=0L
     private var last=0L
     private var previous=0L
@@ -167,7 +168,49 @@ class TransferRepository(val app:Androp) {
     fun warn(id:Int) { messages.tryEmit(id) }
     /** Beklenmeyen hata: inen kısım saklanır, aynı dosya yeniden gönderilince kaldığı yerden sürer. */
     fun fail() { haptic.play("error"); warn(R.string.error); stop(true) }
+    private var first:FirstConnection?=null
+    private var attemptJob:Job?=null
+    private var connecting:FirstConnection?=null
+    private var unborn=false
+
+    private fun stopFirst() {
+        first?.stop()
+        first=null
+        attemptJob?.cancel()
+        attemptJob=null
+    }
+    private fun attempt(f:FirstConnection,p:Peer,found:Boolean=false) {
+        if(first!==f || !f.begin(p.endpoint,SystemClock.elapsedRealtime(),found)) return
+        attemptJob?.cancel()
+        current=current.copy(peer=p,peers=current.peers.filterNot { it.id==p.id }+p)
+        scan()
+        if(first!==f) return
+        val number=f.attempts
+        attemptJob=scope.launch {
+            delay(10000)
+            // El sıkışma başladıysa yavaş telefona biraz daha süre tanınır.
+            if(engine.greeting) delay(6000)
+            if(first===f && f.attempts==number) connectionFailed(p.endpoint,"yanıt yok")
+        }
+        engine.connect(p.endpoint)
+    }
+    internal fun connectionFailed(id:String,why:String,rejected:Boolean=false) {
+        if(current.connected || current.peer?.endpoint!=id) return
+        val f=first ?: return lost(id,why)
+        val wait=f.fail(f.attempts,why,rejected) ?: return
+        if(wait==0L) { stopFirst(); lost(id,why); return }
+        attemptJob?.cancel()
+        engine.drop(id)
+        scan()
+        if(first!==f) return
+        attemptJob=scope.launch {
+            delay(if(rejected && config.id>current.peer!!.id) 2000L else wait)
+            current.peer?.let { attempt(f,it) }
+        }
+    }
     fun scan() {
+        val pending=connecting
+        if(pending!=null && pending.attempts>0 && !radios.state.value.bt) { reset(); return }
         // Androp Web açıkken arama durur: ikisi aynı Wi‑Fi radyosunu paylaşır.
         val home=current.stage==Stage.Home && current.peer==null && !app.web.running
         val retrying=(current.stage==Stage.Lost || switching) && !current.connected
@@ -176,11 +219,12 @@ class TransferRepository(val app:Androp) {
         val quiet=!open && app.standby && config.waiting() && home && !group.active && radios.state.value.ready
         // Kopan aktarım ekrana bağlı değildir: uygulama önde de arkada da olsa aramayı sürdürür.
         val back=retrying && (permitted || radios.state.value.bt && app.granted())
-        engine.scan(open || quiet || (back && current.incoming),
-            permitted && home && (config.enabled || group.active) || back && !current.incoming,quiet)
+        engine.scan(first!=null && config.enabled || open || quiet || (back && current.incoming),
+            first?.waiting==true || permitted && home && (config.enabled || group.active) || back && !current.incoming,quiet)
         if(engine.loop==null) near.sync(open && foreground && config.near && !cable.room.value.open)
     }
     fun found(p:Peer) {
+        first?.let { if(p.id==current.peer?.id && p.endpoint!=CABLE) attempt(it,p,true); return }
         if(current.stage==Stage.Home && current.peers.none { it.id==p.id }) haptic.play("found")
         if((current.stage==Stage.Lost || switching) && p.id==current.peer?.id) {
             // Kablo yeniden takıldıysa öncelik ondadır.
@@ -197,7 +241,24 @@ class TransferRepository(val app:Androp) {
     fun removePeer(id:String) { current=current.copy(peers=current.peers.filterNot { it.endpoint==id }) }
     fun choose(p:Peer) {
         if(current.peer!=null || !permitted) return
-        current=State(Stage.Pick,p,peers=listOf(p)+current.peers.filterNot { it.id==p.id })
+        val wireless=!group.active && engine.loop==null && p.endpoint!=CABLE
+        val latest=if(wireless) current.peers.firstOrNull { it.id==p.id && it.endpoint!=CABLE } ?: p else p
+        current=State(Stage.Pick,latest,peers=listOf(latest)+current.peers.filterNot { it.id==p.id })
+        if(wireless) {
+            val f=FirstConnection(SystemClock.elapsedRealtime())
+            connecting=f
+            first=f
+            timeout=scope.launch {
+                delay(f.deadline-SystemClock.elapsedRealtime())
+                if(first===f && f.expire(SystemClock.elapsedRealtime())) {
+                    warn(R.string.connection_failed)
+                    ending=L("Bağlanılamadı","Couldn’t connect")
+                    reset()
+                }
+            }
+            attempt(f,latest)
+            return
+        }
         scan()
         engine.connect(p.endpoint)
         timeout=scope.launch { delay(20000); if(!current.connected) { ending=L("Bağlanılamadı","Couldn’t connect"); warn(R.string.connection_failed); reset() } }
@@ -219,6 +280,18 @@ class TransferRepository(val app:Androp) {
     /** Karşı taraf kabloyu onayladı; o sırada kablosuz da denenmiş olabilir. */
     fun adopt(p:Peer) { if(current.stage==Stage.Lost && !current.connected && current.peer?.id==p.id) current=current.copy(peer=p) }
     fun allow(p:Peer,inbound:Boolean):Boolean {
+        if(inbound && current.stage==Stage.Pick && !current.connected && current.peer?.id==p.id &&
+            p.endpoint!=CABLE && !group.active && permitted && config.enabled && first?.receives(config.id,p.id)==true) {
+            stopFirst()
+            timeout?.cancel()
+            engine.yieldTo(p.endpoint)
+            gated=false
+            current=State(peer=p,incoming=true)
+            scan()
+            val remaining=(connecting?.deadline ?: SystemClock.elapsedRealtime())-SystemClock.elapsedRealtime()
+            timeout=scope.launch { delay(remaining.coerceIn(1L,8000L)); if(!current.connected) lost(p.endpoint) }
+            return true
+        }
         // Kabloyu takan zaten bu ekranı açmıştır; dosya yine ayrıca onaylanır.
         if(p.endpoint==CABLE && inbound && (current.stage==Stage.Home && current.peer==null || current.stage==Stage.Done && current.peer?.endpoint==CABLE) && !group.active) {
             if(current.stage==Stage.Done) reset()
@@ -228,6 +301,7 @@ class TransferRepository(val app:Androp) {
             return true
         }
         if(current.stage==Stage.Home && inbound && current.peer==null && !group.active && (permitted && config.enabled || app.standby && config.admits(p.id))) {
+            if(p.endpoint!=CABLE && engine.loop==null) connecting=FirstConnection(SystemClock.elapsedRealtime())
             gated=!(permitted && config.enabled) && config.back!=BACK_ALL
             current=State(peer=p,incoming=true)
             scan()
@@ -270,6 +344,7 @@ class TransferRepository(val app:Androp) {
     }
     internal fun radioLost(id:String,why:String="Nearby bağlantıyı kapattı") {
         if(line?.wire!=null || switching && !current.connected || id!=current.peer?.endpoint) return
+        if(first!=null) return connectionFailed(id,why)
         if(net>0) fallback("pazarlık kesildi")
         else lost(id,why)
     }
@@ -306,6 +381,9 @@ class TransferRepository(val app:Androp) {
     }
     fun connected(id:String) {
         if(id!=current.peer?.endpoint || current.connected) return
+        connecting?.let { meter?.connection(SystemClock.elapsedRealtime()-it.start,it.attempts.coerceAtLeast(1),it.error) }
+        connecting=null
+        stopFirst()
         timeout?.cancel()
         retry?.cancel()
         current=current.copy(connected=true)
@@ -984,6 +1062,7 @@ class TransferRepository(val app:Androp) {
         pack=emptyList()
         for(row in rows) {
             saved.add(row.id)
+            sessionBytes+=row.size
             offset+=row.size
             index++
         }
@@ -1064,6 +1143,7 @@ class TransferRepository(val app:Androp) {
         active=null
         incomingId=null
         if(current.incoming) remaining-=size
+        sessionBytes+=size
         offset+=size
         position+=size
         if(endPart) { part++; position=0 }
@@ -1100,7 +1180,7 @@ class TransferRepository(val app:Androp) {
         if(current.incoming && last!=null) scope.launch { delay(4000); if(line===last) closeLine() } else closeLine()
         breaks=0
         awake.free()
-        current=current.copy(stage=Stage.Done,bytes=current.total,seconds=((SystemClock.elapsedRealtime()-start)/1000).coerceAtLeast(1))
+        current=current.copy(stage=Stage.Done,sessionBytes=sessionBytes,bytes=current.total,seconds=((SystemClock.elapsedRealtime()-start)/1000).coerceAtLeast(1))
         runCatching { meter?.note(if(calm) "sakin kip" else "hızlı kip"); meter?.finish() }
         meter=newMeter()
         haptic.play("done")
@@ -1125,6 +1205,8 @@ class TransferRepository(val app:Androp) {
         modern=false
         late=false
         if(current.incoming && current.stage==Stage.Active) flushLater()
+        // Alıcıda hiç kurulmamış bağlantı: gönderen kendisi yeniden dener, burada uyarı gösterilmez.
+        if(current.stage==Stage.Home && current.incoming && !current.connected && id!=CABLE) { unborn=true; reset(); unborn=false; return }
         if(current.stage !in listOf(Stage.Active,Stage.Lost)) { ending=L("Bağlanılamadı","Couldn’t connect"); warn(if(current.stage==Stage.Pick && !current.connected) R.string.connection_failed else R.string.disconnected); reset(); return }
         engine.fragments.clear()
         sending?.cancel()
@@ -1182,6 +1264,9 @@ class TransferRepository(val app:Androp) {
         scan()
     }
     fun reset(keep:Boolean=false,hold:Boolean=false) {
+        stopFirst()
+        connecting=null
+        sessionBytes=0
         if(!hold) {
             closeLine()
             pending.clear()
@@ -1216,7 +1301,7 @@ class TransferRepository(val app:Androp) {
         block=BLOCK
         gated=false; proofNeeded=false
         val id=current.peer?.endpoint
-        if(engine.loop==null && near.state.value.met) near.dismiss()
+        if(engine.loop==null && near.state.value.met && !unborn) near.dismiss()
         val old=disk
         disk=Disk()
         if(!keep) old.discard=true

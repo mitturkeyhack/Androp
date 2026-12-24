@@ -51,7 +51,7 @@ data class State(
     /** Yer bittiği için beklemede. */
     val full:Boolean=false,
     /** Karşı cihaz, güvenilen cihaz olduğunu kanıtladı. */
-    val verified:Boolean=false
+    val verified:Boolean=false, val sessionBytes:Long?=null
 ) {
     val total get()=items.sumOf { it.size }
     val progress get()=if(stage==Stage.Done) 1f else (bytes.toFloat()/total.coerceAtLeast(1)).coerceIn(0f,1f)

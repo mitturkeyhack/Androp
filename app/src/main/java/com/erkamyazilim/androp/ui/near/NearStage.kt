@@ -23,6 +23,10 @@ import kotlinx.coroutines.delay
     // Yaklaşırken ekran yavaşça suya döner; uzaklaşınca kendiliğinden geri açılır.
     val target=if(mine) 1f else if(calm && !now.met) ((now.level-.4f)/.45f).coerceIn(0f,1f) else 0f
     val veil by animateFloatAsState(target,tween(if(target==0f) 420 else 260),label="yakın")
+    val looking=s.peer==null && s.stage==Stage.Home && (now.met || calm && now.level>.4f)
+    LaunchedEffect(looking,now.id) {
+        if(looking && repo.engine.loop==null) repo.near.find(now.id)
+    }
     if(veil<.01f) return
     if(!mine) { Box(Modifier.fillMaxSize().alpha(veil)) { Girdap(GirdapFaz.Yaklasiyor,now.level,0f,false,0,Modifier.fillMaxSize(),repo.haptic::beat) }; return }
     val p=s.peer ?: s.peers.firstOrNull { it.id==now.id }

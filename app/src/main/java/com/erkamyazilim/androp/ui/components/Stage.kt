@@ -49,7 +49,7 @@ fun lasted(sec:Long)=if(sec<60) L("$sec sn","$sec sec") else if(sec<3600) L("${s
 fun left(s:State)=if(s.speed<1) "" else lasted(((s.total-s.bytes).coerceAtLeast(0)/s.speed).toLong()+1)
 /** Sırası gelen dosya. */
 fun State.now():Item? { var at=0L; for(i in items) { at+=i.size; if(bytes<at) return i }; return items.lastOrNull() }
-fun result(s:State)=listOf(L("Taşınan","Moved") to L("${s.items.size} öğe · ","${s.items.size} item${if(s.items.size==1) "" else "s"} · ")+mb(s.total),L("Süre","Time") to lasted(s.seconds),L("Ortalama hız","Average speed") to mb(s.total/s.seconds.coerceAtLeast(1))+L("/sn","/s"))+
+fun result(s:State)=listOf(L("Taşınan","Moved") to L("${s.items.size} öğe · ","${s.items.size} item${if(s.items.size==1) "" else "s"} · ")+mb(s.total),L("Süre","Time") to lasted(s.seconds),L("Ortalama hız","Average speed") to mb((s.sessionBytes ?: s.total)/s.seconds.coerceAtLeast(1))+L("/sn","/s"))+
     if(s.skipped.isEmpty()) emptyList() else listOf(L("Zaten vardı","Already there") to L("${s.skipped.size} öğe atlandı","${s.skipped.size} skipped"))
 /** Sahnenin üstünde duran düğme; arkasındaki animasyon yazıya karışmaz. */
 @Composable fun StageButton(text:String,modifier:Modifier=Modifier,primary:Boolean=true,enabled:Boolean=true,click:()->Unit) {

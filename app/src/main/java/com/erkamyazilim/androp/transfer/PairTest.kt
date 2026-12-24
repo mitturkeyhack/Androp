@@ -51,7 +51,12 @@ internal suspend fun Androp.pairTest(mode:String) {
         // İkinci tur küçük dosya: hat beklenmeden Nearby'den gider.
         val big=File(dir,"buyuk.bin"); withContext(Dispatchers.IO) { val r=java.util.Random(); val b=ByteArray(1 shl 20); big.outputStream().use { o -> repeat(if(round==1) 5 else 60) { r.nextBytes(b); o.write(b) } } }
         repo.shared.value=listOf(Item("buyuk$round.bin",big.length(),"file",sources=listOf(Uri.fromFile(big).toString())))
-        val t=SystemClock.elapsedRealtime(); repo.choose(peer)
+        val t=SystemClock.elapsedRealtime()
+        // Üçüncü tur: elde bayat adres varken seçilir; ilk istek tutmaz, uygulama kendisi toparlamalı.
+        val aim=if(round==2) peer.copy(endpoint="ZZZZ").also { repo.found(it); say("bayat adres verildi") } else peer
+        repo.choose(aim)
+        val met=withTimeoutOrNull(30000) { repo.state.first { it.connected || it.stage==Stage.Home }.connected }
+        say("BAĞLANMA ${if(met==true) "oldu" else "OLMADI"} ${SystemClock.elapsedRealtime()-t} ms")
         val ok=withTimeoutOrNull(240000) { repo.state.first { it.stage==Stage.Done || it.stage==Stage.Home && SystemClock.elapsedRealtime()-t>3000 }.stage }
         say("TUR $round ${if(ok==Stage.Done) "GEÇTİ" else "KALDI $ok ${repo.current.stage}"} ${SystemClock.elapsedRealtime()-t} ms")
         if(ok==Stage.Done) round++ else fails++
