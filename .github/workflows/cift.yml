@@ -6,7 +6,7 @@ permissions: { contents: write }
 jobs:
   test:
     runs-on: ubuntu-latest
-    strategy: { fail-fast: false, matrix: { t: [ag, direct, eski] } }
+    strategy: { fail-fast: false, matrix: { t: [ag, direct, karma1, karma2] } }
     timeout-minutes: 55
     steps:
       - uses: actions/checkout@v4
@@ -14,6 +14,9 @@ jobs:
         with: { distribution: temurin, java-version: '17' }
       - uses: gradle/actions/setup-gradle@v4
       - run: ./gradlew --no-daemon assembleDebug -PversionCode=27 -PversionName=2.2.0-deneme7
+      - if: startsWith(matrix.t, 'karma')
+        run: |
+          git fetch -q --depth 1 origin codex/v21test && git worktree add ../eski FETCH_HEAD && (cd ../eski && ./gradlew --no-daemon assembleDebug) && cp ../eski/app/build/outputs/apk/debug/app-debug.apk eski.apk
       - run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm

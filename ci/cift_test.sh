@@ -8,7 +8,8 @@ A=emulator-5554; B=emulator-5556
 for n in 1 2; do emulator -avd c$n -port $((5552+2*n)) -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -memory 3072 -cores 2 -partition-size 6000 > $OUT/emu$n.txt 2>&1 & sleep 20; done
 for d in $A $B; do timeout 240 adb -s $d wait-for-device || { echo "AÇILMADI $d" >> $OUT/steps.txt; tail -20 $OUT/emu*.txt >> $OUT/steps.txt; exit 1; }; for i in $(seq 100); do [ "$(adb -s $d shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ] && break; sleep 4; done; done; sleep 110
 for d in $A $B; do
-  adb -s $d install -r -g $APK 2>&1 | tail -1 >> $OUT/steps.txt
+  Q=$APK; { [ "$T" = -karma1 ] && [ $d = $B ]; } || { [ "$T" = -karma2 ] && [ $d = $A ]; } && Q=eski.apk
+  adb -s $d install -r -g $Q 2>&1 | tail -1 >> $OUT/steps.txt
   adb -s $d shell settings put global window_animation_scale 0; adb -s $d shell svc wifi enable; adb -s $d shell svc bluetooth enable; adb -s $d shell cmd location set-location-enabled true
   echo "$d gms=$(adb -s $d shell dumpsys package com.google.android.gms | grep -m1 versionName | tr -d ' \r') direct=$(adb -s $d shell pm list features | grep -c wifi.direct) bt=$(adb -s $d shell settings get global bluetooth_on | tr -d '\r') ip=$(adb -s $d shell ip -4 addr show wlan0 | grep -o 'inet [0-9.]*')" >> $OUT/steps.txt
   adb -s $d shell logcat -G 8M; adb -s $d logcat -c
