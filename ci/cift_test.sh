@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # İki emülatör, gerçek Nearby + Wi-Fi Direct.
-set -u; APK=$1; PKG=com.erkamyazilim.androp; OUT=ci-out; mkdir -p $OUT; S=$ANDROID_HOME; export PATH=$S/emulator:$S/platform-tools:$S/cmdline-tools/latest/bin:$PATH
+set -u; APK=$1; T=${2:-}; PKG=com.erkamyazilim.androp; OUT=ci-out; mkdir -p $OUT; S=$ANDROID_HOME; export PATH=$S/emulator:$S/platform-tools:$S/cmdline-tools/latest/bin:$PATH
 export ANDROID_AVD_HOME=$HOME/.android/avd; mkdir -p $ANDROID_AVD_HOME
 emulator -version | head -2 > $OUT/steps.txt; IMG="system-images;android-36;google_apis;x86_64"
 for n in 1 2; do echo no | avdmanager create avd -f -n c$n -k "$IMG" -d pixel_6 2>&1 | tail -2 >> $OUT/steps.txt; done
@@ -16,13 +16,14 @@ done
 go(){ adb -s $1 shell am start -n $PKG/.MainActivity --es androp_demo $2 >/dev/null 2>&1; }
 son(){ for i in $(seq $3); do adb -s $1 logcat -d -s CIFT:I | grep -q "$2 BİTTİ" && return; sleep 5; done; echo "SÜRE BİTTİ $2" >> $OUT/steps.txt; }
 yaz(){ for d in $A $B; do echo "-- $1 $d" >> $OUT/steps.txt; adb -s $d logcat -d -v time -s CIFT:I | grep CIFT | sed 's/I\/CIFT[^:]*: //' >> $OUT/steps.txt; adb -s $d logcat -d -v time > $OUT/log-$1-$d.txt; adb -s $d shell dumpsys notification --noredact > $OUT/bildirim-$1-$d.txt; done; }
-go $A pair-p2p-own; sleep 3; go $B pair-p2p-join; son $A pair-p2p-own 60; yaz p2p
-for d in $A $B; do adb -s $d shell am force-stop $PKG; adb -s $d logcat -c; done
-go $B pair-take; sleep 8; go $A pair-send
+if [ "$T" = p2p ]; then go $B pair-p2p-join; sleep 4; go $A pair-p2p-own; son $B pair-p2p-join 60; yaz p2p; exit 0; fi
+go $B pair-take$T; sleep 8; go $A pair-send$T
 # Her turda, aktarım başlar başlamaz gönderen ve alan uygulamadan çıkıp geri döner.
 ( for r in 0 1 2 3; do for i in $(seq 200); do adb -s $A logcat -d -s CIFT:I | grep -q "tur $r" && break; sleep 3; done
   for i in $(seq 200); do adb -s $A logcat -d -s CIFT:I | sed -n "/tur $r/,\$p" | grep -q "durum Active" && break; sleep 1; done
+  # Zorlama: ortak ağda 2. ve 3. turda Wi-Fi aktarımın ortasında kapanıp açılır.
+  if [ -z "$T" ] && [ $r -ge 2 ]; then sleep 8; echo "Wi-Fi kesildi tur $r" >> $OUT/steps.txt; adb -s $B shell svc wifi disable; sleep 6; adb -s $B shell svc wifi enable; continue; fi
   for d in $A $B $A; do sleep 3; adb -s $d shell input keyevent KEYCODE_HOME; sleep 4; adb -s $d shell am start -n $PKG/.MainActivity >/dev/null 2>&1; done; done ) & H=$!
-son $A pair-send 200; kill $H; yaz nearby
+son $A pair-send$T 260; kill $H; yaz nearby
 for d in $A $B; do adb -s $d exec-out screencap -p > $OUT/$d.png; done
 grep -hE "FATAL EXCEPTION|ANR in $PKG" -A12 $OUT/log-*.txt | head -60 >> $OUT/steps.txt; exit 0

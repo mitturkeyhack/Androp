@@ -36,10 +36,11 @@ internal suspend fun Androp.pairTest(mode:String) {
         }
         say("BİTTİ"); return
     }
-    data.change { it.copy(started=true,visible=Long.MAX_VALUE,name=if(mode=="pair-send") "Gonderen" else "Alan") }
+    OwnLine.lan=!mode.endsWith("direct")
+    data.change { it.copy(started=true,visible=Long.MAX_VALUE,ownLine=!mode.endsWith("eski"),name=if(mode.startsWith("pair-send")) "Gonderen" else "Alan") }
     repo.permitted=true; repo.scan()
     scope.launch { repo.state.map { it.stage to it.connected }.distinctUntilChanged().collect { say("durum ${it.first} bağlı=${it.second} güvende=${repo.current.safe/1000000} MB hız=${(repo.current.speed/1e6).toInt()} yol=${repo.meter?.where()}") } }
-    if(mode=="pair-take") {
+    if(mode.startsWith("pair-take")) {
         repo.state.collect { if(it.stage==Stage.Offer) repo.accept(false); if(it.stage==Stage.Done) { say("ALINDI ${it.total/1000000} MB ${it.seconds} sn"); delay(6000); repo.reset() } }
     }
     val big=File(dir,"buyuk.bin"); withContext(Dispatchers.IO) { val r=java.util.Random(7); val b=ByteArray(1 shl 20); big.outputStream().use { o -> repeat(60) { r.nextBytes(b); o.write(b) } } }

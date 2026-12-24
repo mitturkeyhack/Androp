@@ -70,7 +70,7 @@ suspend fun Androp.selfTest():String {
     }
     step("hat iptali") {
         a.engine.loopLine=true; b.engine.loopLine=true
-        join(listOf(withContext(Dispatchers.IO) { make("s-iptal-${uuid()}.bin",1000000) }))
+        join(listOf(withContext(Dispatchers.IO) { make("s-iptal-${uuid()}.bin",25000000) }))
         wait("teklif") { b.current.stage==Stage.Offer }
         val x=checkNotNull(a.line?.wire); val y=checkNotNull(b.line?.wire)
         a.cancel()
@@ -81,7 +81,7 @@ suspend fun Androp.selfTest():String {
     }
     step("hat kurulamadı, Nearby") {
         a.engine.loopLine=false; b.engine.loopLine=false
-        val row=withContext(Dispatchers.IO) { make("s-yedek-${uuid()}.bin",5000000) }
+        val row=withContext(Dispatchers.IO) { make("s-yedek-${uuid()}.bin",25000000) }
         join(listOf(row))
         wait("teklif") { b.current.stage==Stage.Offer }
         check(a.line==null && b.line==null && a.calm && b.calm)

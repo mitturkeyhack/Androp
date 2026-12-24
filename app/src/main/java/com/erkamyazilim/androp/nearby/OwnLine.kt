@@ -124,7 +124,7 @@ internal class OwnLine(private val repo:TransferRepository) {
         if(loop) return@runCatching listOf(Lan("127.0.0.1",8))
         val cm=repo.app.getSystemService(ConnectivityManager::class.java)!!
         val known=cm.allNetworks.flatMap { cm.getLinkProperties(it)?.linkAddresses.orEmpty() }.map { it.address }
-        NetworkInterface.getNetworkInterfaces().toList().filter { it.isUp && NAMES.any(it.name::startsWith) }
+        NetworkInterface.getNetworkInterfaces().toList().filter { it.isUp && NAMES.any(it.name::startsWith) && (lan || it.name.startsWith("p2p")) }
             .flatMap { it.interfaceAddresses }.filter { it.address is Inet4Address && it.address.isSiteLocalAddress }
             .map { Lan(it.address.hostAddress!!,it.networkPrefixLength.toInt(),it.address !in known) }.take(12)
     }.getOrDefault(emptyList()) }
@@ -282,6 +282,8 @@ internal class OwnLine(private val repo:TransferRepository) {
         private const val DONE=9
         private const val STAY=1
         private val NAMES=listOf("wlan","swlan","ap","softap","p2p")
+        /** Yalnızca denetimde kapatılır: ortak ağ yokmuş gibi davranılır. */
+        var lan=true
         fun direct(app:Androp):Direct=P2p(app)
     }
 }

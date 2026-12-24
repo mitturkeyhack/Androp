@@ -6,6 +6,7 @@ permissions: { contents: write }
 jobs:
   test:
     runs-on: ubuntu-latest
+    strategy: { fail-fast: false, matrix: { t: [ag, direct, eski] } }
     timeout-minutes: 55
     steps:
       - uses: actions/checkout@v4
@@ -18,8 +19,8 @@ jobs:
           sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
           yes | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager --licenses >/dev/null || true
           $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager "emulator" "platform-tools" "system-images;android-36;google_apis;x86_64" | tail -2
-      - run: timeout 2400 bash ci/cift_test.sh app/build/outputs/apk/debug/app-debug.apk
+      - run: timeout 2400 bash ci/cift_test.sh app/build/outputs/apk/debug/app-debug.apk ${{ matrix.t == 'ag' && '' || format('-{0}', matrix.t) }}
       - if: always()
         env: { GH_TOKEN: '${{ secrets.GITHUB_TOKEN }}' }
         run: |
-          mkdir -p ci-out; (cd ci-out && zip -qr ../s.zip .); gh release create "cift-${{ github.run_number }}" --prerelease --title "Çift emülatör #${{ github.run_number }}" --notes test s.zip
+          mkdir -p ci-out; (cd ci-out && zip -qr ../s.zip .); gh release create "cift-${{ github.run_number }}-${{ matrix.t }}" --prerelease --title "Çift emülatör #${{ github.run_number }}" --notes test s.zip
