@@ -52,12 +52,12 @@ if git log -1 --format=%B | grep -q '\[motor-hızlı\]'; then
   adb shell am start -n $PKG/.MainActivity --es androp_demo self >/dev/null 2>&1
   for n in $(seq 160); do sleep 5; adb shell cat $F 2>/dev/null | grep -q BİTTİ && break; done
   echo "SÜRE $(( $(date +%s)-b )) sn" >> "$OUT/steps.txt";  adb shell dumpsys notification --noredact > "$OUT/bildirim.txt"; adb shell cat $F | tr -d '\r' | sed 's/^/MOTOR /' >> "$OUT/steps.txt"; 
-  # Ekran dönünce seçim durmalı.
-  secili(){ adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1; adb shell cat /sdcard/ui.xml | grep -oE 'text="[^"]*[0-9][^"]* · [^"]*B"' | head -1; }
-  adb shell settings put system accelerometer_rotation 0; adb shell am start -n $PKG/.MainActivity --es androp_demo pick >/dev/null 2>&1; sleep 12
-  adb shell input tap $((W/2)) $((H/2)); sleep 3; x=$(secili); adb exec-out screencap -p > "$OUT/secim1.png"
-  adb shell settings put system user_rotation 1; sleep 8; y=$(secili); adb exec-out screencap -p > "$OUT/secim2.png"; adb shell settings put system user_rotation 0
-  [ -n "$x" ] && [ "$x" = "$y" ] && echo "GEÇTİ dönünce seçim durdu: $x" >> "$OUT/steps.txt" || echo "KALDI dönünce seçim: '$x' -> '$y'" >> "$OUT/steps.txt"
+  # Ekran dönünce pencere yeniden kurulmamalı: seçimler ve yazılanlar böyle durur.
+  adb shell settings put system accelerometer_rotation 0; adb shell am start -n $PKG/.MainActivity >/dev/null 2>&1; sleep 5; adb logcat -b events -c
+  x=$(adb shell dumpsys window displays | grep -o "cur=[0-9]*x[0-9]*" | head -1); adb exec-out screencap -p > "$OUT/don1.png"
+  adb shell settings put system user_rotation 1; sleep 8; y=$(adb shell dumpsys window displays | grep -o "cur=[0-9]*x[0-9]*" | head -1); adb exec-out screencap -p > "$OUT/don2.png"
+  k=$(adb logcat -d -b events | grep -E "relaunch" | grep -c "$PKG"); adb shell settings put system user_rotation 0
+  [ "$x" != "$y" ] && [ "$k" = 0 ] && echo "GEÇTİ dönme: $x -> $y, pencere korundu" >> "$OUT/steps.txt" || echo "KALDI dönme: $x -> $y, yeniden kurulma=$k" >> "$OUT/steps.txt"
   adb logcat -d -v time > "$OUT/logcat.txt"; exit 0
 fi
 # Kıyas: commit iletisinde [kıyas] varsa eski ve yeni sürümün aktarım motoru aynı makinede sırayla ölçülür.

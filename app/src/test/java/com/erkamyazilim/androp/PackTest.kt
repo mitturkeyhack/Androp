@@ -12,6 +12,11 @@ class PackTest {
         assertEquals("a".repeat(96)+".txt",partName("a".repeat(120)+".txt"))
         for(name in listOf("",".","..","alt/..","   ")) assertTrue(runCatching { partName(name) }.isFailure)
     }
+    @Test fun sameNames() {
+        fun at(name:String,folder:String="")=row.copy(name=name,folder=folder)
+        assertEquals(setOf(0,2,3,5),twins(listOf(at("a.jpg","Okul"),at("a.jpg"),at("A.JPG","Okul"),at("x:y"),at("b.jpg","Okul"),at("x_y"))))
+        assertTrue(twins(listOf(at("a"),at("b"))).isEmpty())
+    }
     @Test fun limits() {
         val rows=List(300) { row.copy(id="$it") }
         assertEquals(8,packRows(rows,0,MAX_BLOCK).size)

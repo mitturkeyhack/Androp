@@ -32,6 +32,16 @@ class LanRaceTest {
             }
         } finally { resume.countDown(); seeker.close() }
     }
+    @Test fun closedAtOnce() {
+        // Açılır açılmaz kapanan dinleyici uygulamayı çökertmesin.
+        val old=Thread.getDefaultUncaughtExceptionHandler(); val seen=CopyOnWriteArrayList<Throwable>()
+        Thread.setDefaultUncaughtExceptionHandler { _,e -> seen+=e }
+        try {
+            repeat(60) { LanHost({ LanFace("tel00001","Tel",0,"phone") },{ Peer("Tel|0|tel00001","") },0,{},{},{ _,_ -> }).close() }
+            Thread.sleep(300)
+        } finally { Thread.setDefaultUncaughtExceptionHandler(old) }
+        assertTrue(seen.toString(),seen.isEmpty())
+    }
     @Test fun rejoin() {
         val joined=mutableSetOf<String>(); val now=setOf("wifi")
         joined.renew(now) { error("yok") }

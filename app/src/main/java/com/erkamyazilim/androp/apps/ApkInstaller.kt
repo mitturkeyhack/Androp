@@ -45,6 +45,10 @@ fun Context.createPart(part:String,folder:String=""):String {
 fun folderPath(folder:String)=folder.split('/','\\').map { it.replace(Regex("[^\\p{L}\\p{N}._ ()-]"),"_").trim().trimStart('.').trimEnd('.',' ').take(80) }
     .filter { it.isNotEmpty() }.take(10).joinToString("/")
 
+/** Aynı klasörde aynı adı alacak satırlar; depolama büyük/küçük harf ayırmaz. */
+internal fun twins(rows:List<Item>):Set<Int> =rows.indices.groupBy { "${folderPath(rows[it].folder)}/${partName(rows[it].name)}".lowercase(java.util.Locale.ROOT) }
+    .values.filter { it.size>1 }.flatten().toSet()
+
 /** Dosyaya özgün tarihini geri verir; galeride doğru günde görünsün. */
 fun Context.stamp(path:String,time:Long,scan:(String)->Unit={ MediaScannerConnection.scanFile(this,arrayOf(it),null,null) }) {
     if(time !in 1..System.currentTimeMillis()+86_400_000) return

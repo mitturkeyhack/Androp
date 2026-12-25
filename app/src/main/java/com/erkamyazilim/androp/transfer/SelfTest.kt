@@ -443,6 +443,8 @@ suspend fun Androp.selfTest():String {
         times.joinToString(", ")
     }
     step("vazgeçip baştan gönderme") {
+        // Önceki adımların dosyaları emülatörün diskini doldurmasın.
+        withContext(Dispatchers.IO) { dir.listFiles()?.forEach { it.delete() }; data.history.value.filter { it.direction=="received" && it.item.name.startsWith("s-") }.flatMap { it.paths }.forEach { erase(it) } }
         a.engine.loopLine=true; b.engine.loopLine=true
         val row=withContext(Dispatchers.IO) { make("s-vazgec-${uuid()}.bin",90_000_000) }
         join(listOf(row)); wait("teklif") { b.current.stage==Stage.Offer }; b.accept(false)
@@ -458,8 +460,6 @@ suspend fun Androp.selfTest():String {
         "ilk istekte $from bayttan sürdü"
     }
     step("yer bitmesi") {
-        // Önceki adımların dosyaları emülatörün diskini doldurmasın.
-        withContext(Dispatchers.IO) { dir.listFiles()?.forEach { it.delete() }; data.history.value.filter { it.direction=="received" && it.item.name.startsWith("s-") }.flatMap { it.paths }.forEach { erase(it) } }
         val row=withContext(Dispatchers.IO) { make("s-dolu.bin",80_000_000) }
         join(listOf(row)); wait("teklif") { b.current.stage==Stage.Offer }; b.accept(false)
         wait("ilerleme") { b.current.safe>8_000_000 }; b.room={ 0 }

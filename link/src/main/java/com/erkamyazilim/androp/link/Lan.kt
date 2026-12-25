@@ -103,7 +103,7 @@ class LanHost(private val me:()->LanFace,private val peer:()->Peer,private val p
     private val joined=mutableSetOf<String>()
     private val known=linkedMapOf<String,SocketAddress>()
     private val greetings=Semaphore(8)
-    private val udp=MulticastSocket(null as SocketAddress?).apply { reuseAddress=true; bind(InetSocketAddress(this@LanHost.port)) }
+    private val udp=MulticastSocket(null as SocketAddress?).apply { reuseAddress=true; soTimeout=3000; bind(InetSocketAddress(this@LanHost.port)) }
     init {
         join()
         thread(isDaemon=true,name="ağ-ses") { listen() }
@@ -114,7 +114,7 @@ class LanHost(private val me:()->LanFace,private val peer:()->Peer,private val p
         joined.renew(faces.keys) { udp.joinGroup(InetSocketAddress(Lan.GROUP,port),faces.getValue(it)) }
     }
     private fun listen() {
-        val b=ByteArray(1500); udp.soTimeout=3000
+        val b=ByteArray(1500)
         while(open) try {
             val d=DatagramPacket(b,b.size); udp.receive(d)
             val q=LanPacket.read(b,d.length) ?: continue

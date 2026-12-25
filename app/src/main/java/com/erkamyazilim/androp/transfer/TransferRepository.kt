@@ -1122,10 +1122,12 @@ class TransferRepository(val app:Androp) {
             val temp=arrayOfNulls<String>(rows.size)
             val out=arrayOfNulls<String>(rows.size)
             val scans=arrayOfNulls<String>(rows.size)
+            // Aynı klasöre aynı adla düşecekler birbirinin üstüne yazılmasın diye koşut değil, tek tek yayımlanır.
+            var twins=emptySet<Int>()
             fun finish(i:Int):String {
                 val row=rows[i]
                 val path=temp[i]!!
-                val target=if(sdk>=29) app.publishPart(path,row.time) { scans[i]=it }
+                val target=if(sdk>=29 && i !in twins) app.publishPart(path,row.time) { scans[i]=it }
                     else app.publish(path,row.name,row.folder,row.time)
                 out[i]=target
                 temp[i]=null
@@ -1136,6 +1138,7 @@ class TransferRepository(val app:Androp) {
                     for((i,row) in rows.withIndex()) {
                         check(bytes.blockSha(starts[i],row.size.toInt())==row.sha256)
                     }
+                    twins=twins(rows)
                 }
                 for(batch in rows.indices.chunked(4)) {
                     mark(1)
@@ -1143,7 +1146,7 @@ class TransferRepository(val app:Androp) {
                     whenRoom(d,starts[batch.last()+1]-starts[batch.first()]) {
                         coroutineScope {
                             batch.map { i -> async(Dispatchers.IO) {
-                                val path=temp[i] ?: (if(sdk>=29) app.createPart(rows[i].name,rows[i].folder) else app.createPart(uuid()+".part")).also { temp[i]=it }
+                                val path=temp[i] ?: (if(sdk>=29 && i !in twins) app.createPart(rows[i].name,rows[i].folder) else app.createPart(uuid()+".part")).also { temp[i]=it }
                                 app.contentResolver.openFileDescriptor(Uri.parse(path),"rwt")!!.let { fd ->
                                     android.os.ParcelFileDescriptor.AutoCloseOutputStream(fd).use { out ->
                                         beforeWrite?.invoke()
@@ -1158,7 +1161,7 @@ class TransferRepository(val app:Androp) {
                     // Android 10 öncesinde aynı adlı dosyalar çakışmasın diye tek tek yayımlanır.
                     if(sdk>=29) coroutineScope {
                         check(d===disk)
-                        batch.map { i -> async(Dispatchers.IO) { runCatching { finish(i) } } }.awaitAll()
+                        batch.filter { it !in twins }.map { i -> async(Dispatchers.IO) { runCatching { finish(i) } } }.awaitAll()
                     }
                     // Kopmada tamamlananlar listenin başında kalsın.
                     for(i in batch) {
@@ -1466,7 +1469,6 @@ fun TransferRepository.demo(mode:String) {
             }
             return@launch
         }
-        if(mode=="pick") { state.value=State(Stage.Pick,peer,connected=true); demoTab.send(0); return@launch }
         if(mode.startsWith("search")) {
             val peers=listOf("Sadullah","SM-X520","Redmi Note 8","Huawei Y7","Galaxy A35","Sadullah'ın Galaxy Tab S10 FE").mapIndexed { i,name -> Peer("demo$i",name,i,"demo$i") }
             state.value=when(mode) {
