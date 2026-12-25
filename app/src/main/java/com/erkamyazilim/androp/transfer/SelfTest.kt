@@ -260,6 +260,24 @@ suspend fun Androp.selfTest():String {
         check(rows.all { same(it.name) })
         "$ms ms"
     }
+    step("aynı adlı küçükler") {
+        // Aynı pakette ve sonraki gönderimde aynı ad: hiçbiri ötekinin üstüne yazılmaz, geçici adla kalmaz.
+        val id=uuid(); val paths=mutableListOf<String>(); val shas=mutableListOf<String>()
+        repeat(2) { n ->
+            val rows=withContext(Dispatchers.IO) { (0 until 5).map { make("s-es-$n-$it.bin",3000+it).copy(name="es-$id.bin",folder="Okul") } }
+            shas+=withContext(Dispatchers.IO) { rows.map { input(it.sources.single()).use(::sha) } }
+            join(rows); wait("teklif") { b.current.stage==Stage.Offer }
+            b.accept(false)
+            wait("bitiş") { a.current.stage==Stage.Done && b.current.stage==Stage.Done }
+            paths+=data.history.value.filter { it.direction=="received" && it.item.name=="es-$id.bin" }.map { it.paths.single() }.filter { it !in paths }
+        }
+        withContext(Dispatchers.IO) {
+            check(paths.size==10 && paths.map { input(it).use(::sha) }.sorted()==shas.sorted())
+            val names=paths.mapNotNull { p -> if(sdk<29) null else contentResolver.query(Uri.parse(p),arrayOf("_data","is_pending"),null,null,null)!!.use { it.moveToFirst(); check(it.getInt(1)==0); it.getString(0) } }
+            check(names.toSet().size==names.size && names.none { ".pending" in it } && names.all { "/Androp/Okul/" in it }) { names.toString() }
+        }
+        "10 ayrı dosya"
+    }
     step("hashInfo partileri") {
         join(repeatRows)
         wait("teklif") { b.current.stage==Stage.Offer }
@@ -425,6 +443,8 @@ suspend fun Androp.selfTest():String {
         times.joinToString(", ")
     }
     step("vazgeçip baştan gönderme") {
+        // Önceki adımların dosyaları emülatörün diskini doldurmasın.
+        withContext(Dispatchers.IO) { dir.listFiles()?.forEach { it.delete() }; data.history.value.filter { it.direction=="received" && it.item.name.startsWith("s-") }.flatMap { it.paths }.forEach { erase(it) } }
         a.engine.loopLine=true; b.engine.loopLine=true
         val row=withContext(Dispatchers.IO) { make("s-vazgec-${uuid()}.bin",90_000_000) }
         join(listOf(row)); wait("teklif") { b.current.stage==Stage.Offer }; b.accept(false)
@@ -440,8 +460,6 @@ suspend fun Androp.selfTest():String {
         "ilk istekte $from bayttan sürdü"
     }
     step("yer bitmesi") {
-        // Önceki adımların dosyaları emülatörün diskini doldurmasın.
-        withContext(Dispatchers.IO) { dir.listFiles()?.forEach { it.delete() }; data.history.value.filter { it.direction=="received" && it.item.name.startsWith("s-") }.flatMap { it.paths }.forEach { erase(it) } }
         val row=withContext(Dispatchers.IO) { make("s-dolu.bin",80_000_000) }
         join(listOf(row)); wait("teklif") { b.current.stage==Stage.Offer }; b.accept(false)
         wait("ilerleme") { b.current.safe>8_000_000 }; b.room={ 0 }
