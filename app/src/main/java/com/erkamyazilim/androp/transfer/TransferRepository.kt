@@ -1105,10 +1105,32 @@ class TransferRepository(val app:Androp) {
         val peer=current.peer!!.name
         writes.add {
             if(d!==disk) return@add
+            val measure="deneme" in BuildConfig.VERSION_NAME
+            val start=if(measure) SystemClock.elapsedRealtime() else 0L
+            var last=start
+            val times=LongArray(4) // özet, yazma, yayımlama, indeks
+            var phase=0
+            fun mark(next:Int) {
+                if(!measure) return
+                val now=SystemClock.elapsedRealtime()
+                times[phase]+=now-last
+                last=now
+                phase=next
+            }
             val records=mutableListOf<Record>()
             val starts=rows.runningFold(0) { pos,row -> pos+row.size.toInt() }
             val temp=arrayOfNulls<String>(rows.size)
             val out=arrayOfNulls<String>(rows.size)
+            val scans=arrayOfNulls<String>(rows.size)
+            fun finish(i:Int):String {
+                val row=rows[i]
+                val path=temp[i]!!
+                val target=if(sdk>=29) app.publishPart(path,row.time) { scans[i]=it }
+                    else app.publish(path,row.name,row.folder,row.time)
+                out[i]=target
+                temp[i]=null
+                return target
+            }
             val result=runCatching {
                 withContext(Dispatchers.IO) {
                     for((i,row) in rows.withIndex()) {
@@ -1116,11 +1138,12 @@ class TransferRepository(val app:Androp) {
                     }
                 }
                 for(batch in rows.indices.chunked(4)) {
+                    mark(1)
                     check(d===disk)
                     whenRoom(d,starts[batch.last()+1]-starts[batch.first()]) {
                         coroutineScope {
                             batch.map { i -> async(Dispatchers.IO) {
-                                val path=temp[i] ?: app.createPart(uuid()+".part").also { temp[i]=it }
+                                val path=temp[i] ?: (if(sdk>=29) app.createPart(rows[i].name,rows[i].folder) else app.createPart(uuid()+".part")).also { temp[i]=it }
                                 app.contentResolver.openFileDescriptor(Uri.parse(path),"rwt")!!.let { fd ->
                                     android.os.ParcelFileDescriptor.AutoCloseOutputStream(fd).use { out ->
                                         beforeWrite?.invoke()
@@ -1131,32 +1154,43 @@ class TransferRepository(val app:Androp) {
                             } }.awaitAll()
                         }
                     }
+                    mark(2)
                     // Android 10 öncesinde aynı adlı dosyalar çakışmasın diye tek tek yayımlanır.
                     if(sdk>=29) coroutineScope {
                         check(d===disk)
-                        batch.map { i -> async(Dispatchers.IO) { runCatching { out[i]=app.publish(temp[i]!!,rows[i].name,rows[i].folder,rows[i].time); temp[i]=null } } }.awaitAll()
+                        batch.map { i -> async(Dispatchers.IO) { runCatching { finish(i) } } }.awaitAll()
                     }
                     // Kopmada tamamlananlar listenin başında kalsın.
                     for(i in batch) {
                         check(d===disk)
                         val row=rows[i]
                         val path=out[i] ?: whenRoom(d,0) {
-                            withContext(Dispatchers.IO) { app.publish(temp[i]!!,row.name,row.folder,row.time) }
+                            withContext(Dispatchers.IO) { finish(i) }
                         }
-                        temp[i]=null
                         records.add(Record(row,listOf(path),peer,direction="received"))
                     }
                 }
             }
-            withContext(Dispatchers.IO) {
-                (temp.filterNotNull()+out.drop(records.size).filterNotNull()).forEach { app.erase(it) }
+            mark(2)
+            withContext(NonCancellable) {
+                withContext(Dispatchers.IO) {
+                    (temp.filterNotNull()+out.drop(records.size).filterNotNull()).forEach { app.erase(it) }
+                    val files=scans.take(records.size).filterNotNull()
+                    if(files.isNotEmpty()) runCatching { android.media.MediaScannerConnection.scanFile(app,files.toTypedArray(),null,null) }
+                }
             }
+            mark(3)
             if(records.isNotEmpty()) {
                 runCatching {
                     whenRoom(d,0) { withContext(Dispatchers.IO) { received.addAll(records) } }
                 }
                 data.record(records)
             }
+            if(measure) {
+                mark(3)
+                android.util.Log.d("AndropPaket","dosya=${rows.size} bayt=${bytes.size} özet=${times[0]} yazma=${times[1]} yayımlama=${times[2]} indeks=${times[3]} toplam=${last-start} ms")
+            }
+            currentCoroutineContext().ensureActive()
             if(d!==disk) return@add
             if(records.isNotEmpty()) advancePack(rows.take(records.size))
             requested=false
@@ -1432,6 +1466,7 @@ fun TransferRepository.demo(mode:String) {
             }
             return@launch
         }
+        if(mode=="pick") { state.value=State(Stage.Pick,peer,connected=true); demoTab.send(0); return@launch }
         if(mode.startsWith("search")) {
             val peers=listOf("Sadullah","SM-X520","Redmi Note 8","Huawei Y7","Galaxy A35","Sadullah'ın Galaxy Tab S10 FE").mapIndexed { i,name -> Peer("demo$i",name,i,"demo$i") }
             state.value=when(mode) {

@@ -77,12 +77,16 @@ class Received(val app:Androp) {
         entries[key]=path+"\n"+stamp(path).orEmpty()
         persist()
     }
-    @Synchronized fun addAll(rows:List<Record>) {
-        for(r in rows) {
+    private val readers=Dispatchers.IO.limitedParallelism(4)
+    suspend fun addAll(rows:List<Record>)=coroutineScope {
+        val values=rows.map { r -> async(readers) {
             val path=r.paths.single()
-            entries[key(r.item)]=path+"\n"+stamp(path).orEmpty()
+            path+"\n"+stamp(path).orEmpty()
+        } }.awaitAll()
+        synchronized(this@Received) {
+            rows.forEachIndexed { i,r -> entries[key(r.item)]=values[i] }
+            persist()
         }
-        persist()
     }
     private fun persist() {
         val tmp=File(app.filesDir,"received_index.new")

@@ -19,7 +19,7 @@ jobs:
         with: { distribution: temurin, java-version: '17' }
       - uses: gradle/actions/setup-gradle@v4
       - name: Build debug APK
-        run: ./gradlew --no-daemon assembleDebug -PversionCode=31 -PversionName=2.3.0-deneme1
+        run: ./gradlew --no-daemon assembleDebug -PversionCode=32 -PversionName=2.3.0-deneme2
       - name: Build previous version for comparison
         if: contains(github.event.head_commit.message, '[kıyas')
         run: |

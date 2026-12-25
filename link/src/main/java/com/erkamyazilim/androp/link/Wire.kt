@@ -118,6 +118,11 @@ class Wire(private val pipe:Pipe,private val me:Peer,private val quiet:Long=6000
         } } catch(e:Throwable) { put(Raw(ByteArray(0),0,e)) } // önce eldekiler işlensin
     }
     var turbo by object { operator fun getValue(a:Any?,b:Any?)=pipe.turbo; operator fun setValue(a:Any?,b:Any?,v:Boolean) { pipe.turbo=v } }
+    internal fun listener(ms:Long):Inbox? {
+        val ok=listening.await(ms,TimeUnit.MILLISECONDS)
+        if(ended!=null) return null
+        return (if(ok) inbox else null) ?: throw LinkBroken("Dinleyici hazır değil")
+    }
     private fun readLoop() {
         val framer=Framer(::fresh); var expect=0; var started=false; val parts=ByteArrayOutputStream()
         while(ended==null) {
@@ -140,9 +145,9 @@ class Wire(private val pipe:Pipe,private val me:Peer,private val quiet:Long=6000
                         PING -> {}
                         BYE -> { runCatching { send(BYE) }; Thread.sleep(60); throw LinkBroken("Öteki cihaz ayrıldı") }
                         else -> {
-                            listening.await(5,TimeUnit.SECONDS); val box=inbox
-                            if(r.more || parts.size()>0) { parts.write(r.bytes,HEAD,r.size); if(parts.size()>24 shl 20) throw LinkBroken("Mesaj çok büyük"); if(!r.more) { val all=parts.toByteArray(); parts.reset(); box?.take(r.type,all,0,all.size) } }
-                            else box?.take(r.type,r.bytes,HEAD,r.size)
+                            val box=listener(5000) ?: return@feed
+                            if(r.more || parts.size()>0) { parts.write(r.bytes,HEAD,r.size); if(parts.size()>24 shl 20) throw LinkBroken("Mesaj çok büyük"); if(!r.more) { val all=parts.toByteArray(); parts.reset(); box.take(r.type,all,0,all.size) } }
+                            else box.take(r.type,r.bytes,HEAD,r.size)
                         }
                     }
                 } // başka oturumdan kalan kayıtlar sessizce atılır

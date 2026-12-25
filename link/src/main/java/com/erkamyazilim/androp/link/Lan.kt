@@ -4,6 +4,7 @@ import java.io.Closeable
 import java.net.*
 import java.security.MessageDigest
 import java.security.SecureRandom
+import java.util.concurrent.Semaphore
 import javax.crypto.Mac
 import javax.crypto.spec.SecretKeySpec
 import kotlin.concurrent.thread
@@ -63,6 +64,33 @@ object Lan {
     }
 }
 
+internal fun NetLink.listenWhile(open:()->Boolean):Int? {
+    if(open()) {
+        val port=serve(Lan.OPEN)
+        if(open()) return port
+    }
+    close(); return null
+}
+
+internal fun MutableSet<String>.renew(now:Set<String>,join:(String)->Unit) {
+    retainAll(now)
+    for(key in now) if(key !in this && runCatching { join(key) }.isSuccess) add(key)
+}
+
+internal fun LinkedHashMap<String,SocketAddress>.remember(id:String,to:SocketAddress,calling:String) {
+    if(size>=64 && id !in this) remove(keys.first { it!=calling })
+    this[id]=to
+}
+
+internal fun Semaphore.greet(drop:()->Unit,meet:()->Unit):Thread? {
+    if(!tryAcquire()) { drop(); return null }
+    try {
+        return thread(isDaemon=true,name="ağ-tanış") {
+            try { meet() } catch(_:Throwable) { drop() } finally { release() }
+        }
+    } catch(e:Throwable) { release(); drop(); throw e }
+}
+
 /**
  * Telefonun tarafı: ağda sorulunca görünür, kapıda bekler. Bilgisayar kapı açmaz; hep o gelir, böylece güvenlik duvarına takılmaz.
  * Geri çağrılar iş parçacıklarından gelir.
@@ -73,42 +101,46 @@ class LanHost(private val me:()->LanFace,private val peer:()->Peer,private val p
     @Volatile private var link:NetLink?=null
     @Volatile private var calling=""
     private val joined=mutableSetOf<String>()
-    private val known=java.util.concurrent.ConcurrentHashMap<String,SocketAddress>()
+    private val known=linkedMapOf<String,SocketAddress>()
+    private val greetings=Semaphore(8)
     private val udp=MulticastSocket(null as SocketAddress?).apply { reuseAddress=true; bind(InetSocketAddress(this@LanHost.port)) }
     init {
         join()
         thread(isDaemon=true,name="ağ-ses") { listen() }
         thread(isDaemon=true,name="ağ-kapı") { serve() }
     }
-    private fun join() { for((n,a,_) in lanFaces()) if(joined.add("${n.name}${a.hostAddress}")) runCatching { udp.joinGroup(InetSocketAddress(Lan.GROUP,port),n) } }
+    private fun join() {
+        val faces=lanFaces().associate { (n,a,_) -> "${n.name}/${a.hostAddress}" to n }
+        joined.renew(faces.keys) { udp.joinGroup(InetSocketAddress(Lan.GROUP,port),faces.getValue(it)) }
+    }
     private fun listen() {
         val b=ByteArray(1500); udp.soTimeout=3000
         while(open) try {
             val d=DatagramPacket(b,b.size); udp.receive(d)
             val q=LanPacket.read(b,d.length) ?: continue
             if(q.type!='q' || q.face.id==me().id) continue
-            if(known.size<64 || known.containsKey(q.face.id)) known[q.face.id]=d.socketAddress
-            answer(q.face.id)
+            synchronized(known) { known.remember(q.face.id,d.socketAddress,calling) }
+            answer(q.face.id,d.socketAddress)
             seen(LanSeen(q.face,d.address,0,false))
         } catch(_:SocketTimeoutException) { join() /* Wi‑Fi değişmiş olabilir */ } catch(_:Exception) { if(open) Thread.sleep(300) }
     }
-    private fun answer(id:String) {
-        val to=known[id] ?: return
+    private fun answer(id:String,to:SocketAddress?=synchronized(known) { known[id] }) {
+        if(to==null) return
         if(door==0) return
         val p=LanPacket('r',me(),door,if(calling==id) id else "").bytes()
         runCatching { udp.send(DatagramPacket(p,p.size,to)) }
     }
     private fun serve() {
         while(open) try {
-            val l=NetLink(); link=l; door=l.serve(Lan.OPEN)
+            val l=NetLink(); link=l; door=l.listenWhile { open } ?: return
             val pipe=l.accept()
             // Tanışma sürerken kapı yeniden açılır: sessiz kalan biri ötekileri bekletemez.
-            thread(isDaemon=true,name="ağ-tanış") { runCatching {
+            greetings.greet(pipe::close) {
                 var w:Wire?=null
                 val made=Lan.line(pipe,peer()) { e -> w?.let { lost(it,e) } }
                 w=made.wire
                 if(open) line(made) else made.wire.close()
-            } }
+            }
         } catch(_:Exception) { if(open) Thread.sleep(300) }
     }
     /** Bu bilgisayarın bize bağlanmasını ister; bağlanınca [hush] ile bırakılır. */
@@ -124,14 +156,22 @@ class LanSeeker(private val me:()->LanFace,private val port:Int=Lan.PORT,private
     @Volatile var every=1000L
     /** Daha önce bulunan adresler: yayını engelleyen ağlarda doğrudan sorulur. */
     @Volatile var hosts:Set<InetAddress> = emptySet()
-    private val sockets=java.util.concurrent.ConcurrentHashMap<InetAddress,DatagramSocket>()
+    private val sockets=mutableMapOf<InetAddress,DatagramSocket>()
     init { thread(isDaemon=true,name="ağ-seslen") { while(open) { runCatching(::ask); Thread.sleep(every) } } }
-    private fun ask() {
+    @Synchronized private fun ask() {
+        if(!open) return
         val faces=lanFaces(); val now=faces.map { it.second as InetAddress }.toSet()
-        sockets.keys.filter { it !in now }.forEach { sockets.remove(it)?.close() }
+        synchronized(sockets) { sockets.keys.filter { it !in now }.mapNotNull { sockets.remove(it) } }.forEach { it.close() }
         val p=LanPacket('q',me(),0,"").bytes()
         for((n,a,cast) in faces) {
-            val s=sockets[a] ?: runCatching { MulticastSocket(InetSocketAddress(a,0)).apply { broadcast=true; timeToLive=1; networkInterface=n } }.getOrNull()?.also { sockets[a]=it; hear(it) } ?: continue
+            val s=synchronized(sockets) { sockets[a] } ?: runCatching {
+                val socket=MulticastSocket(InetSocketAddress(a,0))
+                try {
+                    socket.broadcast=true; socket.timeToLive=1; socket.networkInterface=n
+                    if(!register(a,socket)) return
+                    socket
+                } catch(e:Exception) { socket.close(); throw e }
+            }.getOrNull() ?: continue
             (listOfNotNull(cast,Lan.GROUP,InetAddress.getByName("255.255.255.255"))+hosts).distinct().forEach { to -> runCatching { s.send(DatagramPacket(p,p.size,to,port)) } }
         }
     }
@@ -146,7 +186,15 @@ class LanSeeker(private val me:()->LanFace,private val port:Int=Lan.PORT,private
             seen(LanSeen(r.face,d.address,r.port,r.call==me().id))
         } catch(_:Exception) { if(!s.isClosed) Thread.sleep(200) }
     }
-    override fun close() { open=false; sockets.values.forEach { it.close() } }
+    // Kapatma, arayüz taramasını ya da gönderimi beklemez.
+    internal fun register(a:InetAddress,s:DatagramSocket):Boolean=synchronized(sockets) {
+        if(!open || a in sockets) { s.close(); return false }
+        hear(s); sockets[a]=s; true
+    }
+    override fun close() {
+        val old=synchronized(sockets) { open=false; sockets.values.toList().also { sockets.clear() } }
+        old.forEach { it.close() }
+    }
     companion object {
         /** Engelleyici; [closed] hat kapanınca bir kez çağrılır. */
         fun dial(to:LanSeen,peer:Peer,closed:(Throwable)->Unit):LanLine=Lan.line(NetLink().connect(listOf(to.host),to.port,Lan.OPEN),peer,closed)

@@ -16,15 +16,20 @@ import kotlinx.coroutines.*
 fun mime(name:String)=MimeTypeMap.getSingleton().getMimeTypeFromExtension(name.substringAfterLast('.').lowercase()) ?: "application/octet-stream"
 val freeSpace get()=StatFs(Environment.getExternalStorageDirectory().path).availableBytes
 
-fun Context.createPart(part:String):String {
+internal fun partName(part:String):String {
     val name=File(part).name.replace(Regex("[^\\p{L}0-9._ -]"),"_").takeLast(100)
     require(name.isNotBlank() && name!="." && name!="..")
+    return name
+}
+fun Context.createPart(part:String,folder:String=""):String {
+    val name=partName(part)
     val resolver=contentResolver
     val target=if(sdk>=29) {
+        val sub=folderPath(folder)
         resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI,ContentValues().apply {
             put("_display_name",name)
             put("mime_type",mime(name))
-            put("relative_path","Download/Androp/")
+            put("relative_path",if(sub.isEmpty()) "Download/Androp/" else "Download/Androp/$sub/")
             put("is_pending",1)
         })!!
     } else {
@@ -41,19 +46,24 @@ fun folderPath(folder:String)=folder.split('/','\\').map { it.replace(Regex("[^\
     .filter { it.isNotEmpty() }.take(10).joinToString("/")
 
 /** Dosyaya özgün tarihini geri verir; galeride doğru günde görünsün. */
-fun Context.stamp(path:String,time:Long) {
+fun Context.stamp(path:String,time:Long,scan:(String)->Unit={ MediaScannerConnection.scanFile(this,arrayOf(it),null,null) }) {
     if(time !in 1..System.currentTimeMillis()+86_400_000) return
     runCatching {
         val uri=Uri.parse(path)
         val file=if(uri.scheme=="file") uri.path else contentResolver.query(uri,arrayOf("_data"),null,null,null)?.use { if(it.moveToFirst()) it.getString(0) else null }
-        if(file!=null && File(file).setLastModified(time)) MediaScannerConnection.scanFile(this,arrayOf(file),null,null)
+        if(file!=null && File(file).setLastModified(time)) scan(file)
     }
+}
+/** Paket parçası baştan son adıyla açıldı. */
+internal fun Context.publishPart(path:String,time:Long,scan:(String)->Unit):String {
+    check(contentResolver.update(Uri.parse(path),ContentValues().apply { put("is_pending",0) },null,null)>0)
+    stamp(path,time,scan)
+    return path
 }
 fun Context.publish(path:String,part:String,folder:String="",time:Long=0) : String {
     val sub=folderPath(folder)
     val target=Uri.parse(path)
-    val name=File(part).name.replace(Regex("[^\\p{L}0-9._ -]"),"_").takeLast(100)
-    require(name.isNotBlank() && name!="." && name!="..")
+    val name=partName(part)
     if(sdk>=29) {
         check(contentResolver.update(target,ContentValues().apply {
             put("_display_name",name)

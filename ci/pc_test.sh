@@ -16,6 +16,7 @@ bak(){ # dosya
   a=$(sha256sum "veri/$1" | cut -c1-64); b=$(adb shell "sha256sum '/sdcard/Download/Androp/$(basename $1)' 2>/dev/null" | cut -c1-64); [ "$a" = "$b" ] && yaz "GEÇTİ $1 aynı" || yaz "KALDI $1 $a $b"; }
 yaz "== bilgisayardan telefona"; timeout 240 $APP --sinama-gonder veri/Buyuk.bin 2>&1 | grep -E 'GÖNDER|Exception|Aktarım' | head -5 | tee -a $OUT/steps.txt; bak Buyuk.bin; sleep 8
 timeout 240 $APP --sinama-gonder veri/klasor 2>&1 | tail -1 | tee -a $OUT/steps.txt; sleep 8; yaz "klasör: $(adb shell 'find /sdcard/Download/Androp -name "k*.txt" | wc -l' | tr -d '\r') / 300"
+adb logcat -d -s AndropPaket:D | grep -o "dosya=.*" | sed "s/^/paket /" >> $OUT/steps.txt
 yaz "== yarıda kesip sürdürme"; timeout -s KILL 7 $APP --sinama-gonder veri/Yarim.bin; sleep 3; adb logcat -d -s CIFT:I | tail -2 >> $OUT/steps.txt
 timeout 300 $APP --sinama-gonder veri/Yarim.bin 2>&1 | tail -3 | tee -a $OUT/steps.txt; bak Yarim.bin
 yaz "== telefondan bilgisayara"; adb shell am force-stop $PKG; sleep 2; ($APP --sinama-al > $OUT/al.txt 2>&1 &); go pair-send-pc

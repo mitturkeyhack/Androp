@@ -7,6 +7,11 @@ import org.junit.Test
 
 class PackTest {
     private val row=Item("a",MIB.toLong(),"file",sha256="a".repeat(64))
+    @Test fun partNames() {
+        assertEquals("çığ _1_.jpg",partName("../alt/çığ (1).jpg"))
+        assertEquals("a".repeat(96)+".txt",partName("a".repeat(120)+".txt"))
+        for(name in listOf("",".","..","alt/..","   ")) assertTrue(runCatching { partName(name) }.isFailure)
+    }
     @Test fun limits() {
         val rows=List(300) { row.copy(id="$it") }
         assertEquals(8,packRows(rows,0,MAX_BLOCK).size)

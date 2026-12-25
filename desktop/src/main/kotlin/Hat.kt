@@ -117,6 +117,14 @@ internal class Oturum(val line:LanLine,val peer:Peer) {
     }
 }
 
+// Aynı cihaz yeniden çağrılsa bile önceki deneme geçersizdir.
+internal class Arama(val id:String="") {
+    fun accepts(s:LanSeen,visible:Boolean)=id==s.face.id || id.isEmpty() && s.call && visible
+    fun finish(current:Arama,close:()->Unit,attach:()->Unit) {
+        if(this===current) attach() else close()
+    }
+}
+
 class Hat(scope:CoroutineScope,private val ayar:Ayar,host:Boolean=false,port:Int=Ag.PORT,
           hosts:Set<InetAddress> = emptySet()):AutoCloseable {
     private val work=CoroutineScope(scope.coroutineContext+Dispatchers.IO.limitedParallelism(1))
@@ -125,7 +133,8 @@ class Hat(scope:CoroutineScope,private val ayar:Ayar,host:Boolean=false,port:Int
     val peers=list.asStateFlow()
     @Volatile internal var ready:(Oturum)->Unit={ it.wire.close() }
     @Volatile internal var active:Oturum?=null
-    @Volatile private var wanted=""
+    @Volatile private var request=Arama()
+    private val wanted get()=request.id
     private var dialing=false
     @Volatile private var closed=false
     private fun face()=ayar.current.run { LanFace(id,name.filter { it>=' ' && it!='|' }.take(60),color,"pc") }
@@ -157,14 +166,15 @@ class Hat(scope:CoroutineScope,private val ayar:Ayar,host:Boolean=false,port:Int
         work.launch {
             if(devices.size<128 || s.face.id in devices) devices[s.face.id]=s to System.nanoTime()
             refresh()
-            if(s.port>0 && (wanted==s.face.id || wanted.isEmpty() && s.call && ayar.current.visible)) dial(s)
+            if(s.port>0) dial(s,request)
         }
     }
     private fun refresh() {
         devices.values.removeIf { System.nanoTime()-it.second>5_000_000_000L }
         list.value=devices.values.map { it.first.face.run { Peer("ag:$id",name,color,id,sort) } }
     }
-    private fun dial(s:LanSeen) {
+    private fun dial(s:LanSeen,attempt:Arama) {
+        if(attempt!==request || !attempt.accepts(s,ayar.current.visible)) return
         if(dialing || active!=null || closed) return
         dialing=true
         work.launch {
@@ -172,20 +182,20 @@ class Hat(scope:CoroutineScope,private val ayar:Ayar,host:Boolean=false,port:Int
                 var w:Wire?=null
                 val line=withContext(Dispatchers.IO) { LanSeeker.dial(s,me()) { w?.let(::lost) } }
                 w=line.wire
-                attach(line,s.face.id)
+                synchronized(this@Hat) { attempt.finish(request,line.wire::close) { attach(line,s.face.id) } }
             } catch(_:Exception) {} finally { dialing=false }
         }
     }
     private val door=if(host) LanHost(::face,::me,port,::seen,{ work.launch { attach(it) } },{ w,_ -> lost(w) }) else null
     private val seeker=if(host) null else LanSeeker(::face,port,::seen).also { it.hosts=hosts }
     private val timer=work.launch { while(isActive) { delay(500); refresh() } }
-    internal fun call(id:String) {
-        wanted=id
+    @Synchronized internal fun call(id:String) {
+        val attempt=Arama(id); request=attempt
         door?.call(id)
-        work.launch { devices[id]?.first?.takeIf { it.port>0 }?.let(::dial) }
+        work.launch { devices[id]?.first?.takeIf { it.port>0 }?.let { dial(it,attempt) } }
     }
-    internal fun release(s:Oturum?) {
-        wanted=""
+    @Synchronized internal fun release(s:Oturum?) {
+        request=Arama()
         door?.hush()
         s?.wire?.close()
         if(active===s) active=null
