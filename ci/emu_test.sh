@@ -60,6 +60,18 @@ if git log -1 --format=%B | grep -q '\[motor-hızlı\]'; then
   [ "$x" != "$y" ] && [ "$k" = 0 ] && echo "GEÇTİ dönme: $x -> $y, pencere korundu" >> "$OUT/steps.txt" || echo "KALDI dönme: $x -> $y, yeniden kurulma=$k" >> "$OUT/steps.txt"
   adb logcat -d -v time > "$OUT/logcat.txt"; exit 0
 fi
+# Çok dosyalı ekranlar: eski ve yeni sürüm yan yana; açılışta donma ve kare süreleri.
+if git log -1 --format=%B | grep -q '\[ekran\]'; then
+  olc(){ # ad apk
+    adb uninstall $PKG >/dev/null 2>&1; adb install -r -g "$2" >/dev/null 2>&1; adb shell am start -n $PKG/.MainActivity --es androp_demo inbox >/dev/null 2>&1; sleep 15
+    for e in inbox-6 active-6 offer-6 done-6 inbox-2000 active-2000 offer-2000; do
+      adb shell am force-stop $PKG; adb shell am start -n $PKG/.MainActivity --es androp_demo notes >/dev/null 2>&1; sleep 10; adb logcat -c; adb shell dumpsys gfxinfo $PKG reset >/dev/null
+      adb shell am start -n $PKG/.MainActivity --es androp_demo cok-$e >/dev/null 2>&1; sleep 24
+      adb exec-out screencap -p > "$OUT/$1-$e.png"; g=$(adb shell dumpsys gfxinfo $PKG | grep -E "Total frames|Janky frames:|90th|99th" | tr -d '\r' | sed 's/^ *//' | tr '\n' ' ')
+      echo "EKRAN $1 $e | $g| $(adb logcat -d | grep -oE 'Skipped [0-9]+ frames|Davey! duration=[0-9]+ms' | sort -t= -k2 -n | tail -2 | tr '\n' ' ') $(adb shell dumpsys meminfo $PKG | grep 'TOTAL PSS' | grep -o '[0-9]*' | head -1) KB" >> "$OUT/steps.txt"
+    done; }
+  olc yeni "$APK"; olc eski eski.apk; adb logcat -d -v time > "$OUT/logcat.txt"; exit 0
+fi
 # Kıyas: commit iletisinde [kıyas] varsa eski ve yeni sürümün aktarım motoru aynı makinede sırayla ölçülür.
 if git log -1 --format=%B | grep -q '\[kıyas\]'; then
   F=/sdcard/Android/data/$PKG/files/sinama.txt

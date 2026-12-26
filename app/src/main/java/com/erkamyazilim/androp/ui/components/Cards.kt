@@ -62,6 +62,22 @@ import kotlin.math.*
     val shape=RoundedCornerShape(24.dp)
     Column(Modifier.fillMaxWidth().clip(shape).background(glass).border(1.dp,edge,shape).padding(horizontal=14.dp),content=content)
 }
+/**
+ * [Group] ile aynı görünen kartın satırları; yalnızca ekranda olanlar çizilir. Yüzlerce dosyada tek parça kart ekranı dondurur.
+ * [gap] kartın altındaki boşluktur.
+ */
+fun LazyListScope.groupRows(count:Int,gap:Dp,row:@Composable ColumnScope.(Int)->Unit) = items(count,contentType={ "satır" }) { i ->
+    val first=i==0; val last=i==count-1; val line=edge
+    val top=if(first) 24.dp else 0.dp; val bottom=if(last) 24.dp else 0.dp
+    Column(Modifier.fillMaxWidth().padding(bottom=if(last) gap else 0.dp).clip(RoundedCornerShape(top,top,bottom,bottom)).background(glass).drawWithContent {
+        drawContent()
+        // Tam kartın çerçevesi; bu satıra düşen bölümü görünür.
+        val w=1.dp.toPx(); val r=24.dp.toPx(); val from=if(first) w/2 else -2*r; val to=if(last) size.height-w/2 else size.height+2*r
+        drawRoundRect(line,Offset(w/2,from),Size(size.width-w,to-from),CornerRadius(r-w/2),style=Stroke(w))
+    }.padding(horizontal=14.dp)) { row(i) }
+}
+/** Listenin satır dışındaki parçaları. */
+fun LazyListScope.part(gap:Dp,content:@Composable BoxScope.()->Unit) = item { Box(Modifier.fillMaxWidth().padding(bottom=gap),Alignment.TopCenter,content=content) }
 @OptIn(ExperimentalFoundationApi::class)
 @Composable fun Entry(index:Int=0,click:(()->Unit)?=null,longPress:(()->Unit)?=null,content:@Composable RowScope.()->Unit) {
     if(index>0) HorizontalDivider(color=edge)

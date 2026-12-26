@@ -47,12 +47,12 @@ import androidx.compose.ui.focus.focusRequester
     }.timeInMillis
     val focus=remember { FocusRequester() }
     val shown=rows.filter { (filter<0 || it.item.kind==kinds[filter]) && (it.item.name.contains(query,true) || it.from.contains(query,true)) }
-    LazyColumn(verticalArrangement=Arrangement.spacedBy(12.dp),contentPadding=PaddingValues(top=20.dp,bottom=100.dp)) {
-        item { if(f.selected.isNotEmpty()) SelectionTitle(f,shown) else EkranBasligi(L("Gelen kutusu","Inbox"),action=R.drawable.search,description=L("Ara","Search")) { focus.requestFocus() } }
-        item { Search(query,Modifier.focusRequester(focus)) { query=it } }
-        item { Segments(listOf(L("Alınanlar","Received"),L("Gönderilenler","Sent")),direction) { direction=it; f.selected=emptySet() } }
+    LazyColumn(contentPadding=PaddingValues(top=20.dp,bottom=88.dp)) {
+        part(12.dp) { if(f.selected.isNotEmpty()) SelectionTitle(f,shown) else EkranBasligi(L("Gelen kutusu","Inbox"),action=R.drawable.search,description=L("Ara","Search")) { focus.requestFocus() } }
+        part(12.dp) { Search(query,Modifier.focusRequester(focus)) { query=it } }
+        part(12.dp) { Segments(listOf(L("Alınanlar","Received"),L("Gönderilenler","Sent")),direction) { direction=it; f.selected=emptySet() } }
         items(2) { line ->
-            Row(horizontalArrangement=Arrangement.spacedBy(10.dp)) {
+            Row(Modifier.padding(bottom=12.dp),horizontalArrangement=Arrangement.spacedBy(10.dp)) {
                 for(i in line*2..line*2+1) Box(Modifier.weight(1f)) {
                     CamKart({ filter=if(filter==i) -1 else i },filter==i,i) {
                         Column(Modifier.height(77.dp),Arrangement.SpaceBetween) {
@@ -66,7 +66,7 @@ import androidx.compose.ui.focus.focusRequester
                 }
             }
         }
-        if(rows.isEmpty()) item {
+        if(rows.isEmpty()) part(12.dp) {
             Column(Modifier.fillMaxWidth().padding(top=32.dp),horizontalAlignment=Alignment.CenterHorizontally) {
                 Symbol(R.drawable.drop,80,soft)
                 Caption(if(direction==0) L("Henüz bir şey gelmedi","Nothing received yet") else L("Henüz bir şey gönderilmedi","Nothing sent yet"))
@@ -74,14 +74,13 @@ import androidx.compose.ui.focus.focusRequester
         }
         shown
             .groupBy { it.time>=today }.forEach { (recent,list) ->
-                item { Heading(if(recent) L("Bugün","Today") else L("Daha önce","Earlier"),18) }
-                item { Group {
-                    list.forEachIndexed { i,row ->
-                        HistoryRow(repo,row,i) {
-                            scope.launch { runCatching { ctx.openRecord(row.copy(paths=row.locations)) }.onFailure { repo.warn(R.string.error) } }
-                        }
+                item { Box(Modifier.padding(bottom=12.dp)) { Heading(if(recent) L("Bugün","Today") else L("Daha önce","Earlier"),18) } }
+                groupRows(list.size,12.dp) { i ->
+                    val row=list[i]
+                    HistoryRow(repo,row,i) {
+                        scope.launch { runCatching { ctx.openRecord(row.copy(paths=row.locations)) }.onFailure { repo.warn(R.string.error) } }
                     }
-                } }
+                }
             }
     }
 }

@@ -1455,6 +1455,19 @@ fun TransferRepository.demo(mode:String) {
             app.updater.demo(when(mode) { "update-offer"->0f; "update-half"->.55f; "update-ready"->1f; else->2f })
             demoTab.send(0); return@launch
         }
+        if(mode.startsWith("cok-")) {
+            // Çok dosyalı ekranların akıcılığı: cok-inbox-2000 gibi.
+            val (kind,count)=mode.removePrefix("cok-").split("-").let { it[0] to it[1].toInt() }
+            val rows=List(count) { Item("IMG_%04d.jpg".format(it),2_400_000L+it*1000,"image",sources=listOf("content://yok/$it")) }
+            state.value=State(); data.history.value=if(kind=="inbox" || kind=="done") rows.mapIndexed { i,r -> Record(r,listOf("content://yok/$i"),peer.name,System.currentTimeMillis()-if(i<5) 0 else 200_000_000L) } else emptyList()
+            when(kind) {
+                "inbox" -> demoTab.send(1)
+                "offer" -> state.value=State(Stage.Offer,peer,items=rows,incoming=true,connected=true)
+                "done" -> state.value=State(Stage.Done,peer,items=rows,incoming=true,seconds=60,bytes=rows.sumOf { it.size })
+                else -> { val total=rows.sumOf { it.size }; for(i in 0..80) { state.value=State(Stage.Active,peer,items=rows,incoming=true,connected=true,bytes=total*i/100,safe=total*i/100,speed=22e6,seconds=i.toLong()); delay(250) } }
+            }
+            return@launch
+        }
         if(mode.startsWith("pair-")) { app.pairTest(mode); return@launch }
         if(mode=="self") {
             val out=java.io.File(app.getExternalFilesDir(null),"sinama.txt"); out.delete()

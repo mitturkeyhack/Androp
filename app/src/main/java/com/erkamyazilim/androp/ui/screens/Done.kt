@@ -51,16 +51,17 @@ import kotlin.math.*
     val rows=f.visible(s.items.filter { it.note.isEmpty() }.mapNotNull { byId[it.id] })
     val display=rows+s.skipped.map { Record(it,emptyList(),p.name,sources=it.sources) }
     if(display.isEmpty()) return
-    var expanded by remember { mutableStateOf(false) }
+    // Hepsi birden değil, 50'şer açılır; binlerce satır ekranı dondurmasın.
+    var open by remember { mutableIntStateOf(4) }
     Label(L("AKTARILANLAR","TRANSFERRED"))
     Group {
-        display.take(if(expanded) display.size else 4).forEachIndexed { i,row ->
+        display.take(open).forEachIndexed { i,row ->
             Entry(i) {
                 FileDetails(row)
                 if(i>=rows.size) Pill(L("Zaten vardı","Already on device"),false) else Symbol(R.drawable.tick,18)
             }
         }
-        if(!expanded && display.size>4) Entry(4,{ expanded=true }) { Line(L("+${display.size-4} öğe daha","+${display.size-4} more item${if(display.size-4==1) "" else "s"}"),color=blue) }
+        if(display.size>open) Entry(4,{ open+=50 }) { Line(L("+${display.size-open} öğe daha","+${display.size-open} more item${if(display.size-open==1) "" else "s"}"),color=blue) }
     }
     if(rows.isEmpty()) return
     val c=LocalAndropColors.current

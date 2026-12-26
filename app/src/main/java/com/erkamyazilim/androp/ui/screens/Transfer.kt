@@ -29,40 +29,42 @@ import kotlin.math.*
         when(s.stage) {
             Stage.Done -> Done(s,p,repo,tab)
             Stage.Lost -> Lost(s,p,repo)
-            else -> Page {
-                EkranBasligi(t(if(s.stage==Stage.Waiting) R.string.wait_accept else R.string.active),true)
-                if(s.stage==Stage.Waiting && s.code.isNotEmpty() && !s.verified) Line(L("Bilgisayarda bu kodu gör: ${s.code}","Look for this code on the computer: ${s.code}"))
-                Scene(s,p,Modifier.fillMaxWidth())
-                IlerlemeHalkasi(s)
-                Stats(s)
-                if(s.full) CamKart {
+            else -> {
+            val rows=remember(s.items) { packs(s.items) }
+            // Her satırın toplam içindeki başlangıcı.
+            val starts=remember(rows) { rows.runningFold(0L) { sum,row -> sum+row.size } }
+            LazyColumn(Modifier.fillMaxSize().rise(),contentPadding=PaddingValues(top=20.dp),horizontalAlignment=Alignment.CenterHorizontally) {
+                part(16.dp) { EkranBasligi(t(if(s.stage==Stage.Waiting) R.string.wait_accept else R.string.active),true) }
+                if(s.stage==Stage.Waiting && s.code.isNotEmpty() && !s.verified) part(16.dp) { Line(L("Bilgisayarda bu kodu gör: ${s.code}","Look for this code on the computer: ${s.code}")) }
+                part(16.dp) { Scene(s,p,Modifier.fillMaxWidth()) }
+                part(16.dp) { IlerlemeHalkasi(s) }
+                part(16.dp) { Stats(s) }
+                if(s.full) part(16.dp) { CamKart {
                     Symbol(R.drawable.disk,24)
                     Column(Modifier.weight(1f)) {
                         Line(if(s.incoming) L("Hafıza doldu","Storage full") else L("Karşı telefonda yer bitti","The other phone is out of space"),size=16)
                         Caption(if(s.incoming) L("İnenler duruyor. Yer açıp Devam et'e bas, kaldığı yerden sürer.","Your progress is saved. Free up space and tap Resume to pick up where you left off.") else L("İnenler duruyor. Yer açılınca kaldığı yerden sürer.","Your progress is saved. The transfer will resume when space is available."))
                     }
-                }
-                if(s.hot) Pill(L("Telefon ısındı, hız düşürüldü","Phone is warm. Transfer speed reduced"))
-                if(s.skipped.isNotEmpty()) Caption(L("Onda zaten olan ${s.skipped.size} dosya atlandı · ","Skipped ${s.skipped.size} file${if(s.skipped.size==1) "" else "s"} already on the other device · ")+mb(s.skipped.sumOf { it.size })+L(" tasarruf"," saved"))
-                if(s.stage==Stage.Active) AnaButon(if(s.paused) L("Devam et","Resume") else L("Duraklat","Pause"),Modifier.fillMaxWidth(),false) { repo.pause() }
-                Group {
-                    var offset=0L
-                    packs(s.items).forEachIndexed { i,row ->
-                        val bytes=(s.bytes-offset).coerceIn(0,row.size)
-                        offset+=row.size
-                        val fraction=bytes.toFloat()/row.size.coerceAtLeast(1)
-                        Entry(i) {
-                            if(row.folder || row.items[0].note.isNotEmpty()) PackIcon(row) else Avatar(row.name,kinds.indexOf(row.items[0].kind),40)
-                            Column(Modifier.weight(1f),Arrangement.spacedBy(4.dp)) {
-                                Line(row.name)
-                                Caption(if(bytes==row.size) mb(bytes) else mb(bytes)+" / "+mb(row.size))
-                                LinearProgressIndicator(progress={ fraction },modifier=Modifier.fillMaxWidth().height(4.dp),color=blue,trackColor=edge)
-                            }
-                            if(bytes==row.size) Symbol(R.drawable.tick) else if(bytes>0) Line("%"+(fraction*100).toInt(),color=blue)
+                } }
+                if(s.hot) part(16.dp) { Pill(L("Telefon ısındı, hız düşürüldü","Phone is warm. Transfer speed reduced")) }
+                if(s.skipped.isNotEmpty()) part(16.dp) { Caption(L("Onda zaten olan ${s.skipped.size} dosya atlandı · ","Skipped ${s.skipped.size} file${if(s.skipped.size==1) "" else "s"} already on the other device · ")+mb(s.skipped.sumOf { it.size })+L(" tasarruf"," saved")) }
+                if(s.stage==Stage.Active) part(16.dp) { AnaButon(if(s.paused) L("Devam et","Resume") else L("Duraklat","Pause"),Modifier.fillMaxWidth(),false) { repo.pause() } }
+                groupRows(rows.size,16.dp) { i ->
+                    val row=rows[i]
+                    val bytes=(s.bytes-starts[i]).coerceIn(0,row.size)
+                    val fraction=bytes.toFloat()/row.size.coerceAtLeast(1)
+                    Entry(i) {
+                        if(row.folder || row.items[0].note.isNotEmpty()) PackIcon(row) else Avatar(row.name,kinds.indexOf(row.items[0].kind),40)
+                        Column(Modifier.weight(1f),Arrangement.spacedBy(4.dp)) {
+                            Line(row.name)
+                            Caption(if(bytes==row.size) mb(bytes) else mb(bytes)+" / "+mb(row.size))
+                            LinearProgressIndicator(progress={ fraction },modifier=Modifier.fillMaxWidth().height(4.dp),color=blue,trackColor=edge)
                         }
+                        if(bytes==row.size) Symbol(R.drawable.tick) else if(bytes>0) Line("%"+(fraction*100).toInt(),color=blue)
                     }
                 }
-                AnaButon(L("İptal","Cancel"),Modifier.fillMaxWidth(),false) { repo.cancel() }
+                part(16.dp) { AnaButon(L("İptal","Cancel"),Modifier.fillMaxWidth(),false) { repo.cancel() } }
+            }
             }
         }
     }
