@@ -724,7 +724,7 @@ class TransferRepository(val app:Androp) {
                 active=m.payloadId
                 saveReady()
             }
-            "ack" -> if(!current.incoming && current.stage==Stage.Active && transfer==m.transferId && active==m.payloadId && m.total==expected) {
+            "ack" -> if(run { iz("onay geldi"); true } && !current.incoming && current.stage==Stage.Active && transfer==m.transferId && active==m.payloadId && m.total==expected) {
                 runCatching { meter?.part(m.total) }
                 if(theirs>0 && !endPart) block=nextBlock(block,SystemClock.elapsedRealtime()-sentAt,minOf(limit,theirs))
                 if(pack.isEmpty()) advance(m.total) else {
@@ -810,6 +810,7 @@ class TransferRepository(val app:Androp) {
                 }
             }
             if(current.paused && row!=null) { requested=false; return@launch }
+            iz("istek")
             engine.send(Message("resume",transfer,itemId=row?.id.orEmpty(),part=part,offset=position,total=offset))
         }
     }
@@ -851,6 +852,7 @@ class TransferRepository(val app:Androp) {
         current=current.copy(hot=hot)
         if(hot) delay(300)
     }
+    private fun iz(t:String) { android.util.Log.d("AndropIz","${if(current.incoming) "alan" else "veren"} $t") }
     private fun next() {
         val row=item ?: return
         val endpoint=current.peer!!.endpoint
@@ -863,8 +865,10 @@ class TransferRepository(val app:Androp) {
                 // Eski sürüm yalnızca 4 MiB'lık parça kabul eder.
                 val source=reader; val size=if(theirs>0) block.coerceAtMost(minOf(limit,theirs)) else BLOCK
                 val measurement=meter
+                iz("next")
                 pack=if(modern && part==0 && at==0L) packRows(current.items,index,minOf(limit,theirs),late=late) else emptyList()
                 val body=if(pack.isEmpty()) null else withContext(Dispatchers.IO) { app.combine(pack) }
+                iz("okundu ${pack.size}")
                 if(body==null) pack=emptyList() else packs++
                 if(late && body==null && row.kind!="app" && row.mark.isNotEmpty() && (at>0 || row.size>size)) startWindow(row)
                 val (bytes,final)=if(body!=null) body to true else source.take(path,at,size,if(theirs>0) minOf(limit,theirs) else BLOCK) {
@@ -890,6 +894,7 @@ class TransferRepository(val app:Androp) {
                     else -> ""
                 }
                 if(fullSha.isNotEmpty()) finishedHashes[row.id]=fullSha
+                iz("özetlendi late=$late")
                 readingBlock=false
                 val length=bytes.size
                 sentAt=SystemClock.elapsedRealtime()
@@ -927,6 +932,7 @@ class TransferRepository(val app:Androp) {
             return
         }
         incomingId=p.id
+        iz("gövde geldi")
         sending=scope.launch {
             try {
                 // Boyu bildiren ileti gövdenin arkasında kalabilir. Gövde beklemeden okunur: okunmazsa hat dolar, ileti hiç gelemez.
@@ -970,6 +976,7 @@ class TransferRepository(val app:Androp) {
             if(pack.isNotEmpty()) return fail()
             return lost(current.peer!!.endpoint,"parça boyu farklı: ${bytes.size}/$expected")
         }
+        iz("okundu")
         if(pack.isNotEmpty()) return savePack(pack,bytes,id)
         val offered=item!!
         val row=resolved(offered)
