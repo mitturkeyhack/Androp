@@ -12,7 +12,7 @@ jobs:
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: '21' }
       - uses: gradle/actions/setup-gradle@v4
-      - run: ./gradlew --no-daemon assembleDebug -PversionCode=32 -PversionName=2.3.0-deneme2
+      - run: ./gradlew --no-daemon assembleDebug -PversionCode=33 -PversionName=2.3.0-deneme3
       - run: cd desktop && ./gradlew --no-daemon test createDistributable
       - run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules

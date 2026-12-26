@@ -210,6 +210,33 @@ suspend fun Androp.selfTest():String {
         b.connected("uç-a"); a.connected("uç-b"); wait("bitiş") { a.current.stage==Stage.Done && b.current.stage==Stage.Done }
         check(same("s-kopan.bin")); "$safe bayttan sürdü"
     }
+    step("son selam kaybolunca") {
+        for((n,type) in listOf("done","finished").withIndex()) {
+            val row=withContext(Dispatchers.IO) { make("s-selam$n.bin",3_000_000) }
+            join(listOf(row)); a.engine.mute=type; b.engine.mute=type
+            wait("teklif") { b.current.stage==Stage.Offer }; b.accept(false)
+            wait("son bayt") { a.current.safe==a.current.total && b.current.safe==b.current.total && a.current.total>0 }; delay(500)
+            if(a.current.stage==Stage.Active) a.lost("uç-b")
+            if(b.current.stage==Stage.Active) b.lost("uç-a")
+            a.engine.mute=null; b.engine.mute=null
+            wait("bitiş",3000) { a.current.stage==Stage.Done && b.current.stage==Stage.Done }; check(same(row.name))
+        }
+        "iki uç da bitti dedi"
+    }
+    step("yayımdan sonra kapanma") {
+        val name="s-kapanan-${uuid()}.bin"; val row=withContext(Dispatchers.IO) { make(name,40_000_000) }
+        join(listOf(row)); wait("teklif") { b.current.stage==Stage.Offer }; b.accept(false); wait("bitiş") { a.current.stage==Stage.Done && b.current.stage==Stage.Done }
+        withContext(Dispatchers.IO) {
+            val path=last(name).paths[0]; val sealed=row.copy(sha256=File(dir,name).inputStream().use(::sha))
+            // Uygulama, dosyayı yayımlayıp kaydı silemeden ölmüş gibi.
+            Checkpoints(this@selfTest).mark(sealed,path,33_554_432)
+            check(Checkpoints(this@selfTest).restore(sealed)==null) { "bitmiş dosya yarım sanıldı" }
+            Checkpoints(this@selfTest).mark(sealed,path,33_554_432)
+            val other=Checkpoints(this@selfTest); repeat(6) { other.mark(row.copy(sha256="%064d".format(it)),"content://yok/$it",1) }
+            other.clear(path); repeat(6) { other.clear("content://yok/$it") }
+        }
+        check(same(name)); "dosya yerinde"
+    }
     suspend fun interruptWrite(cut:()->Unit) {
         val entered=CompletableDeferred<Unit>()
         val release=CompletableDeferred<Unit>()

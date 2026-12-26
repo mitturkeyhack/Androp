@@ -15,8 +15,13 @@ go pair-take-pc; sleep 12
 bak(){ # dosya
   a=$(sha256sum "veri/$1" | cut -c1-64); b=$(adb shell "sha256sum '/sdcard/Download/Androp/$(basename $1)' 2>/dev/null" | cut -c1-64); [ "$a" = "$b" ] && yaz "GEÇTİ $1 aynı" || yaz "KALDI $1 $a $b"; }
 yaz "== bilgisayardan telefona"; timeout 240 $APP --sinama-gonder veri/Buyuk.bin 2>&1 | grep -E 'GÖNDER|Exception|Aktarım' | head -5 | tee -a $OUT/steps.txt; bak Buyuk.bin; sleep 8
+(sleep 9; adb shell top -b -n 2 -d 4 -m 9 -o %CPU,ARGS | tail -11 > $OUT/top-acik.txt) &
 timeout 240 $APP --sinama-gonder veri/klasor 2>&1 | tail -1 | tee -a $OUT/steps.txt; sleep 8; yaz "klasör: $(adb shell 'find /sdcard/Download/Androp -name "k*.txt" | wc -l' | tr -d '\r') / 300"
 adb logcat -d -s AndropPaket:D | grep -o "dosya=.*" | sed "s/^/paket /" >> $OUT/steps.txt
+# Aynı iş ekran kapalıyken: çizim durunca hızlanıyorsa yavaşlık test bilgisayarının işlemcisindendir.
+mkdir -p veri/klasor2/alt; for i in $(seq 300); do head -c $((i*400)) /dev/urandom > veri/klasor2/alt/z$i.txt; done; adb logcat -c
+(for i in $(seq 40); do adb logcat -d -s AndropPaket:D | grep -q dosya= && break; sleep .5; done; adb shell input keyevent HOME; sleep 2; adb shell top -b -n 2 -d 3 -m 9 -o %CPU,ARGS | tail -11 > $OUT/top-arka.txt) &
+timeout 240 $APP --sinama-gonder veri/klasor2 2>&1 | tail -1 | tee -a $OUT/steps.txt; sleep 8; adb logcat -d -s AndropPaket:D | grep -o "dosya=.*" | sed "s/^/arkada paket /" >> $OUT/steps.txt; go pair-take-pc; sleep 6
 yaz "== yarıda kesip sürdürme"; timeout -s KILL 7 $APP --sinama-gonder veri/Yarim.bin; sleep 3; adb logcat -d -s CIFT:I | tail -2 >> $OUT/steps.txt
 timeout 300 $APP --sinama-gonder veri/Yarim.bin 2>&1 | tail -3 | tee -a $OUT/steps.txt; bak Yarim.bin
 yaz "== telefondan bilgisayara"; adb shell am force-stop $PKG; sleep 2; ($APP --sinama-al > $OUT/al.txt 2>&1 &); go pair-send-pc

@@ -13,7 +13,7 @@ jobs:
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: '17' }
       - uses: gradle/actions/setup-gradle@v4
-      - run: ./gradlew --no-daemon assembleDebug -PversionCode=32 -PversionName=2.3.0-deneme2
+      - run: ./gradlew --no-daemon assembleDebug -PversionCode=33 -PversionName=2.3.0-deneme3
       - if: startsWith(matrix.t, 'karma')
         run: |
           git fetch -q --depth 1 origin codex/v21test && git worktree add ../eski FETCH_HEAD && (cd ../eski && ./gradlew --no-daemon assembleDebug) && cp ../eski/app/build/outputs/apk/debug/app-debug.apk eski.apk

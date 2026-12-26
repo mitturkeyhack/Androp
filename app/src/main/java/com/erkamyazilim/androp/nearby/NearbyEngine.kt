@@ -20,6 +20,7 @@ class NearbyEngine(val app:Androp,val repo:TransferRepository) {
     /** Yalnızca sınamada: iletiler radyo yerine aynı telefondaki ikinci motora gider. */
     var loop:TransferRepository?=null
     internal var loopLine:Boolean?=null
+    internal var mute:String?=null
     internal var directFactory:()->Direct={ OwnLine.direct(app) }
     private fun mode(low:Boolean=false)=when {
         repo.calm || repo.group.active -> ConnectionType.BALANCED
@@ -230,6 +231,7 @@ class NearbyEngine(val app:Androp,val repo:TransferRepository) {
         val id=repo.current.peer?.endpoint ?: return
         if(network(id)) { repo.lan.wire?.send(CableLink.TEXT,codec.encodeToString(msg).encodeToByteArray()); return }
         if(id==CABLE) { repo.cable.text(codec.encodeToString(msg)); return }
+        if(loop!=null && msg.type==mute) return
         loop?.let { other -> val text=codec.encodeToString(msg); app.scope.launch { if(lag>0) delay(lag) else yield(); if(other.current.peer!=null) other.receive(codec.decodeFromString(text)) }; return }
         val bytes=codec.encodeToString(msg).encodeToByteArray()
         val session=link

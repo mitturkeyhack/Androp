@@ -547,6 +547,8 @@ class TransferRepository(val app:Androp) {
                     current=current.copy(preparing=false)
                     return@launch
                 }
+                // Sırası gelene kadar silinen dosya varsa bu kişi eksik aldığı hâlde "gönderildi" görünmesin.
+                if(group.active && rows.size!=items.size) { ending=L("Bazı dosyalar artık okunamıyor","Some files can no longer be read"); cancel(); return@launch }
                 transfer=uuid()
                 manifest=withContext(Dispatchers.IO) { rows.map { it.copy(id=uuid(),mark=if(it.kind=="app") app.apkMark(it) else it.mark) } }
                 shared.value=emptyList()
@@ -1258,6 +1260,8 @@ class TransferRepository(val app:Androp) {
     fun lost(id:String,why:String="bilinmiyor") {
         if(current.peer?.endpoint!=id || current.stage==Stage.Done || switching && !current.connected) return
         if(current.stage==Stage.Lost && !current.connected) return
+        // Her dosya kaydedilip onaylandı, yalnızca son selam yolda kayboldu: iki uçta da aktarım bitmiştir.
+        if(current.stage==Stage.Active && current.items.isNotEmpty() && item==null) { finish(); return }
         if(current.stage==Stage.Active) { runCatching { meter?.broke("$why · ${current.safe/1000000} MB güvende · dosya ${index+1}/${current.items.size}, ${if(calm) "sakin" else "hızlı"} kip, parça ${part+1}/${item?.parts?.size ?: 0}, konum $position") }; meter=newMeter() } else resetMeter()
         val own=line?.wire!=null
         closeLine()

@@ -1,5 +1,6 @@
 package com.erkamyazilim.androp
 
+import android.content.Context
 import android.net.Uri
 import java.io.*
 import java.security.MessageDigest
@@ -112,6 +113,11 @@ fun Androp.erase(path:String)=runCatching {
     else if(uri.scheme=="file") File(uri.path!!).delete() else contentResolver.delete(uri,null,null)>0
 }.getOrDefault(false)
 
+/** Yayımlanmış dosya artık kullanıcınındır; yalnızca Android 10 ve sonrasında ayırt edilebilir. */
+internal fun Context.published(path:String)=sdk>=29 && runCatching {
+    contentResolver.query(Uri.parse(path),arrayOf("is_pending"),null,null,null)!!.use { it.moveToFirst() && it.getInt(0)==0 }
+}.getOrDefault(false)
+
 /** Yarım kalan dosya: nerede, kaç baytı güvende, ne zaman. */
 @kotlinx.serialization.Serializable data class Half(val path:String,val offset:Long,val time:Long,
     val done:List<String> = emptyList(),val sizes:List<Long> = emptyList(),val seal:String="") {
@@ -140,6 +146,9 @@ class Checkpoints(private val app:Androp) {
         if(hash.isNotEmpty() && path!=null) all.getOrPut(hash) { Half(path,store.getLong("offset",0),System.currentTimeMillis()) }
         all
     }
+    /** Dosya yayımlandı ama uygulama kaydı silemeden öldü: kayıt eskidir, dosyaya dokunulmaz. */
+    private fun stale(half:Half)=half.path.isNotEmpty() && half.seal.isEmpty() && app.published(half.path)
+    private fun drop(half:Half)=(if(stale(half)) half.done else half.files()).forEach { app.erase(it) }
     private fun write()=store.edit().clear().putString("rows",codec.encodeToString(rows.toMap())).commit()
     @Synchronized fun mark(row:Item,path:String,offset:Long,done:List<String> = emptyList(),sizes:List<Long> = emptyList()) {
         val key=row.checkpoint
@@ -149,7 +158,7 @@ class Checkpoints(private val app:Androp) {
         old?.files()?.minus(half.files().toSet())?.forEach { app.erase(it) }
         while(rows.size>5) {
             val key=rows.minByOrNull { it.value.time }!!.key
-            rows.remove(key)!!.files().forEach { app.erase(it) }
+            drop(rows.remove(key)!!)
         }
         check(write())
     }
@@ -161,10 +170,10 @@ class Checkpoints(private val app:Androp) {
             write()
             return null
         }
-        if(runCatching { half.valid(row,app::sourceSize) }.getOrDefault(false)) return half
+        if(!stale(half) && runCatching { half.valid(row,app::sourceSize) }.getOrDefault(false)) return half
         rows.remove(key)
         write()
-        half.files().forEach { app.erase(it) }
+        drop(half)
         return null
     }
     /** Bu öğelerin önceden inmiş kısmı. */
@@ -174,8 +183,11 @@ class Checkpoints(private val app:Androp) {
     /** Üç gün sahipsiz kalan yarım dosya telefonda yer tutmasın. */
     @Synchronized fun expire() {
         val old=rows.filterValues { System.currentTimeMillis()-it.time>259_200_000 }
-        if(old.isEmpty()) return
-        rows.keys.removeAll(old.keys); write(); old.values.flatMap { it.files() }.forEach { app.erase(it) }
+        if(old.isNotEmpty()) { rows.keys.removeAll(old.keys); write(); old.values.forEach(::drop) }
+        // Android 9 ve öncesi: ilk kayıttan önce kapanan uygulamanın sahipsiz parçaları.
+        if(sdk<29) File(android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_DOWNLOADS),"Androp")
+            .listFiles { f -> f.name.matches(Regex("[0-9a-f-]{36}\\.part")) && System.currentTimeMillis()-f.lastModified()>86_400_000 }
+            ?.forEach { if(!holds(Uri.fromFile(it).toString())) it.delete() }
     }
 }
 
