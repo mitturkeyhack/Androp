@@ -33,7 +33,7 @@ suspend fun Androp.selfTest():String {
         a.state.value=State(Stage.Pick,Peer("uç-b","B",0,me)); b.state.value=State(peer=Peer("uç-a","A",0,me),incoming=true)
         b.connected("uç-a"); a.connected("uç-b")
     }
-    suspend fun wait(what:String,ms:Long=90000,test:()->Boolean) { if(withTimeoutOrNull(ms) { while(!test()) delay(20); true }==null) error("$what olmadı (A ${a.current.stage}, B ${b.current.stage}, ${b.current.safe}/${b.current.total})") }
+    suspend fun wait(what:String,ms:Long=90000,test:()->Boolean) { if(withTimeoutOrNull(ms) { while(!test()) delay(20); true }==null) error("$what olmadı (A ${a.current.stage}, B ${b.current.stage}, ${b.current.safe}/${b.current.total}, boş ${freeSpace/1048576} MB)") }
     fun last(name:String)=data.history.value.first { it.item.name==name && it.direction=="received" }
     suspend fun same(name:String)=withContext(Dispatchers.IO) { input(last(name).paths[0]).use(::sha)==File(dir,name).inputStream().use(::sha) }
     suspend fun step(title:String,run:suspend ()->String) {
@@ -459,6 +459,9 @@ suspend fun Androp.selfTest():String {
         "${rows.sumOf { it.size }/1000000} MB, $from bayttan sürdü, $ms ms"
     }
     step("hız") {
+        val space=freeSpace/1048576
+        // Önceki adımların dosyaları emülatörün diskini doldurmasın.
+        withContext(Dispatchers.IO) { dir.listFiles()?.forEach { it.delete() }; data.history.value.filter { it.direction=="received" && it.item.name.startsWith("s-") }.flatMap { it.paths }.forEach { erase(it) } }
         val full=b.limit; val times=ArrayList<String>()
         try { for((n,cap) in listOf(BLOCK,full,BLOCK,full).withIndex()) {
             b.limit=cap
@@ -467,11 +470,9 @@ suspend fun Androp.selfTest():String {
             val t=SystemClock.elapsedRealtime(); b.accept(false); wait("bitiş") { b.current.stage==Stage.Done }
             times+="${cap/1048576} MB parça ${SystemClock.elapsedRealtime()-t} ms"
         } } finally { b.limit=full }
-        times.joinToString(", ")
+        times.joinToString(", ")+", boş alan $space -> ${freeSpace/1048576} MB"
     }
     step("vazgeçip baştan gönderme") {
-        // Önceki adımların dosyaları emülatörün diskini doldurmasın.
-        withContext(Dispatchers.IO) { dir.listFiles()?.forEach { it.delete() }; data.history.value.filter { it.direction=="received" && it.item.name.startsWith("s-") }.flatMap { it.paths }.forEach { erase(it) } }
         a.engine.loopLine=true; b.engine.loopLine=true
         val row=withContext(Dispatchers.IO) { make("s-vazgec-${uuid()}.bin",90_000_000) }
         join(listOf(row)); wait("teklif") { b.current.stage==Stage.Offer }; b.accept(false)
