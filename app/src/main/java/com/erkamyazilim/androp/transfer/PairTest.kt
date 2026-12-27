@@ -41,17 +41,17 @@ internal suspend fun Androp.pairTest(mode:String) {
     repo.permitted=true; repo.scan()
     scope.launch { repo.state.map { it.stage to it.connected }.distinctUntilChanged().collect { say("durum ${it.first} bağlı=${it.second} güvende=${repo.current.safe/1000000} MB hız=${(repo.current.speed/1e6).toInt()} yol=${repo.meter?.where()}") } }
     if(mode.startsWith("pair-take")) {
-        repo.state.collect { if(it.stage==Stage.Offer) { say("teklif ${it.items.size} dosya, tanındı=${it.verified}, kod=${it.code}"); if(it.items.firstOrNull()?.name=="bekle.bin") delay(45000); repo.accept(false) }; if(it.stage==Stage.Done) { say("ALINDI ${it.total/1000000} MB ${it.seconds} sn"); delay(6000); repo.reset() } }
+        repo.state.collect { if(it.stage==Stage.Offer) { say("teklif ${it.items.size} dosya, tanındı=${it.verified}, kod=${it.code}"); if(it.items.firstOrNull()?.name=="bekle.bin") scope.launch { val asked=it.items; delay(45000); if(repo.current.stage==Stage.Offer && repo.current.items==asked) repo.accept(false) } else repo.accept(false) }; if(it.stage==Stage.Done) { say("ALINDI ${it.total/1000000} MB ${it.seconds} sn"); delay(6000); repo.reset() } }
     }
     var round=0; var fails=0
-    while(round<6 && fails<8) {
+    while(round<7 && fails<8) {
         say("tur $round arıyor")
         val peer=withTimeoutOrNull(120000) { repo.state.map { it.peers.firstOrNull { p -> !mode.endsWith("-pc") || p.sort=="pc" } }.first { it!=null } } ?: run { say("KALDI cihaz bulunamadı"); say("BİTTİ"); return }
         say("bulundu")
-        // Altıncı tur: alan 45 sn sonra onaylar, gönderen o arada uygulamadan çıkmıştır.
+        // Son iki tur: alan 45 sn sonra onaylar; önce gönderen, sonra alan o arada uygulamadan çıkmıştır.
         // İkinci tur küçük dosya: hat beklenmeden Nearby'den gider.
         val big=File(dir,"buyuk.bin"); withContext(Dispatchers.IO) { val r=java.util.Random(); val b=ByteArray(1 shl 20); big.outputStream().use { o -> repeat(if(round==1) 5 else 60) { r.nextBytes(b); o.write(b) } } }
-        repo.shared.value=listOf(Item(if(round==5) "bekle.bin" else "buyuk$round.bin",big.length(),"file",sources=listOf(Uri.fromFile(big).toString())))
+        repo.shared.value=listOf(Item(if(round>=5) "bekle.bin" else "buyuk$round.bin",big.length(),"file",sources=listOf(Uri.fromFile(big).toString())))
         val t=SystemClock.elapsedRealtime()
         // Üçüncü tur: elde bayat adres varken seçilir; ilk istek tutmaz, uygulama kendisi toparlamalı.
         val aim=if(round==2) peer.copy(endpoint="ZZZZ").also { repo.found(it); say("bayat adres verildi") } else peer

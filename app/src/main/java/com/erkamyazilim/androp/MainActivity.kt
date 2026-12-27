@@ -82,9 +82,7 @@ class MainActivity:ComponentActivity() {
     override fun onResume() {
         super.onResume()
         model.repo.foreground=true
-        val repo=model.repo
-        val s=repo.current
-        if(!repo.group.active && (s.stage==Stage.Active || s.stage==Stage.Lost || s.stage==Stage.Waiting && !s.incoming)) repo.guard()
+        model.repo.back()
         model.repo.meter?.note("ekrana dönüldü")
         model.repo.haptic.view=window.decorView
         app.syncStandby()
@@ -96,6 +94,7 @@ class MainActivity:ComponentActivity() {
     override fun onPause() {
         model.repo.foreground=false
         model.repo.meter?.note("ekrandan çıkıldı")
+        if(!isChangingConfigurations) model.repo.leaving()
         // İstek ekrandayken çıkılırsa bildirimde kalsın.
         if(!isChangingConfigurations && model.repo.current.stage==Stage.Offer) app.notifyOffer(model.repo.current)
         if(!model.repo.group.active && model.repo.current.stage!=Stage.Lost) model.repo.permitted=false

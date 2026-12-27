@@ -552,8 +552,6 @@ class TransferRepository(val app:Androp) {
                 manifest=withContext(Dispatchers.IO) { rows.map { it.copy(id=uuid(),mark=if(it.kind=="app") app.apkMark(it) else it.mark) } }
                 shared.value=emptyList()
                 current=current.copy(stage=Stage.Waiting,items=manifest,preparing=false)
-                awake.hold()
-                if(!group.active) guard()
                 requiresTwo=late && manifest.any { it.kind!="app" && it.mark.isNotEmpty() }
                 offer()
                 if(!late) startHashes(manifest.filter { it.kind!="app" && it.mark.isNotEmpty() })
@@ -754,19 +752,38 @@ class TransferRepository(val app:Androp) {
         engine.send(Message("accept",transfer,paused=current.paused,completed=saved.toList(),skip=current.skipped.map { it.id },key=key))
         begin()
     }
-    /** Aktarım bildirimi istenmiyorsa, geç açılan hizmet kendini hemen kapatır. */
+    /** Hizmet hâlâ isteniyor mu? İstenmiyorsa geç açılan hizmet kendini kapatır. */
     var guarded=false; private set
     /** Hizmet bildirimini gösterdi mi? Göstermeden durdurulan hizmet Android'de uygulamayı çökertir. */
     var serving=false
-    /** Uygulamadan çıkılsa da süreç donmasın ve arkada hizmet açma yasağına takılmasın diye onay beklenirken de çağrılır. */
+    private var left:Job?=null
+    /**
+     * Android 15, ön plan hizmeti olmayan uygulamanın ağ bağlantılarını ekrandan çıkınca 5 saniyede koparır, sonra süreci dondurur.
+     * Aktarım sürerken ya da karşı cihaz bağlıyken ekrandan çıkılırsa hizmet açık olmalıdır.
+     */
     fun guard(always:Boolean=false) {
+        if(current.stage!=Stage.Lost) awake.hold()
         if(app.standby && !always) return
         guarded=true
         runCatching { ContextCompat.startForegroundService(app,Intent(app,TransferService::class.java)) }
     }
     private fun unguard() {
+        left?.cancel(); left=null
         guarded=false
         if(serving) { serving=false; app.stopService(Intent(app,TransferService::class.java)) }
+    }
+    /** Ekrandan çıkılıyor: bağlı cihaz onay beklerken ya da dosya seçilirken kopmasın. */
+    fun leaving() {
+        if(group.active || !current.connected || current.stage in listOf(Stage.Active,Stage.Lost,Stage.Done)) return
+        guard()
+        left?.cancel()
+        // Unutulan bağlantı pili tüketmesin; onay beklemenin kendi süresi var.
+        left=scope.launch { delay(180000); while(current.preparing) delay(5000); if(current.stage==Stage.Pick || current.stage==Stage.Home) { awake.free(); unguard() } }
+    }
+    fun back() {
+        if(group.active) return
+        if(current.stage==Stage.Active || current.stage==Stage.Lost) guard()
+        else if(guarded || left!=null) { awake.free(); unguard() }
     }
     private fun begin() {
         disk.failed=false; disk.waiting=false
@@ -782,7 +799,6 @@ class TransferRepository(val app:Androp) {
         if(start==0L) start=last
         current=current.copy(stage=Stage.Active,safe=offset,bytes=offset,speed=0.0)
         runCatching { meter?.begin(current.incoming,current.peer?.endpoint==CABLE,current.total) }
-        awake.hold()
         // Eski sürümlü gönderen Bluetooth'ta kaldıysa hat bir kez Wi‑Fi'ye izin veren kiple yeniden kurulur; aktarım kaldığı yerden sürer.
         if(slowPeer) {
             slowPeer=false
@@ -790,7 +806,7 @@ class TransferRepository(val app:Androp) {
             scope.launch { delay(8000); if(engine.loop==null && !engine.fast && current.speed<4e6 && current.stage==Stage.Active && current.peer?.endpoint==id && current.total-current.bytes>10_000_000) lost(id!!,"yavaş hattan hızlıya geçiş") }
         }
         haptic.play("start")
-        // Arkada izin çıkmazsa ekrana dönünce yeniden dene.
+        // Arkada izin çıkmazsa ekrana dönünce yeniden denenir.
         guard()
         if(current.incoming) request()
     }

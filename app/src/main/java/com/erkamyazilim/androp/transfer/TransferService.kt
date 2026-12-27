@@ -90,9 +90,9 @@ class Actions:BroadcastReceiver() {
 fun Context.transferNotice(repo:TransferRepository,s:State):Notification {
     val pct=(s.progress*100).toInt()
     val group=repo.group.state.value
-    if(group==null && s.stage==Stage.Waiting) return notice("transfer")
-        .setContentTitle(getString(R.string.wait_accept)+" · "+s.peer?.name)
-        .setContentText(mb(s.total)).setOngoing(true)
+    if(group==null && s.stage !in listOf(Stage.Active,Stage.Lost,Stage.Done)) return notice("transfer")
+        .setContentTitle(s.peer?.name ?: "Androp")
+        .setContentText(when(s.stage) { Stage.Waiting -> getString(R.string.wait_accept)+" · "+mb(s.total); Stage.Offer -> L("Yanıtını bekliyor","Waiting for your answer"); else -> L("Bağlı","Connected") }).setOngoing(true)
         .addAction(0,getString(R.string.cancel),action("cancel")).build()
     return notice("transfer")
         .setContentTitle(if(group!=null) L("${group.done+1}. kişiye gönderiliyor · ","Sending to recipient ${group.done+1} · ")+(s.peer?.name ?: L("Bağlanılıyor","Connecting")) else getString(if(s.stage==Stage.Lost) R.string.disconnected else R.string.active)+" · "+s.peer?.name)
