@@ -769,6 +769,7 @@ class TransferRepository(val app:Androp) {
     }
     private fun unguard() {
         left?.cancel(); left=null
+        awake.free()
         guarded=false
         if(serving) { serving=false; app.stopService(Intent(app,TransferService::class.java)) }
     }
@@ -777,13 +778,17 @@ class TransferRepository(val app:Androp) {
         if(group.active || !current.connected || current.stage in listOf(Stage.Active,Stage.Lost,Stage.Done)) return
         guard()
         left?.cancel()
-        // Unutulan bağlantı pili tüketmesin; onay beklemenin kendi süresi var.
-        left=scope.launch { delay(180000); while(current.preparing) delay(5000); if(current.stage==Stage.Pick || current.stage==Stage.Home) { awake.free(); unguard() } }
+        // Unutulan bağlantı pili tüketmesin. Alan 3 dakikada yanıtlamazsa kendisi reddeder; hiç ses çıkmazsa istek 10 dakikada bırakılır.
+        left=scope.launch {
+            delay(180000); while(current.preparing) delay(5000)
+            if(current.stage==Stage.Pick || current.stage==Stage.Home) unguard()
+            else if(current.stage==Stage.Waiting) { delay(420000); if(current.stage==Stage.Waiting) cancel() }
+        }
     }
     fun back() {
         if(group.active) return
         if(current.stage==Stage.Active || current.stage==Stage.Lost) guard()
-        else if(guarded || left!=null) { awake.free(); unguard() }
+        else if(guarded || left!=null) unguard()
     }
     private fun begin() {
         disk.failed=false; disk.waiting=false
