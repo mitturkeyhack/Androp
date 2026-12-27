@@ -25,6 +25,10 @@ go $B pair-take$T; sleep 8; go $A pair-send$T
   # Zorlama: ortak ağda 2. ve 3. turda Wi-Fi aktarımın ortasında kapanıp açılır.
   if [ -z "$T" ] && [ $r -ge 3 ]; then sleep 8; echo "Wi-Fi kesildi tur $r" >> $OUT/steps.txt; adb -s $B shell svc wifi disable; sleep 6; adb -s $B shell svc wifi enable; continue; fi
   for d in $A $B $A; do sleep 3; adb -s $d shell input keyevent KEYCODE_HOME; sleep 4; adb -s $d shell am start -n $PKG/.MainActivity >/dev/null 2>&1; done; done ) & H=$!
-son $A pair-send$T 260; kill $H; yaz nearby
+# Gönderen, karşı taraf onaylamadan ana ekrana döner ve aktarım bitene dek geri gelmez.
+( for i in $(seq 900); do adb -s $A logcat -d -s CIFT:I | sed -n '/tur 5/,$p' | grep -q "durum Waiting" && break; sleep 2; done
+  sleep 3; adb -s $A shell input keyevent KEYCODE_HOME; echo "Onay beklerken çıkıldı" >> $OUT/steps.txt; sleep 30; adb -s $A shell dumpsys activity processes | grep -E "$PKG" | head -4 >> $OUT/steps.txt
+  adb -s $A shell dumpsys activity services $PKG | grep -E "ServiceRecord|isForeground" >> $OUT/steps.txt ) & W=$!
+son $A pair-send$T 300; kill $W 2>/dev/null; kill $H; yaz nearby
 for d in $A $B; do adb -s $d exec-out screencap -p > $OUT/$d.png; done
 grep -hE "FATAL EXCEPTION|ANR in $PKG" -A12 $OUT/log-*.txt | head -60 >> $OUT/steps.txt; exit 0
