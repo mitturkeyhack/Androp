@@ -116,8 +116,7 @@ class TransferRepository(val app:Androp) {
         override fun reset() { if(current.peer!=null) this@TransferRepository.reset() }
         override suspend fun prepare(rows:List<Item>)=rows
         override fun running(on:Boolean) {
-            if(on) runCatching { ContextCompat.startForegroundService(app,Intent(app,TransferService::class.java)) }
-            else app.stopService(Intent(app,TransferService::class.java))
+            if(on) guard(true) else unguard()
             scan()
         }
     },app.scope)
@@ -553,6 +552,8 @@ class TransferRepository(val app:Androp) {
                 manifest=withContext(Dispatchers.IO) { rows.map { it.copy(id=uuid(),mark=if(it.kind=="app") app.apkMark(it) else it.mark) } }
                 shared.value=emptyList()
                 current=current.copy(stage=Stage.Waiting,items=manifest,preparing=false)
+                awake.hold()
+                if(!group.active) guard()
                 requiresTwo=late && manifest.any { it.kind!="app" && it.mark.isNotEmpty() }
                 offer()
                 if(!late) startHashes(manifest.filter { it.kind!="app" && it.mark.isNotEmpty() })
@@ -753,6 +754,20 @@ class TransferRepository(val app:Androp) {
         engine.send(Message("accept",transfer,paused=current.paused,completed=saved.toList(),skip=current.skipped.map { it.id },key=key))
         begin()
     }
+    /** Aktarım bildirimi istenmiyorsa, geç açılan hizmet kendini hemen kapatır. */
+    var guarded=false; private set
+    /** Hizmet bildirimini gösterdi mi? Göstermeden durdurulan hizmet Android'de uygulamayı çökertir. */
+    var serving=false
+    /** Uygulamadan çıkılsa da süreç donmasın ve arkada hizmet açma yasağına takılmasın diye onay beklenirken de çağrılır. */
+    fun guard(always:Boolean=false) {
+        if(app.standby && !always) return
+        guarded=true
+        runCatching { ContextCompat.startForegroundService(app,Intent(app,TransferService::class.java)) }
+    }
+    private fun unguard() {
+        guarded=false
+        if(serving) { serving=false; app.stopService(Intent(app,TransferService::class.java)) }
+    }
     private fun begin() {
         disk.failed=false; disk.waiting=false
         if(current.stage!=Stage.Lost || !current.incoming) {
@@ -775,9 +790,8 @@ class TransferRepository(val app:Androp) {
             scope.launch { delay(8000); if(engine.loop==null && !engine.fast && current.speed<4e6 && current.stage==Stage.Active && current.peer?.endpoint==id && current.total-current.bytes>10_000_000) lost(id!!,"yavaş hattan hızlıya geçiş") }
         }
         haptic.play("start")
-        // Arkadayken yeni hizmet başlatmaya izin yok; zaten çalışan dinleme hizmeti bildirimi üstlenir.
-        if(!app.standby) runCatching { ContextCompat.startForegroundService(app,Intent(app,TransferService::class.java)) }
-            .onFailure { fail(); return }
+        // Arkada izin çıkmazsa ekrana dönünce yeniden dene.
+        guard()
         if(current.incoming) request()
     }
     fun pause(on:Boolean=!current.paused,notify:Boolean=true) {
@@ -1254,7 +1268,7 @@ class TransferRepository(val app:Androp) {
         meter=newMeter()
         haptic.play("done")
         if(!current.incoming) current.peer?.let { app.suggest(it) }
-        if(!group.active) app.stopService(Intent(app,TransferService::class.java))
+        if(!group.active) unguard()
     }
     /** [why]: yalnızca deneme sürümünün kopma raporunda görünür. */
     fun lost(id:String,why:String="bilinmiyor") {
@@ -1408,7 +1422,7 @@ class TransferRepository(val app:Androp) {
         paths.clear()
         text=""
         app.clearOffer()
-        if(!group.active) app.stopService(Intent(app,TransferService::class.java))
+        if(!group.active) unguard()
         if(hold) return
         if(id!=null) engine.drop(id)
         scan()

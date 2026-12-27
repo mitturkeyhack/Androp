@@ -49,6 +49,11 @@ class WebShare(private val app:Androp) {
         app.repo.scan()
         store.start(apps)
         runCatching { ContextCompat.startForegroundService(app,Intent(app,WebService::class.java)) }
+            .onFailure {
+                stop()
+                app.repo.files.notices.tryEmit(L("Paylaşımı başlatmak için uygulamada kal","Stay in the app to start sharing"))
+                return
+            }
         work=app.scope.launch {
             launch { web.stats.collect { stats.value=it } }
             launch { web.clients.collect { next ->
@@ -58,9 +63,9 @@ class WebShare(private val app:Androp) {
                 val c=new.lastOrNull()
                 if(c!=null) {
                     app.repo.haptic.play("found")
-                    if(!app.repo.foreground) runCatching { app.manager.notify(4,app.notice("offer").setContentTitle(L("${c.name} bağlanmak istiyor","${c.name} wants to connect")).setContentText(L("Kod ${c.code} · onaylamak için dokun","Code ${c.code} · Tap to approve")).setAutoCancel(true).setPriority(1).build()) }
+                    if(!app.repo.foreground) runCatching { app.manager.notify(5,app.notice("offer").setContentTitle(L("${c.name} bağlanmak istiyor","${c.name} wants to connect")).setContentText(L("Kod ${c.code} · onaylamak için dokun","Code ${c.code} · Tap to approve")).setAutoCancel(true).setPriority(1).build()) }
                 }
-                if(next.none { it.access==Access.pending }) app.manager.cancel(4)
+                if(next.none { it.access==Access.pending }) app.manager.cancel(5)
             } }
             while(true) {
                 delay(60000)
@@ -126,11 +131,14 @@ class WebShare(private val app:Androp) {
             wifi.startLocalOnlyHotspot(object:WifiManager.LocalOnlyHotspotCallback() {
                 override fun onStarted(r:WifiManager.LocalOnlyHotspotReservation) { if(id!=round || !result.complete(r)) r.close() else spot=r }
                 override fun onFailed(reason:Int) { result.complete(reason) }
-                override fun onStopped() { spot=null; fail(id,L("Telefonun ağı kapandı. Yeniden dene.","Hotspot turned off. Try again.")) }
+                override fun onStopped() { if(id==round) spot=null; fail(id,L("Telefonun ağı kapandı. Yeniden dene.","Hotspot turned off. Try again.")) }
             },null)
         } catch(e:SecurityException) { return fail(id,if(sdk<33) L("Telefonun ağını açmak için konum açık ve konum izni verilmiş olmalı.","Turn on location and allow location access to start the hotspot.") else L("Yakındaki cihazlar izni gerekli.","Nearby devices permission required.")) }
         catch(e:IllegalStateException) { return fail(id,L("Önceki ağ henüz kapanmadı. Birkaç saniye sonra yeniden dene.","The previous hotspot is still closing. Try again in a few seconds.")) }
-        val r=withTimeoutOrNull(20000) { result.await() } ?: return fail(id,L("Telefon ağını açamadı. Wi‑Fi'yi kapatıp açarak yeniden dene.","Couldn’t start the hotspot. Turn Wi‑Fi off and back on, then try again."))
+        val r=withTimeoutOrNull(20000) { result.await() } ?: run {
+            result.cancel()
+            return fail(id,L("Telefon ağını açamadı. Wi‑Fi'yi kapatıp açarak yeniden dene.","Couldn’t start the hotspot. Turn Wi‑Fi off and back on, then try again."))
+        }
         if(r !is WifiManager.LocalOnlyHotspotReservation) return fail(id,when(r) {
             WifiManager.LocalOnlyHotspotCallback.ERROR_INCOMPATIBLE_MODE -> L("Kişisel erişim noktası açık. Onu kapatıp yeniden dene.","Personal hotspot is on. Turn it off and try again.")
             WifiManager.LocalOnlyHotspotCallback.ERROR_TETHERING_DISALLOWED -> L("Bu telefonda ağ açmak engellenmiş. İki cihazı aynı Wi‑Fi'ye bağla.","Hotspots are blocked on this phone. Connect both devices to the same Wi‑Fi network.")
@@ -172,7 +180,7 @@ class WebShare(private val app:Androp) {
         }
         phone?.items?.forEach { if(it.source.startsWith("content://") && !it.source.startsWith("content://media/")) runCatching { app.contentResolver.releasePersistableUriPermission(Uri.parse(it.source),Intent.FLAG_GRANT_READ_URI_PERMISSION) } }
         clients.value=emptyList(); stats.value=WebStats()
-        app.manager.cancel(4)
+        app.manager.cancel(5)
         app.stopService(Intent(app,WebService::class.java))
         app.repo.scan()
     }
@@ -202,13 +210,25 @@ class WebService:Service() {
         awake=getSystemService(PowerManager::class.java)?.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK,"androp:web")?.apply { setReferenceCounted(false); acquire(6*3600*1000L) }
         radio=(applicationContext.getSystemService(WifiManager::class.java))?.createWifiLock(WifiManager.WIFI_MODE_FULL_HIGH_PERF,"androp:web")?.apply { setReferenceCounted(false); acquire() }
         scope.launch {
+            web.session.map { !it?.error.isNullOrEmpty() }.distinctUntilChanged().collectLatest { error ->
+                if(error) { delay(120000); releaseLocks() }
+                else {
+                    if(awake?.isHeld==false) awake?.acquire(6*3600*1000L)
+                    if(radio?.isHeld==false) radio?.acquire()
+                }
+            }
+        }
+        scope.launch {
             combine(web.session,web.stats,web.clients) { s,w,c -> Triple(s,w,c) }.conflate().collect { (s,w,c) -> if(s==null) stopSelf() else show(s,w,c); delay(1000) }
         }
     }
     override fun onStartCommand(intent:Intent?,flags:Int,startId:Int)=START_NOT_STICKY
+    private fun releaseLocks() {
+        runCatching { awake?.release() }; runCatching { radio?.release() }
+    }
     override fun onDestroy() {
         scope.cancel()
-        runCatching { awake?.release() }; runCatching { radio?.release() }
+        releaseLocks()
         super.onDestroy()
     }
 }

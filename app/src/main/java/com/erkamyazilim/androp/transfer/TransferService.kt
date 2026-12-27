@@ -90,6 +90,10 @@ class Actions:BroadcastReceiver() {
 fun Context.transferNotice(repo:TransferRepository,s:State):Notification {
     val pct=(s.progress*100).toInt()
     val group=repo.group.state.value
+    if(group==null && s.stage==Stage.Waiting) return notice("transfer")
+        .setContentTitle(getString(R.string.wait_accept)+" · "+s.peer?.name)
+        .setContentText(mb(s.total)).setOngoing(true)
+        .addAction(0,getString(R.string.cancel),action("cancel")).build()
     return notice("transfer")
         .setContentTitle(if(group!=null) L("${group.done+1}. kişiye gönderiliyor · ","Sending to recipient ${group.done+1} · ")+(s.peer?.name ?: L("Bağlanılıyor","Connecting")) else getString(if(s.stage==Stage.Lost) R.string.disconnected else R.string.active)+" · "+s.peer?.name)
         .setContentText(if(s.full) L("Yer bitti · yer açıp devam et","Out of space · Free up space to resume") else "$pct% · "+mb(s.bytes)+" / "+mb(s.total)+" · "+mb(s.speed.toLong())+"/s")
@@ -108,6 +112,8 @@ class TransferService:Service() {
                 startForeground(1,transferNotice(repo,s))
             }
         }
+        repo.serving=true
+        if(!repo.guarded) { repo.serving=false; stopSelf() }
     }
     override fun onStartCommand(intent:Intent?,flags:Int,startId:Int)=START_NOT_STICKY
     override fun onDestroy() { scope.cancel(); super.onDestroy() }

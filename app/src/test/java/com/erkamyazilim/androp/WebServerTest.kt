@@ -65,6 +65,18 @@ class WebServerTest {
     }
 
     @Test fun pageOpensEveryTime() { repeat(3) { assertEquals(200,call("/").code) } }
+    @Test fun onlyApprovedRequestsRefreshLastSeen() {
+        val start=server.lastSeen
+        Thread.sleep(10)
+        assertEquals(401,call("/api/items").code)
+        assertEquals(start,server.lastSeen)
+        val cookie=join()
+        val approved=server.lastSeen
+        assertTrue(approved>start)
+        Thread.sleep(10)
+        assertEquals(200,call("/api/state",cookie).code)
+        assertTrue(server.lastSeen>approved)
+    }
     @Test fun nothingLeaksBeforeApproval() {
         val h=hello()
         val cookie=h.c.getHeaderField("Set-Cookie").substringBefore(';')

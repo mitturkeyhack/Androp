@@ -7,6 +7,7 @@ import android.net.Uri
 import kotlinx.coroutines.*
 import android.content.Context
 import android.os.Bundle
+import android.os.Parcelable
 import androidx.activity.*
 import androidx.activity.compose.setContent
 import androidx.lifecycle.AndroidViewModel
@@ -43,18 +44,29 @@ class MainActivity:ComponentActivity() {
     @Suppress("DEPRECATION")
     private fun receiveShare(intent:Intent) {
         // Hedef, içerikle birlikte ve ondan sonra yazılır: eski dosya yeni kişiye gitmesin.
-        val aim=intent.getStringExtra("android.intent.extra.shortcut.ID")?.takeIf { it.startsWith("peer-") }?.removePrefix("peer-")
+        val aim:String?
+        val demo:String?
+        val words:String
+        val stream:Boolean
+        val uris:List<Uri>
+        try {
+            aim=intent.getStringExtra("android.intent.extra.shortcut.ID")?.takeIf { it.startsWith("peer-") }?.removePrefix("peer-")
+            demo=if(BuildConfig.DEBUG) intent.getStringExtra("androp_demo") else null
+            words=intent.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString()?.trim().orEmpty()
+            stream=intent.hasExtra(Intent.EXTRA_STREAM)
+            uris=when(intent.action) {
+                Intent.ACTION_SEND -> listOfNotNull(intent.getParcelableExtra<Parcelable>(Intent.EXTRA_STREAM) as? Uri)
+                Intent.ACTION_SEND_MULTIPLE -> intent.getParcelableArrayListExtra<Parcelable>(Intent.EXTRA_STREAM).orEmpty().filterIsInstance<Uri>()
+                else -> emptyList()
+            }
+        } catch(_:RuntimeException) { return }
         fun share(load:()->List<Item>) {
             loading?.cancel(); app.repo.aim.value=null; app.repo.shared.value=emptyList()
             loading=app.scope.launch { val rows=withContext(Dispatchers.IO) { load() }; app.repo.shared.value=rows; if(rows.isNotEmpty()) app.repo.aim.value=aim }
         }
-        if(BuildConfig.DEBUG) {
-            val demo=intent.getStringExtra("androp_demo")
-            if(demo!=null) { model.repo.demo(demo); return }
-        }
+        if(demo!=null) { model.repo.demo(demo); return }
         // Tarayıcıdan ya da başka uygulamadan paylaşılan bağlantı ve yazılar.
-        val words=intent.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString()?.trim().orEmpty()
-        if(intent.action==Intent.ACTION_SEND && words.isNotEmpty() && !intent.hasExtra(Intent.EXTRA_STREAM)) {
+        if(intent.action==Intent.ACTION_SEND && words.isNotEmpty() && !stream) {
             share { listOf(app.noteItem(words)) }
             return
         }
@@ -63,17 +75,16 @@ class MainActivity:ComponentActivity() {
             if(app.repo.current.stage==Stage.Home && !app.repo.cable.room.value.open) app.repo.cable.open(null)
             return
         }
-        val uris=when(intent.action) {
-            Intent.ACTION_SEND -> listOfNotNull(intent.getParcelableExtra<Uri>(Intent.EXTRA_STREAM))
-            Intent.ACTION_SEND_MULTIPLE -> intent.getParcelableArrayListExtra<Uri>(Intent.EXTRA_STREAM).orEmpty()
-            else -> return
-        }
-        share { uris.filter { it.scheme=="content" && it.authority!="$packageName.files" }.mapNotNull { runCatching { document(it) }.getOrNull() } }
+        if(uris.isEmpty()) return
+        share { uris.filter { it.scheme=="content" && it.authority?.substringAfterLast('@')!="$packageName.files" }.mapNotNull { runCatching { document(it) }.getOrNull() } }
     }
     override fun onWindowFocusChanged(has:Boolean) { super.onWindowFocusChanged(has); app.repo.cable.focus(has) }
     override fun onResume() {
         super.onResume()
         model.repo.foreground=true
+        val repo=model.repo
+        val s=repo.current
+        if(!repo.group.active && (s.stage==Stage.Active || s.stage==Stage.Lost || s.stage==Stage.Waiting && !s.incoming)) repo.guard()
         model.repo.meter?.note("ekrana dönüldü")
         model.repo.haptic.view=window.decorView
         app.syncStandby()

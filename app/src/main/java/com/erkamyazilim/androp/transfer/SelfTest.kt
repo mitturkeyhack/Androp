@@ -496,6 +496,15 @@ suspend fun Androp.selfTest():String {
         b.room={ freeSpace }; b.pause(false); wait("bitiş") { a.current.stage==Stage.Done && b.current.stage==Stage.Done }
         check(same("s-dolu.bin")); "$safe baytta bekledi, silinmeden bitti"
     }
+    step("hizmeti açılmadan kapatma") {
+        // Android, bildirimini göstermeden durdurulan ön plan hizmeti yüzünden uygulamayı çökertir.
+        repeat(5) { repo.guard(true); repo.reset(); delay(400) }
+        delay(2000)
+        check(!repo.serving && manager.activeNotifications.none { it.id==1 }) { "hizmet açık kaldı" }
+        repo.guard(true); delay(1500); check(repo.serving) { "hizmet açılmadı" }
+        repo.reset(); delay(1500); check(!repo.serving && manager.activeNotifications.none { it.id==1 }) { "hizmet kapanmadı" }
+        "5 kez hemen kapatıldı, sonra açılıp kapandı"
+    }
     step("güven") {
         suspend fun offer(code:Byte):Stage { val row=withContext(Dispatchers.IO) { make("s-guven$code.bin",2000) }; join(listOf(row),code); wait("teklif") { b.current.stage!=Stage.Home }; delay(200); return b.current.stage }
         data.change { it.copy(auto=true,trusted=it.trusted+(me to TrustedDevice("A")),keys=emptyMap()) }

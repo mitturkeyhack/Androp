@@ -58,6 +58,9 @@ if git log -1 --format=%B | grep -q '\[motor-hızlı\]'; then
   adb shell settings put system user_rotation 1; sleep 8; y=$(adb shell dumpsys window displays | grep -o "cur=[0-9]*x[0-9]*" | head -1); adb exec-out screencap -p > "$OUT/don2.png"
   k=$(adb logcat -d -b events | grep -E "relaunch" | grep -c "$PKG"); adb shell settings put system user_rotation 0
   [ "$x" != "$y" ] && [ "$k" = 0 ] && echo "GEÇTİ dönme: $x -> $y, pencere korundu" >> "$OUT/steps.txt" || echo "KALDI dönme: $x -> $y, yeniden kurulma=$k" >> "$OUT/steps.txt"
+  # Paylaş menüsünden adres yerine başka türde veri gelince çökmemeli.
+  p1=$(adb shell pidof $PKG | tr -d '\r'); adb logcat -c; adb shell am start -a android.intent.action.SEND -t image/jpeg --ecn android.intent.extra.STREAM a.b/.C -n $PKG/.MainActivity >/dev/null 2>&1; sleep 6; p2=$(adb shell pidof $PKG | tr -d '\r')
+  [ -n "$p1" ] && [ "$p1" = "$p2" ] && echo "GEÇTİ bozuk paylaşım: uygulama açık" >> "$OUT/steps.txt" || { echo "KALDI bozuk paylaşım: $p1 -> $p2" >> "$OUT/steps.txt"; adb logcat -d | grep -A6 "FATAL EXCEPTION" | head -8 >> "$OUT/steps.txt"; }
   adb logcat -d -v time > "$OUT/logcat.txt"; exit 0
 fi
 # Çok dosyalı ekranlar: eski ve yeni sürüm yan yana; açılışta donma ve kare süreleri.

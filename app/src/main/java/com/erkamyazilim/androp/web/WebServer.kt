@@ -102,7 +102,7 @@ class WebServer(private val host:WebHost,private val port:Int=8899):Closeable {
         if(allow && remember) clients.value.firstOrNull { it.token==token }?.let { host.remember(token,it.name) }
         clients.update { list -> list.map { c ->
             if(c.token!=token || c.access!=Access.pending) c else {
-                if(!allow) denials.merge(c.address,1,Int::plus)
+                if(allow) lastSeen=now() else denials.merge(c.address,1,Int::plus)
                 c.copy(access=if(allow) Access.ok else Access.denied)
             }
         } }
@@ -121,7 +121,6 @@ class WebServer(private val host:WebHost,private val port:Int=8899):Closeable {
                 if(first<0 || first==22) return
                 input.reset()
                 val req=try { read(input) } catch(e:Refuse) { Reply(out,false,false).error(e); return }
-                lastSeen=now()
                 val body=Counted(req.input,req.length)
                 val reply=Reply(out,req.method=="HEAD",req.headers["connection"]?.lowercase()!="close")
                 try { route(Request(req.method,req.path,req.query,req.headers,body,req.length),reply,socket) }
@@ -176,9 +175,10 @@ class WebServer(private val host:WebHost,private val port:Int=8899):Closeable {
         val get=r.method=="GET" || r.method=="HEAD"
         if(!get && r.method!="POST") throw Refuse("405 Method Not Allowed",L("Geçersiz istek","Invalid request"))
         if(!get && r.headers["x-androp"]==null) throw Refuse("403 Forbidden",L("Geçersiz istek","Invalid request"))
-        if(get && r.path=="/") return reply.send(host.page(),"text/html; charset=utf-8","Content-Security-Policy: default-src 'none'; img-src 'self' data: blob:; media-src 'self' blob:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'\r\nX-Frame-Options: DENY\r\n")
         val token=r.headers["cookie"].orEmpty().split(';').map { it.trim() }.firstOrNull { it.startsWith("androp=") }?.substring(7)
         val client=clients.value.firstOrNull { it.token==token }
+        if(client?.access==Access.ok) lastSeen=now()
+        if(get && r.path=="/") return reply.send(host.page(),"text/html; charset=utf-8","Content-Security-Policy: default-src 'none'; img-src 'self' data: blob:; media-src 'self' blob:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'\r\nX-Frame-Options: DENY\r\n")
         if(!get && r.path=="/api/hello") return hello(r,reply,client,token.orEmpty(),socket.inetAddress.hostAddress.orEmpty())
         if(get && r.path=="/api/state") return reply.json(state(client))
         if(client?.access!=Access.ok) throw Refuse(if(r.path.startsWith("/api/")) "401 Unauthorized" else "404 Not Found",L("Önce telefonda izin ver","Allow access on your phone first"))
@@ -224,6 +224,7 @@ class WebServer(private val host:WebHost,private val port:Int=8899):Closeable {
         if(old==null && sent.length==36) host.known(sent)?.let { who ->
             val c=WebClient(sent,who,"",Access.ok,address,true)
             clients.update { list -> list.filterNot { it.token==sent }+c }
+            lastSeen=now()
             return reply.json(state(c))
         }
         if((denials[address] ?: 0)>=3) return reply.json(buildJsonObject { put("state","denied") }.toString())
