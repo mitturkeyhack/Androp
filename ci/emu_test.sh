@@ -45,6 +45,18 @@ PY
 )
   if [ -n "$c" ]; then adb shell input tap $c; echo "tap '$1' -> $c" >> "$OUT/steps.txt"; sleep 1; elif [ "${2:-}" != quiet ]; then echo "BULUNAMADI '$1'" >> "$OUT/steps.txt"; fi
 }
+# Yoğun telefonda ekrandan çıkıp dönme tek karede birleşebilir: uygulama yine de görünür olmalı (son Nearby isteği "start").
+gorunur(){
+  adb shell am force-stop $PKG; adb shell am start -n $PKG/.MainActivity --es androp_demo pair-take >/dev/null 2>&1; sleep 25
+  son(){ adb logcat -d | grep -oE "requested advertising to (start|stop)" | tail -1 | grep -oE "start|stop"; }
+  echo "görünür başlangıç: $(son)" >> "$OUT/steps.txt"
+  for n in 1 2 3 4; do
+    P=$(adb shell pidof $PKG | tr -d '\r'); [ $n = 4 ] || adb shell su 0 kill -STOP $P
+    adb shell input keyevent KEYCODE_HOME; sleep 3; adb shell am start -n $PKG/.MainActivity >/dev/null 2>&1; sleep 1; [ $n = 4 ] || adb shell su 0 kill -CONT $P; sleep 9
+    [ "$(son)" = start ] && echo "GEÇTİ görünür $n" >> "$OUT/steps.txt" || echo "KALDI görünür $n: son istek $(son), pid $P $(adb shell pidof $PKG)" >> "$OUT/steps.txt"
+  done
+}
+if git log -1 --format=%B | grep -q '\[görünür\]'; then gorunur; adb logcat -d -v time > "$OUT/logcat.txt"; exit 0; fi
 # Hızlı motor sınaması: hareketsiz ekranda, tanıtımsız. Yazılımla çizen emülatörde ana ekran animasyonu işlemciyi tüketir.
 if git log -1 --format=%B | grep -q '\[motor-hızlı\]'; then
   F=/sdcard/Android/data/$PKG/files/sinama.txt; adb shell pm grant $PKG android.permission.POST_NOTIFICATIONS
@@ -61,6 +73,7 @@ if git log -1 --format=%B | grep -q '\[motor-hızlı\]'; then
   # Paylaş menüsünden adres yerine başka türde veri gelince çökmemeli.
   p1=$(adb shell pidof $PKG | tr -d '\r'); adb logcat -c; adb shell am start -a android.intent.action.SEND -t image/jpeg --ecn android.intent.extra.STREAM a.b/.C -n $PKG/.MainActivity >/dev/null 2>&1; sleep 6; p2=$(adb shell pidof $PKG | tr -d '\r')
   [ -n "$p1" ] && [ "$p1" = "$p2" ] && echo "GEÇTİ bozuk paylaşım: uygulama açık" >> "$OUT/steps.txt" || { echo "KALDI bozuk paylaşım: $p1 -> $p2" >> "$OUT/steps.txt"; adb logcat -d | grep -A6 "FATAL EXCEPTION" | head -8 >> "$OUT/steps.txt"; }
+  adb logcat -c; gorunur
   adb logcat -d -v time > "$OUT/logcat.txt"; exit 0
 fi
 # Çok dosyalı ekranlar: eski ve yeni sürüm yan yana; açılışta donma ve kare süreleri.
