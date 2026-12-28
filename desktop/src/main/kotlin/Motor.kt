@@ -6,8 +6,11 @@ import kotlinx.coroutines.flow.*
 import java.io.FileInputStream
 import java.nio.file.*
 
+internal fun Item.gecerliParcalar()=kind!="app" || parts.all { it.endsWith(".apk",true) }
+
 class Motor(scope:CoroutineScope,private val ayar:Ayar,private val hat:Hat) {
     private val work=CoroutineScope(scope.coroutineContext+Dispatchers.Default.limitedParallelism(1))
+    val uyari=MutableStateFlow<String?>(null)
     private val status=MutableStateFlow(State())
     val state=status.asStateFlow()
     private var now:State
@@ -22,6 +25,8 @@ class Motor(scope:CoroutineScope,private val ayar:Ayar,private val hat:Hat) {
     private var transfer=""
     private var manifest=listOf<Item>()
     private var disk:Diskte?=null
+    private var part=0
+    private var prior=0L
     private var completed=0
     private var sent=0L
     private var started=0L
@@ -49,6 +54,8 @@ class Motor(scope:CoroutineScope,private val ayar:Ayar,private val hat:Hat) {
         digits.value=""
         transfer=""
         completed=0
+        part=0
+        prior=0
         sent=0
         started=0
         needProof=false
@@ -61,19 +68,26 @@ class Motor(scope:CoroutineScope,private val ayar:Ayar,private val hat:Hat) {
         timeout?.cancel()
         timeout=work.launch { delay(ms); clear() }
     }
-    fun gonder(peer:Peer,paths:List<Path>) {
+    fun gonder(peer:Peer,paths:List<Path>,geri:()->Unit={}) {
         work.launch {
             if(now.stage!=Stage.Home || line!=null) return@launch
             now=now.copy(stage=Stage.Waiting,peer=peer,preparing=true)
             job=work.launch {
                 try {
-                    manifest=withContext(Dispatchers.IO) { dosyalar(paths,ayar.current.id) }
+                    var n=0
+                    manifest=withContext(Dispatchers.IO) { dosyalar(paths,ayar.current.id) { n++ } }
                     require(manifest.isNotEmpty())
+                    if(n>0) uyari.value=L("$n öğe okunamadı, atlandı","$n items couldn't be read and were skipped")
                     transfer=uuid()
                     now=now.copy(items=manifest,preparing=false)
                     deadline(60000)
                     hat.call(peer.id)
-                } catch(e:CancellationException) { throw e } catch(_:Exception) { clear() }
+                } catch(e:CancellationException) { throw e } catch(e:Exception) {
+                    clear()
+                    geri()
+                    uyari.value=if(e is FazlaDosya) L("Bir seferde en çok 20.000 dosya gönderilebilir","You can send up to 20,000 files at once")
+                        else L("Dosyalar okunamadı","Couldn't read the files")
+                }
             }
         }
     }
@@ -124,7 +138,7 @@ class Motor(scope:CoroutineScope,private val ayar:Ayar,private val hat:Hat) {
                 else s.sendOffer(retry)
                 timeout?.cancel()
                 if(started==0L) started=System.nanoTime()
-                val base=items.take(completed).sumOf { it.size }
+                val base=items.take(completed).sumOf { it.size }+(if(incoming) prior else 0L)
                 now=now.copy(stage=Stage.Active,bytes=base,safe=base)
                 if(incoming) s.download(base) else s.upload(base)
                 now=now.copy(stage=Stage.Done,code="",connected=false,speed=0.0,sessionBytes=sent)
@@ -198,7 +212,7 @@ class Motor(scope:CoroutineScope,private val ayar:Ayar,private val hat:Hat) {
         completed=m.completed.size
         if(m.key.matches(shaPattern)) {
             val id=peer.id
-            withContext(Dispatchers.IO) { ayar.change { it.copy(keys=it.keys+(id to m.key)) } }
+            withContext(Dispatchers.IO) { ayar.change { it.copy(keys=it.keys+(id to m.key)) }; ayar.kaydet() }
         }
         now=now.copy(items=keep,skipped=manifest.filter { it.id in skip },paused=m.paused)
     }
@@ -218,7 +232,7 @@ class Motor(scope:CoroutineScope,private val ayar:Ayar,private val hat:Hat) {
             require(manifest.distinctBy { it.id }.size==manifest.size)
             var total=0L
             for(r in manifest) {
-                require(r.id.length in 1..128 && r.kind in kinds && r.size>=0 && r.parts.size<=256)
+                require(r.id.length in 1..128 && r.kind in kinds && r.size>=0 && r.parts.size<=256 && r.gecerliParcalar())
                 require(r.kind=="app" || r.apkParts.isEmpty() && (r.sha256.matches(shaPattern) ||
                     level>0 && r.sha256.isEmpty() && r.mark.matches(shaPattern) && r.note.isEmpty()))
                 total=Math.addExact(total,r.size)
@@ -252,7 +266,7 @@ class Motor(scope:CoroutineScope,private val ayar:Ayar,private val hat:Hat) {
                 if(trust) {
                     key=newKey()
                     val p=peer
-                    withContext(Dispatchers.IO) { ayar.change { it.copy(trusted=it.trusted+(p.id to TrustedDevice(p.name,key))) } }
+                    withContext(Dispatchers.IO) { ayar.change { it.copy(trusted=it.trusted+(p.id to TrustedDevice(p.name,key))) }; ayar.kaydet() }
                     needProof=true
                 }
             }
@@ -331,9 +345,7 @@ class Motor(scope:CoroutineScope,private val ayar:Ayar,private val hat:Hat) {
     private suspend fun Oturum.download(base:Long) {
         val files=disk!!
         var offset=base
-        var part=0
         var pos=0L
-        var prior=0L
         while(true) {
             val row=items.getOrNull(completed)
             if(row!=null) {
@@ -367,21 +379,25 @@ class Motor(scope:CoroutineScope,private val ayar:Ayar,private val hat:Hat) {
                 require(control.type=="pause" || control.type=="continue")
                 now=now.copy(paused=control.type=="pause",speed=0.0)
             }
-            val result=CompletableDeferred<List<String>>()
+            val result=CompletableDeferred<Unit>()
+            val paths=mutableListOf<String>()
             val index=part
             val at=pos
             writes.add {
                 try { result.complete(
                     withContext(Dispatchers.IO) {
                         var cursor=0
-                        rows.mapIndexed { i,r ->
+                        rows.forEachIndexed { i,r ->
                             val data=if(batch.isEmpty()) bytes else bytes.copyOfRange(cursor,cursor+r.size.toInt()).also { cursor+=it.size }
-                            files.write(r,index,at,data,m.finalPart,items[completed+i])?.toString().orEmpty()
+                            paths+=files.write(r,index,at,data,m.finalPart,items[completed+i])?.toString().orEmpty()
                         }
                     }
                 ) } catch(e:Exception) { result.completeExceptionally(e) }
             }
-            val paths=result.await()
+            try { result.await() } catch(e:Exception) {
+                if(paths.isNotEmpty()) record(rows.take(paths.size),paths)
+                throw e
+            }
             offset+=m.total
             pos+=m.total
             if(m.finalPart) {

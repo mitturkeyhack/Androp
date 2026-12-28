@@ -50,6 +50,12 @@ jobs:
           $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds; $i = New-Object System.Drawing.Bitmap $b.Width,$b.Height
           [System.Drawing.Graphics]::FromImage($i).CopyFromScreen(0,0,0,0,$i.Size); $i.Save("$PWD\out\windows.png")
           "açık mı: $(-not $p.HasExited) bellek: $([int]((Get-Process Androp | Measure-Object WorkingSet64 -Sum).Sum/1MB)) MB" | Out-File out\durum.txt -Encoding utf8
+          $c0 = (Get-Process Androp | Measure-Object CPU -Sum).Sum; Start-Sleep 10; $c1 = (Get-Process Androp | Measure-Object CPU -Sum).Sum
+          "boşta işlemci: $([math]::Round(($c1-$c0)*10,1))% (tek çekirdek)" | Out-File out\durum.txt -Append -Encoding utf8
+          # İmleci yerinde oynatmak Windows'un boşta sayacını sıfırlıyor mu?
+          Add-Type 'using System;using System.Runtime.InteropServices;public class Bos{[StructLayout(LayoutKind.Sequential)]struct L{public uint a;public uint t;}[DllImport("user32.dll")]static extern bool GetLastInputInfo(ref L l);public static uint Ms(){var l=new L();l.a=8;GetLastInputInfo(ref l);return (uint)Environment.TickCount-l.t;}}'
+          'public class Oynat{public static void main(String[] a)throws Exception{var p=java.awt.MouseInfo.getPointerInfo().location;new java.awt.Robot().mouseMove(p.x,p.y);Thread.sleep(300);}}'.Replace('.location','.getLocation()') | Out-File Oynat.java -Encoding ascii
+          $o = [Bos]::Ms(); & "$env:JAVA_HOME\bin\java.exe" Oynat.java; "boşta sayacı ms: önce $o sonra $([Bos]::Ms())" | Out-File out\durum.txt -Append -Encoding utf8
           netsh advfirewall firewall show rule name=all | Select-String -Pattern Androp | Out-File out\guvenlik.txt
           Get-ChildItem -Recurse desktop\build\compose\binaries\main -Include *.msi,*.exe | Where-Object { $_.Length -gt 20MB } | Copy-Item -Destination out
       - if: always()

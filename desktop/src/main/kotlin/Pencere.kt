@@ -37,7 +37,7 @@ class Masa(val a:Ayar?=null,val motor:Motor?=null){
         yollar=l
         hedef=p
         if(p!=null && l.isNotEmpty() && motor?.state?.value?.stage==Stage.Home){
-            motor.gonder(p,l)
+            motor.gonder(p,l){ java.awt.EventQueue.invokeLater { if(yollar.isEmpty())yollar=l } }
             yollar=emptyList()
             hedef=null
         }
@@ -157,6 +157,11 @@ class Masa(val a:Ayar?=null,val motor:Motor?=null){
                         }
                     }
                 }
+                }
+                motor?.let { m->
+                    val mesaj by m.uyari.collectAsState()
+                    mesaj?.let { t->AlertDialog({m.uyari.value=null},confirmButton={Tus(L("Tamam","OK")){m.uyari.value=null}},
+                        text={Text(t)}) }
                 }
                 if(al && d.stage==Stage.Home) AlertDialog({al=false},confirmButton={Tus(L("Tamam","OK")){al=false}},
                     text={Text(L("Diğer cihazda Gönder’e dokun ve ${s.name} cihazını seç.","Tap Send on the other device and choose ${s.name}."))})

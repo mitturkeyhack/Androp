@@ -19,7 +19,9 @@ import java.io.File
 import java.time.LocalDate
 import java.time.ZoneId
 import javax.swing.*
+import kotlinx.coroutines.*
 
+private val calistirilabilir="exe msi bat cmd com scr ps1 vbs vbe js jse wsf wsh hta lnk url reg jar pif cpl msc appx msix".split(" ").toSet()
 fun ac(d:File,klasor:Boolean=false){
     runCatching {
         val masa=Desktop.getDesktop()
@@ -30,6 +32,8 @@ fun ac(d:File,klasor:Boolean=false){
 @OptIn(ExperimentalFoundationApi::class)
 @Composable fun Kayit(a:Record,kisa:Boolean=false){
     val r=LocalRenk.current
+    val dosya=File(a.path)
+    val klasor=a.incoming && dosya.extension.lowercase() in calistirilabilir
     val (ikon,c)=when(a.item.kind){
         "image" -> "photo" to Color(0xffffb577)
         "video" -> "play" to Color(0xff9486ff)
@@ -41,7 +45,7 @@ fun ac(d:File,klasor:Boolean=false){
     val odak by kaynak.collectIsFocusedAsState()
     Row(Modifier.fillMaxWidth().height(62.dp).hoverable(kaynak).combinedClickable(
         interactionSource=kaynak,indication=LocalIndication.current,
-        onClick={if(kisa) ac(File(a.path))},onDoubleClick={ac(File(a.path))})
+        onClick={if(kisa) ac(dosya,klasor)},onDoubleClick={ac(dosya,klasor)})
         .padding(horizontal=15.dp),Arrangement.spacedBy(11.dp),Alignment.CenterVertically){
         Box(Modifier.size(32.dp).background(c,RoundedCornerShape(8.dp)),Alignment.Center){Simge(ikon,24.dp,koyu.zemin)}
         Column(Modifier.weight(1f)){
@@ -176,7 +180,13 @@ fun ac(d:File,klasor:Boolean=false){
 }
 @Composable private fun Ayarlar(m:Modifier,s:Settings,a:Ayar?){
     val r=LocalRenk.current
-    var baslat by remember { mutableStateOf(win && a!=null && kayitDefteri(null)) }
+    val scope=rememberCoroutineScope()
+    var baslat by remember { mutableStateOf(false) }
+    var mesgul by remember { mutableStateOf(true) }
+    LaunchedEffect(a){
+        if(win && a!=null)baslat=withContext(Dispatchers.IO){kayitDefteri(null)}
+        mesgul=false
+    }
     Column(m){
         Grup(L("PAYLAŞIM","SHARING")){
             Satir(L("Görünürlük","Visibility"),L("Yakındaki cihazlar seni görebilir","Nearby devices can see you")){
@@ -195,7 +205,14 @@ fun ac(d:File,klasor:Boolean=false){
         Grup(L("BİLGİSAYAR","COMPUTER")){
             if(win){
                 Satir(L("Açılışta başlat","Launch at startup"),L("Simge hep hazır dursun","Keep the tray icon available")){
-                    Salter(baslat){v->if(kayitDefteri(v))baslat=v else JOptionPane.showMessageDialog(null,L("Başlangıç ayarı değişmedi","Startup setting unchanged"))}
+                    Salter(baslat){v->if(!mesgul){
+                        mesgul=true
+                        scope.launch {
+                            if(withContext(Dispatchers.IO){kayitDefteri(v)})baslat=v
+                            else JOptionPane.showMessageDialog(null,L("Başlangıç ayarı değişmedi","Startup setting unchanged"))
+                            mesgul=false
+                        }
+                    }}
                 }
                 Ayir()
             }

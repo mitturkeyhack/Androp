@@ -1,6 +1,8 @@
 package com.erkamyazilim.androp
 
 import java.nio.file.*
+import java.io.IOException
+import java.nio.file.attribute.BasicFileAttributes
 import java.nio.file.attribute.FileTime
 import java.security.MessageDigest
 import java.util.HexFormat
@@ -20,11 +22,23 @@ internal fun Path.sha():String {
     return HexFormat.of().formatHex(md.digest())
 }
 
-internal fun dosyalar(paths:List<Path>,id:String)=buildList<Item> {
+internal class FazlaDosya:Exception()
+internal fun dosyalar(paths:List<Path>,id:String,atla:()->Unit={})=buildList<Item> {
     for(path in paths) {
         val root=path.toAbsolutePath().normalize()
-        Files.walk(root).use { stream ->
-            stream.filter { Files.isRegularFile(it,NOFOLLOW_LINKS) }.forEach { p ->
+        Files.walkFileTree(root,object:SimpleFileVisitor<Path>() {
+            override fun visitFileFailed(file:Path,exc:IOException):FileVisitResult {
+                atla()
+                return FileVisitResult.CONTINUE
+            }
+            override fun postVisitDirectory(dir:Path,exc:IOException?):FileVisitResult {
+                if(exc!=null) atla()
+                return FileVisitResult.CONTINUE
+            }
+            override fun visitFile(p:Path,attrs:BasicFileAttributes):FileVisitResult {
+                if(!attrs.isRegularFile) return FileVisitResult.CONTINUE
+                if(!Files.isReadable(p)) { atla(); return FileVisitResult.CONTINUE }
+                if(size>=20000) throw FazlaDosya()
                 val name=p.fileName.toString()
                 val kind=when(name.substringAfterLast('.').lowercase()) {
                     "jpg","jpeg","png","gif","webp","heic","bmp","avif" -> "image"
@@ -32,11 +46,11 @@ internal fun dosyalar(paths:List<Path>,id:String)=buildList<Item> {
                     else -> "file"
                 }
                 val folder=if(root==p) "" else (root.parent ?: root).relativize(p.parent).joinToString("/")
-                val row=Item(name,Files.size(p),kind,folder=folder,sources=listOf(p.toString()),time=Files.getLastModifiedTime(p).toMillis())
+                val row=Item(name,attrs.size(),kind,folder=folder,sources=listOf(p.toString()),time=attrs.lastModifiedTime().toMillis())
                 add(row.copy(mark=row.metadataMark(row.size,id)))
-                require(size<=20000)
+                return FileVisitResult.CONTINUE
             }
-        }
+        })
     }
 }
 
@@ -56,12 +70,31 @@ internal class Diskte(private val root:Path) {
         return p
     }
     private val cache=dir(Files.createDirectories(root),".androp")
+    init {
+        val cutoff=System.currentTimeMillis()-7*86400000L
+        runCatching {
+            Files.newDirectoryStream(cache,"*.part").use { files ->
+                for(p in files) runCatching {
+                    if(Files.isRegularFile(p,NOFOLLOW_LINKS) && Files.getLastModifiedTime(p,NOFOLLOW_LINKS).toMillis()<cutoff)
+                        Files.deleteIfExists(p)
+                }
+            }
+        }
+    }
+    private fun <T> dene(action:()->T):T {
+        var n=0
+        while(true) try { return action() } catch(e:FileSystemException) {
+            if(n++>=20) throw e
+            Thread.sleep(150)
+        }
+    }
     private fun temp(row:Item,part:Int)=cache.resolve(
         ("${row.checkpoint}:${row.size}:$part").toByteArray().blockSha()+".part")
     fun held(row:Item,part:Int=0):Long {
         val p=temp(row,part)
         if(row.checkpoint.isEmpty() || !Files.isRegularFile(p,NOFOLLOW_LINKS)) return 0
-        return Files.size(p).takeIf { it in 0 until row.size } ?: 0
+        val size=Files.size(p)
+        return if(size==row.size && size>0) size-1 else if(size<row.size) size else 0
     }
     fun room()=Files.getFileStore(cache).usableSpace
     private fun target(row:Item,part:Int):Path {
@@ -103,8 +136,7 @@ internal class Diskte(private val root:Path) {
             Files.delete(p)
             error("Özet uyuşmadı")
         }
-        if(row.time>0) Files.setLastModifiedTime(p,FileTime.fromMillis(row.time))
-        val dest=target(row,part)
-        return Files.move(p,dest,StandardCopyOption.ATOMIC_MOVE)
+        if(row.time>0) dene { Files.setLastModifiedTime(p,FileTime.fromMillis(row.time)) }
+        return dene { Files.move(p,target(row,part),StandardCopyOption.ATOMIC_MOVE) }
     }
 }

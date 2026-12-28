@@ -21,9 +21,11 @@ fun main(args:Array<String>){
         return
     }
     val scope=CoroutineScope(SupervisorJob()+Dispatchers.Default)
+    var ayar:Ayar?=null
     try {
         if(kip=="--sinama-al" || kip=="--sinama-gonder"){
             val a=if(kip=="--sinama-al") Ayar(ayarDizini().resolve("sinama-al")) else Ayar()
+            ayar=a
             Hat(scope,a,hosts=setOfNotNull(System.getenv("ANDROP_ADRES")?.let(java.net.InetAddress::getByName))).use { h->
                 val motor=Motor(scope,a,h)
                 runBlocking {
@@ -55,13 +57,14 @@ fun main(args:Array<String>){
             val istek=kotlinx.coroutines.channels.Channel<List<Path>>(kotlinx.coroutines.channels.Channel.UNLIMITED)
             if(!k.ilk(l){istek.trySend(it)})return
             val a=Ayar()
+            ayar=a
             Hat(scope,a).use { h->
                 val masa=Masa(a,Motor(scope,a,h))
                 masa.sec(l)
                 masa.calistir(istek.receiveAsFlow())
             }
         }
-    }finally {scope.cancel()}
+    }finally {scope.cancel();ayar?.close()}
 }
 private fun sonuc(a:Ayar,d:State){
     val hiz=(d.sessionBytes?:d.bytes)/1048576.0/d.seconds.coerceAtLeast(1)
@@ -88,6 +91,20 @@ private fun Masa.calistir(istek:Flow<List<Path>>)=application(exitProcessOnExit=
     DisposableEffect(Unit){onDispose { tepsi.close() }}
     LaunchedEffect(s.visible){tepsi.gor.state=s.visible}
     LaunchedEffect(Unit){istek.collect { getir();giris=false;if(it.isNotEmpty())sec(it,null) }}
+    LaunchedEffect(d.stage,d.paused){
+        if(win && d.stage==Stage.Active && !d.paused) withContext(Dispatchers.IO){
+            val robot=runCatching { java.awt.Robot() }.getOrNull() ?: return@withContext
+            var onceki=runCatching { java.awt.MouseInfo.getPointerInfo().location }.getOrNull()
+            while(isActive){
+                delay(50000)
+                runCatching {
+                    val p=java.awt.MouseInfo.getPointerInfo().location
+                    if(p==onceki)robot.mouseMove(p.x,p.y)
+                    onceki=p
+                }
+            }
+        }
+    }
     LaunchedEffect(d.stage){
         if(d.stage!=Stage.Home){sayfa=0;giris=false;al=false}
         if(d.stage==Stage.Offer){
