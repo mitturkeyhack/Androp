@@ -52,6 +52,8 @@ import androidx.lifecycle.compose.*
     val radio by repo.radios.state.collectAsStateWithLifecycle()
     var missing by remember { mutableStateOf(false) }
     var resumed by remember { mutableStateOf(false) }
+    // Çıkış ve dönüş aynı kareye denk gelirse "resumed" değişmemiş görünür; sayaç, görünürlüğün yine de açılmasını sağlar.
+    var returns by remember { mutableIntStateOf(0) }
     val launcher=rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
         allowed=ctx.granted()
         denied=!allowed
@@ -60,6 +62,7 @@ import androidx.lifecycle.compose.*
     }
     LifecycleResumeEffect(Unit) {
         resumed=true
+        returns++
         repo.radios.refresh()
         allowed=ctx.granted()
         if(allowed) {
@@ -67,7 +70,7 @@ import androidx.lifecycle.compose.*
         }
         onPauseOrDispose { resumed=false }
     }
-    LaunchedEffect(resumed,allowed,radio,cfg.started,ready) {
+    LaunchedEffect(resumed,returns,allowed,radio,cfg.started,ready) {
         val active=resumed && ready && allowed && cfg.started
         if(active) {
             if(missing && radio.ready) repo.haptic.play("select")
