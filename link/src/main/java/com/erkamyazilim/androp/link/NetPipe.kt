@@ -18,7 +18,8 @@ private fun mac(key:ByteArray,data:ByteArray)=Mac.getInstance("HmacSHA256").run 
 }
 
 private val P256:ECParameterSpec by lazy {
-    AlgorithmParameters.getInstance("EC").run { init(ECGenParameterSpec("secp256r1")); getParameterSpec(ECParameterSpec::class.java) }
+    // AlgorithmParameters "EC" Android 8'de geldi; Android 7'de eğri üretilen bir anahtardan alınır.
+    (KeyPairGenerator.getInstance("EC").run { initialize(ECGenParameterSpec("secp256r1")); generateKeyPair() }.public as ECPublicKey).params
 }
 
 internal class Handshake(socket:Socket,key:ByteArray,private val server:Boolean) {

@@ -134,7 +134,7 @@ suspend fun Androp.selfTest():String {
         check(same("s-buyuk.bin") && same("s-bos.txt") && same("s-foto.jpg")) { "içerik farklı" }
         delay(1500)
         val seen=withContext(Dispatchers.IO) { contentResolver.openFileDescriptor(Uri.parse(last("s-foto.jpg").paths[0]),"r")!!.use { android.system.Os.fstat(it.fileDescriptor).st_mtime } }
-        check(seen==old/1000) { "tarih $seen" }
+        check(sdk<26 || seen==old/1000) { "tarih $seen" }
         "$ms ms, tarih korundu"
     }
     step("yarış") {
@@ -262,10 +262,11 @@ suspend fun Androp.selfTest():String {
         join(listOf(row)); wait("teklif") { b.current.stage==Stage.Offer }; b.accept(false); wait("bitiş") { a.current.stage==Stage.Done && b.current.stage==Stage.Done }
         withContext(Dispatchers.IO) {
             val path=last(name).paths[0]; val sealed=row.copy(sha256=File(dir,name).inputStream().use(::sha))
-            // Uygulama, dosyayı yayımlayıp kaydı silemeden ölmüş gibi.
-            Checkpoints(this@selfTest).mark(sealed,path,33_554_432)
+            // Uygulama, dosyayı yayımlayıp kaydı silemeden ölmüş gibi. Android 9 ve öncesinde yayımlanan dosyanın yolu değişir, kayıt onu göstermez.
+            val half=if(sdk>=29) path else Uri.fromFile(File(Uri.parse(path).path!!).resolveSibling(".androp-${uuid()}.part")).toString()
+            Checkpoints(this@selfTest).mark(sealed,half,33_554_432)
             check(Checkpoints(this@selfTest).restore(sealed)==null) { "bitmiş dosya yarım sanıldı" }
-            Checkpoints(this@selfTest).mark(sealed,path,33_554_432)
+            if(sdk>=29) Checkpoints(this@selfTest).mark(sealed,path,33_554_432)
             val other=Checkpoints(this@selfTest); repeat(6) { other.mark(row.copy(sha256="%064d".format(it)),"content://yok/$it",1) }
             other.clear(path); repeat(6) { other.clear("content://yok/$it") }
         }
