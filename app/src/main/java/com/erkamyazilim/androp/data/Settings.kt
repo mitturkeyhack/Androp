@@ -44,7 +44,14 @@ class Data(val context:Context,val scope:CoroutineScope) {
     init {
         scope.launch {
             try {
-                runCatching { context.store.data.first()[key]?.let { settings.value=codec.decodeFromString<Settings>(it) } }
+                var raw:String?=null; var read=false
+                for(i in 0..4) {
+                    if(runCatching { raw=context.store.data.first()[key] }.isSuccess) { read=true; break }
+                    delay(200)
+                }
+                raw?.let { text -> runCatching { settings.value=codec.decodeFromString<Settings>(text) }
+                    // Çözülemeyen ayarın üstüne yazılmadan önce aslı saklanır.
+                    .onFailure { runCatching { context.store.edit { it[stringPreferencesKey("settings_bozuk")]=text } } } }
                 history.value=withContext(Dispatchers.IO) {
                     val text=runCatching { file.readText() }.getOrNull() ?: return@withContext emptyList<Record>()
                     runCatching { codec.decodeFromString<List<Record>>(text) }.getOrElse {
@@ -52,7 +59,7 @@ class Data(val context:Context,val scope:CoroutineScope) {
                         emptyList()
                     }
                 }
-                change { it }
+                if(read) change { it }
             } finally { ready.value=true }
         }
     }

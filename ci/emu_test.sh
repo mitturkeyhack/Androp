@@ -9,7 +9,7 @@ until [ "$(adb shell getprop sys.boot_completed | tr -d '\r')" = "1" ]; do sleep
 sleep 25; adb shell input keyevent KEYCODE_HOME; sleep 5
 adb shell settings put global window_animation_scale 1
 adb install -r "$APK" > "$OUT/install.txt" 2>&1
-for p in BLUETOOTH_SCAN BLUETOOTH_ADVERTISE BLUETOOTH_CONNECT NEARBY_WIFI_DEVICES ACCESS_FINE_LOCATION ACCESS_COARSE_LOCATION; do adb shell pm grant $PKG android.permission.$p 2>/dev/null; done
+for p in BLUETOOTH_SCAN BLUETOOTH_ADVERTISE BLUETOOTH_CONNECT NEARBY_WIFI_DEVICES ACCESS_FINE_LOCATION ACCESS_COARSE_LOCATION WRITE_EXTERNAL_STORAGE READ_EXTERNAL_STORAGE; do adb shell pm grant $PKG android.permission.$p 2>/dev/null; done
 adb shell cmd locale set-app-locales $PKG --locales tr; adb logcat -c
 set -- $(adb shell wm size | grep -o "[0-9]*x[0-9]*" | tail -1 | tr x " " | tr -d "\r"); W=$1; H=$2; [ "$(adb shell dumpsys window displays | grep -o "cur=[0-9]*x[0-9]*" | head -1)" = "cur=${H}x${W}" ] && { W=$2; H=$1; }
 orta(){ adb shell input tap $((W/2)) $((H*30/100)); }

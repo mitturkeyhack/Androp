@@ -100,8 +100,10 @@ internal class Diskte(private val root:Path) {
     private fun target(row:Item,part:Int):Path {
         var base=root
         for(piece in row.folder.split('/','\\').filter { it.isNotBlank() }.take(32)) {
-            val name=temiz(piece)
-            if(base.resolve(name).toString().length>180) break
+            // Uzun klasör adı ağacı düşürmez, kalan yola sığacak kadar kısalır.
+            val left=179-base.toString().length
+            if(left<8) break
+            val name=temiz(piece).take(left).dropLastWhile { it.isHighSurrogate() || it==' ' || it=='.' }.ifEmpty { "_" }
             base=dir(base,name)
         }
         val raw=temiz(row.parts[part])

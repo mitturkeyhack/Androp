@@ -12,6 +12,14 @@ class MotorTest {
         val pdf="a".repeat(120)+".pdf"
         assertEquals(pdf,temiz(pdf))
         assertEquals("界".repeat(65)+".jpg",temiz("界".repeat(90)+".jpg"))
+        val root=Files.createTempDirectory("uzun-klasor")
+        try {
+            val b=byteArrayOf(1)
+            val folder="a".repeat(150)
+            val p=Diskte(root).write(Item("belge.txt",1,"file",sha256=b.blockSha(),folder="$folder/ic"),0,0,b,true)!!
+            assertEquals("belge.txt",p.fileName.toString())
+            assertTrue(root.relativize(p).nameCount>1 && root.relativize(p).getName(0).toString().startsWith("a".repeat(60)))
+        } finally { root.toFile().deleteRecursively() }
     }
     private suspend fun Motor.waitFor(stage:Stage)=withTimeout(90000) { state.first { it.stage==stage } }
     @Test fun sockets()=runBlocking {

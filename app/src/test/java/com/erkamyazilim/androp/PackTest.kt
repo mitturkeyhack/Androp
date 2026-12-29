@@ -24,7 +24,7 @@ class PackTest {
         val name="g\u0306 بَ 🌊 & +, (2).txt"
         assertEquals("ğ"+name.drop(2),partName("..$name. "))
         assertEquals("a_________",partName("a\\:*?\"<>|\u0001"))
-        assertEquals("ğ"+name.drop(2)+"/"+"界".repeat(40),folderPath("../.$name/"+"界".repeat(60)))
+        assertEquals("ğ"+name.drop(2)+"/"+"界".repeat(66),folderPath("../.$name/"+"界".repeat(90)))
 
         assertEquals("çığ (1).jpg",partName("../alt/çığ (1).jpg"))
         assertEquals("a".repeat(120)+".txt",partName("a".repeat(120)+".txt"))

@@ -49,7 +49,7 @@ fun Context.createPart(part:String,folder:String=""):String {
     return target.toString()
 }
 /** Gönderilen klasör yolunu güvenli hâle getirir; üst klasöre çıkılamaz. */
-fun folderPath(folder:String)=folder.split('/','\\').map { shortName(it.replace(unsafeName,"_").trim().trimStart('.').trimEnd('.',' '),120) }
+fun folderPath(folder:String)=folder.split('/','\\').map { shortName(it.replace(unsafeName,"_").trim().trimStart('.').trimEnd('.',' ')) }
     .filter { it.isNotEmpty() }.take(10).joinToString("/")
 
 /** Aynı klasörde aynı adı alacak satırlar; depolama büyük/küçük harf ayırmaz. */
