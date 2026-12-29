@@ -1,6 +1,7 @@
 @file:Suppress("DEPRECATION")
 package com.erkamyazilim.androp
 
+import com.erkamyazilim.androp.link.*
 import android.app.*
 import android.content.*
 import android.content.pm.PackageInstaller
@@ -17,9 +18,17 @@ fun mime(name:String)=MimeTypeMap.getSingleton().getMimeTypeFromExtension(name.s
 val freeSpace get()=StatFs(Environment.getExternalStorageDirectory().path).availableBytes
 
 internal fun partName(part:String):String {
-    val name=File(part).name.replace(Regex("[^\\p{L}0-9._ -]"),"_").takeLast(100)
-    require(name.isNotBlank() && name!="." && name!="..")
+    val name=shortName(File(part).name.replace(unsafeName,"_").trimStart('.').trimEnd('.',' '))
+    require(name.isNotBlank())
     return name
+}
+@Synchronized internal fun movePart(file:File,dir:File,name:String):File {
+    val stem=name.substringBeforeLast('.')
+    val end=name.removePrefix(stem)
+    var target=File(dir,name); var n=2
+    while(target.exists()) target=File(dir,"$stem (${n++})$end")
+    check(file.renameTo(target))
+    return target
 }
 fun Context.createPart(part:String,folder:String=""):String {
     val name=partName(part)
@@ -35,14 +44,12 @@ fun Context.createPart(part:String,folder:String=""):String {
     } else {
         val dir=File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS),"Androp")
         dir.mkdirs()
-        var file=File(dir,name)
-        if(file.exists()) file=File(dir,uuid()+"-"+name)
-        Uri.fromFile(file)
+        Uri.fromFile(File(dir,".androp-${uuid()}.part"))
     }
     return target.toString()
 }
 /** Gönderilen klasör yolunu güvenli hâle getirir; üst klasöre çıkılamaz. */
-fun folderPath(folder:String)=folder.split('/','\\').map { it.replace(Regex("[^\\p{L}\\p{N}._ ()-]"),"_").trim().trimStart('.').trimEnd('.',' ').take(80) }
+fun folderPath(folder:String)=folder.split('/','\\').map { shortName(it.replace(unsafeName,"_").trim().trimStart('.').trimEnd('.',' '),120) }
     .filter { it.isNotEmpty() }.take(10).joinToString("/")
 
 /** Aynı klasörde aynı adı alacak satırlar; depolama büyük/küçük harf ayırmaz. */
@@ -80,9 +87,7 @@ fun Context.publish(path:String,part:String,folder:String="",time:Long=0) : Stri
     }
     val file=File(target.path!!)
     val dir=if(sub.isEmpty()) file.parentFile!! else File(file.parentFile,sub).apply { mkdirs() }
-    var final=File(dir,name)
-    if(final.exists()) final=File(dir,uuid()+"-"+name)
-    check(file.renameTo(final))
+    val final=movePart(file,dir,name)
     if(time>0) final.setLastModified(time)
     MediaScannerConnection.scanFile(this,arrayOf(final.path),null,null)
     return Uri.fromFile(final).toString()

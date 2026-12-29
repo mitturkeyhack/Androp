@@ -1,6 +1,7 @@
 @file:Suppress("DEPRECATION")
 package com.erkamyazilim.androp
 
+import com.erkamyazilim.androp.link.*
 import android.content.ContentUris
 import android.content.ContentValues
 import android.graphics.Bitmap
@@ -78,6 +79,12 @@ class PhoneHost(private val app:Androp,override val mode:String,first:List<WebIt
     override fun free()=freeSpace
 
     override fun size(item:WebItem)=runCatching { app.contentResolver.openFileDescriptor(Uri.parse(item.source),"r")!!.use { it.statSize } }.getOrDefault(-1L)
+    override fun stamp(item:WebItem)=runCatching {
+        app.contentResolver.openFileDescriptor(Uri.parse(item.source),"r")!!.use { fd ->
+            val s=android.system.Os.fstat(fd.fileDescriptor)
+            if(sdk>=27) "${s.st_mtim.tv_sec}.${s.st_mtim.tv_nsec}" else s.st_mtime.toString()
+        }
+    }.getOrDefault("")
     override fun open(item:WebItem,from:Long):InputStream {
         val stream=ParcelFileDescriptor.AutoCloseInputStream(app.contentResolver.openFileDescriptor(Uri.parse(item.source),"r") ?: throw FileNotFoundException())
         try { if(from>0) stream.channel.position(from) } catch(e:Exception) { stream.close(); throw e }
@@ -126,7 +133,7 @@ class PhoneHost(private val app:Androp,override val mode:String,first:List<WebIt
     /** Oturum kapanınca yarım yüklemeler telefonda yer tutmasın. */
     fun discard()=parts.clear(::drop)
     override fun receive(name:String,size:Long,input:InputStream,from:String,time:Long,key:String,at:Long):String {
-        val clean=name.replace(Regex("[\\\\/:*?\"<>|\\p{Cntrl}]"),"_").trimStart('.').takeLast(120).ifBlank { "dosya" }
+        val clean=shortName(name.replace(unsafeName,"_").trimStart('.').trimEnd('.',' ')).ifBlank { "dosya" }
         val type=mime(clean)
         fun fill(create:()->Spot)=parts.fill(key,at,size,input,create,{ s,from ->
             if(s.file!=null) FileOutputStream(s.file,true).also { it.channel.truncate(from) }
@@ -150,12 +157,7 @@ class PhoneHost(private val app:Androp,override val mode:String,first:List<WebIt
             val kind=when { type.startsWith("image/") -> Environment.DIRECTORY_PICTURES; type.startsWith("video/") -> Environment.DIRECTORY_MOVIES; else -> Environment.DIRECTORY_DOWNLOADS }
             val dir=File(Environment.getExternalStoragePublicDirectory(kind),"Androp").apply { mkdirs() }
             val part=fill { Spot("",File(dir,".${uuid()}.part")) }.file!!
-            val final=synchronized(this) {
-                val stem=clean.substringBeforeLast('.',clean); val end=clean.removePrefix(stem)
-                var file=File(dir,clean); var n=2
-                while(file.exists()) file=File(dir,"$stem ($n)$end").also { n++ }
-                check(part.renameTo(file)); file
-            }
+            val final=try { movePart(part,dir,clean) } catch(e:Exception) { part.delete(); throw e }
             if(time>0) final.setLastModified(time)
             MediaScannerConnection.scanFile(app,arrayOf(final.path),null,null)
             Uri.fromFile(final).toString() to final.name

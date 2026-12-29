@@ -1,5 +1,6 @@
 package com.erkamyazilim.androp
 
+import com.erkamyazilim.androp.link.*
 import java.nio.file.*
 import java.io.IOException
 import java.nio.file.attribute.BasicFileAttributes
@@ -56,11 +57,10 @@ internal fun dosyalar(paths:List<Path>,id:String,atla:()->Unit={})=buildList<Ite
 
 private val reserved=Regex("(?i)CON|PRN|AUX|NUL|COM[0-9¹²³]|LPT[0-9¹²³]|CONIN\\$|CONOUT\\$")
 internal fun temiz(raw:String):String {
-    var s=raw.map { if(it<' ' || it in "<>:\"/\\|?*") '_' else it }.joinToString("").take(100).trim(' ','.')
-    while(s.toByteArray().size>200) s=s.dropLast(1)
+    var s=raw.replace(unsafeName,"_").trim(' ','.')
     if(s.isBlank()) return "_"
     if(s.substringBefore('.').trim().matches(reserved) || s.equals("androp",true) && raw.startsWith('.')) s="_$s"
-    return s
+    return shortName(s,200)
 }
 internal class Diskte(private val root:Path) {
     private fun dir(parent:Path,name:String):Path {
@@ -104,7 +104,12 @@ internal class Diskte(private val root:Path) {
             if(base.resolve(name).toString().length>180) break
             base=dir(base,name)
         }
-        val name=temiz(row.parts[part]).take((235-base.toString().length).coerceAtLeast(16)).trimEnd(' ','.')
+        val raw=temiz(row.parts[part])
+        val limit=(235-base.toString().length).coerceAtLeast(16)
+        val name=if(raw.length<=limit) raw else {
+            val ext=raw.removePrefix(raw.substringBeforeLast('.')).takeIf { it.toByteArray().size<=21 && it.none(Char::isWhitespace) }.orEmpty()
+            raw.take((limit-ext.length).coerceAtLeast(2)).dropLastWhile { it.isHighSurrogate() || it==' ' || it=='.' }+ext
+        }
         val stem=name.substringBeforeLast('.',name)
         val ext=name.removePrefix(stem)
         var p=base.resolve(name)

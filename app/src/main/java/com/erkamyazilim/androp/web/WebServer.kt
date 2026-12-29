@@ -25,6 +25,7 @@ interface WebHost {
     fun page():ByteArray
     /** Gerçek boyut; dosya okunamıyorsa -1. */
     fun size(item:WebItem):Long
+    fun stamp(item:WebItem):String=""
     fun open(item:WebItem,from:Long):InputStream
     fun thumb(item:WebItem):ByteArray?
     fun free():Long
@@ -304,7 +305,8 @@ class WebServer(private val host:WebHost,private val port:Int=8899):Closeable {
         val item=host.items.getOrNull(index) ?: throw missing()
         val size=host.size(item)
         if(size<0) throw missing()
-        val tag="\"$index-$size-${item.time}\""
+        val stamp=host.stamp(item).replace(Regex("[^a-zA-Z0-9._-]"),"_")
+        val tag="\"$index-$size-${item.time}-$stamp\""
         val inline=r.query["v"]=="1" && (item.mime.startsWith("image/") && "svg" !in item.mime || item.mime.startsWith("video/")) || item.kind=="contact"
         val head="Accept-Ranges: bytes\r\nETag: $tag\r\nCache-Control: private, max-age=600\r\n"+attachment(item.name,inline)
         var from=0L; var to=size-1; var part=false

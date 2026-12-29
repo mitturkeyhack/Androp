@@ -1,5 +1,6 @@
 package com.erkamyazilim.androp
 
+import com.erkamyazilim.androp.link.shortName
 import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.encodeToString
 import org.junit.Assert.*
@@ -7,10 +8,27 @@ import org.junit.Test
 
 class PackTest {
     private val row=Item("a",MIB.toLong(),"file",sha256="a".repeat(64))
+    @Test fun shortNames() {
+        val nfd="g\u0306".repeat(70)
+        assertEquals("ğ".repeat(70)+".jpg",shortName("$nfd.jpg"))
+        assertEquals("🌊".repeat(49)+".txt",shortName("🌊".repeat(60)+".txt"))
+        assertEquals("界".repeat(65)+".jpg",shortName("界".repeat(90)+".jpg"))
+        val pdf="a".repeat(120)+".pdf"
+        assertEquals(pdf,shortName(pdf))
+        assertEquals("baş",shortName("baş. son",6))
+        for(n in 254..256) assertEquals("a".repeat(minOf(n,255)),shortName("a".repeat(n),255))
+    }
     @Test fun partNames() {
-        assertEquals("çığ _1_.jpg",partName("../alt/çığ (1).jpg"))
-        assertEquals("a".repeat(96)+".txt",partName("a".repeat(120)+".txt"))
-        for(name in listOf("",".","..","alt/..","   ")) assertTrue(runCatching { partName(name) }.isFailure)
+        assertEquals("foto_gpj.exe",partName("foto\u202Egpj.exe"))
+        assertEquals("şiir.txt",partName("s\u0327iir.txt"))
+        val name="g\u0306 بَ 🌊 & +, (2).txt"
+        assertEquals("ğ"+name.drop(2),partName("..$name. "))
+        assertEquals("a_________",partName("a\\:*?\"<>|\u0001"))
+        assertEquals("ğ"+name.drop(2)+"/"+"界".repeat(40),folderPath("../.$name/"+"界".repeat(60)))
+
+        assertEquals("çığ (1).jpg",partName("../alt/çığ (1).jpg"))
+        assertEquals("a".repeat(120)+".txt",partName("a".repeat(120)+".txt"))
+        for(name in listOf("",".","..","alt/..","...","   ")) assertTrue(runCatching { partName(name) }.isFailure)
     }
     @Test fun sameNames() {
         fun at(name:String,folder:String="")=row.copy(name=name,folder=folder)

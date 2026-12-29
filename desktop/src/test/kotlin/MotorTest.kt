@@ -8,6 +8,11 @@ import org.junit.Test
 import org.junit.Assert.*
 
 class MotorTest {
+    @Test fun names() {
+        val pdf="a".repeat(120)+".pdf"
+        assertEquals(pdf,temiz(pdf))
+        assertEquals("界".repeat(65)+".jpg",temiz("界".repeat(90)+".jpg"))
+    }
     private suspend fun Motor.waitFor(stage:Stage)=withTimeout(90000) { state.first { it.stage==stage } }
     @Test fun sockets()=runBlocking {
         val dir=Files.createTempDirectory("androp")

@@ -20,6 +20,8 @@ class FakeHost(override var mode:String="web",count:Int=30):WebHost {
     override fun known(token:String)=trusted[token]
     override fun remember(token:String,name:String) { trusted[token]=name }
     override fun note(text:String,from:String) { notes+=text }
+    @Volatile var modified="1"
+    override fun stamp(item:WebItem)=modified
     var broken=setOf<Int>()
     fun data(i:Int)=ByteArray((items[i].bytes).toInt()) { (it*31+i).toByte() }
     override fun page()="<h1>Androp</h1>".toByteArray()
@@ -141,6 +143,8 @@ class WebServerTest {
         assertEquals(206,rest.code); assertArrayEquals(all.copyOfRange(1000,all.size),rest.body)
         assertEquals("bytes 1000-${all.size-1}/${all.size}",rest.c.getHeaderField("Content-Range"))
         assertEquals(200,call("/d/5",cookie,head=mapOf("Range" to "bytes=1000-","If-Range" to "\"eski\"")).code)
+        host.modified="2"
+        assertEquals(200,call("/d/5",cookie,head=mapOf("Range" to "bytes=1000-","If-Range" to first.c.getHeaderField("ETag"))).code)
         assertArrayEquals(all.copyOfRange(all.size-10,all.size),call("/d/5",cookie,head=mapOf("Range" to "bytes=-10")).body)
         assertEquals(416,call("/d/5",cookie,head=mapOf("Range" to "bytes=99999999-")).code)
         val head=call("/d/5",cookie,method="HEAD"); assertEquals(0,head.body.size); assertEquals(all.size,head.c.contentLength)

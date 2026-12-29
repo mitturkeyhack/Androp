@@ -89,10 +89,21 @@ class Received(val app:Androp) {
             persist()
         }
     }
+    private val writer=Dispatchers.IO.limitedParallelism(1)
+    private var queued=false
     private fun persist() {
-        val tmp=File(app.filesDir,"received_index.new")
-        tmp.writeText(codec.encodeToString(entries.toMap()))
-        check(tmp.renameTo(file))
+        if(queued) return
+        queued=true
+        app.scope.launch(writer) {
+            delay(500)
+            val snapshot=synchronized(this@Received) { queued=false; entries.toMap() }
+            // Hata olursa sonraki yazım bütün dizini yeniden dener.
+            runCatching {
+                val tmp=File(app.filesDir,"received_index.new")
+                tmp.writeText(codec.encodeToString(snapshot))
+                check(tmp.renameTo(file))
+            }
+        }
     }
 }
 fun sha(input:InputStream):String {
@@ -110,7 +121,11 @@ fun InputStream.seekTo(position:Long) {
 fun Androp.erase(path:String)=runCatching {
     val uri=Uri.parse(path)
     if(uri.scheme=="text") true
-    else if(uri.scheme=="file") File(uri.path!!).delete() else contentResolver.delete(uri,null,null)>0
+    else if(uri.scheme=="file") File(uri.path!!).run { delete() || !exists() }
+    else when(val count=contentResolver.delete(uri,null,null)) {
+        0 -> contentResolver.query(uri,null,null,null,null)?.use { !it.moveToFirst() }==true
+        else -> count>0
+    }
 }.getOrDefault(false)
 
 /** Yayımlanmış dosya artık kullanıcınındır; yalnızca Android 10 ve sonrasında ayırt edilebilir. */
@@ -186,7 +201,7 @@ class Checkpoints(private val app:Androp) {
         if(old.isNotEmpty()) { rows.keys.removeAll(old.keys); write(); old.values.forEach(::drop) }
         // Android 9 ve öncesi: ilk kayıttan önce kapanan uygulamanın sahipsiz parçaları.
         if(sdk<29) File(android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_DOWNLOADS),"Androp")
-            .listFiles { f -> f.name.matches(Regex("[0-9a-f-]{36}\\.part")) && System.currentTimeMillis()-f.lastModified()>86_400_000 }
+            .listFiles { f -> f.name.matches(Regex("[.]androp-[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}\\.part")) && System.currentTimeMillis()-f.lastModified()>86_400_000 }
             ?.forEach { if(!holds(Uri.fromFile(it).toString())) it.delete() }
     }
 }

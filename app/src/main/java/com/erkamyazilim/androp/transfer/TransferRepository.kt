@@ -862,10 +862,11 @@ class TransferRepository(val app:Androp) {
             try { if(!d.discard && !d.failed) flush(d) } catch(e:Exception) { if(d===disk && !outOfSpace(e)) fail() }
         }
     }
-    private suspend fun <T> whenRoom(d:Disk,bytes:Int,write:suspend ()->T):T {
+    private suspend fun <T> whenRoom(d:Disk,bytes:Int,write:suspend ()->T)=whenRoom(d,{ bytes },write)
+    private suspend fun <T> whenRoom(d:Disk,bytes:()->Int,write:suspend ()->T):T {
         while(true) {
             try {
-                if(room()<bytes) throw java.io.IOException("ENOSPC")
+                if(room()<bytes()) throw java.io.IOException("ENOSPC")
                 val result=write()
                 d.waiting=false
                 return result
@@ -1039,7 +1040,7 @@ class TransferRepository(val app:Androp) {
                 var hashing=0L
                 var note=""
                 var verified=false
-                val published=whenRoom(d,bytes.size) {
+                val published=whenRoom(d,{ if(written) 0 else bytes.size }) {
                     if(!final && !acknowledged && !d.waiting && d===disk) { acknowledged=true; ack() }
                     val start=SystemClock.elapsedRealtime()
                     if(!written) withContext(Dispatchers.IO) {

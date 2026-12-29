@@ -44,6 +44,40 @@ suspend fun Androp.selfTest():String {
         withContext(Dispatchers.IO) { File(getExternalFilesDir(null),"sinama.txt").writeText(log.joinToString("\n")+"\n") }
         a.engine.loop=b; b.engine.loop=a; b.room={ freeSpace }
     }
+    step("dosya adları") {
+        withContext(Dispatchers.IO) {
+            val long="界".repeat(90)+".txt"
+            val paths=mutableListOf<String>()
+            try {
+                val names=listOf("IMG (1).jpg","tatil 🌊.txt",long,long).mapIndexed { i,name ->
+                    val part=createPart(uuid()+".part")
+                    paths+=part
+                    contentResolver.openOutputStream(Uri.parse(part))!!.use { it.write(byteArrayOf(1,2,i.toByte())) }
+                    val path=publish(part,name)
+                    paths[i]=path
+                    val uri=Uri.parse(path)
+                    val real=if(uri.scheme=="file") File(uri.path!!).name else
+                        contentResolver.query(uri,arrayOf("_display_name"),null,null,null)!!.use { check(it.moveToFirst()); it.getString(0) }
+                    check(real.endsWith("."+name.substringAfterLast('.')))
+                    real
+                }
+                check("IMG (1)" in names[0] && "tatil 🌊" in names[1] && names[2]!=names[3])
+                paths.forEachIndexed { i,path -> check(input(path).use { it.readBytes() }.contentEquals(byteArrayOf(1,2,i.toByte()))) }
+                names.joinToString()
+            } finally { paths.forEach { erase(it) } }
+        }
+    }
+    step("silinmiş dosya") {
+        withContext(Dispatchers.IO) {
+            val path=createPart(uuid()+".part")
+            val uri=Uri.parse(path)
+            try {
+                contentResolver.openOutputStream(uri)!!.use { it.write(1) }
+                if(uri.scheme=="file") check(File(uri.path!!).delete()) else check(contentResolver.delete(uri,null,null)>0)
+            } finally { check(erase(path)) }
+            "tamam"
+        }
+    }
     step("kendi hattımız, 200 MB ve sürdürme") {
         a.engine.loopLine=true; b.engine.loopLine=true
         val row=withContext(Dispatchers.IO) { make("s-hat-${uuid()}.bin",200_000_000) }

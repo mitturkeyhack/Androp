@@ -11,7 +11,7 @@ val surum = providers.gradleProperty("surum").orNull ?: "1.0.0"
 // Aktarım dili Android ile tek kaynaktan gelir: dosyalar kopyalanıp düzenlenmez, derlemede buradan alınır.
 val ortak = tasks.register<Sync>("ortak") {
     into(layout.buildDirectory.dir("ortak"))
-    from("../link/src/main/java") { include("**/Lan.kt", "**/NetLink.kt", "**/NetPipe.kt", "**/Records.kt", "**/Wire.kt") }
+    from("../link/src/main/java") { include("**/Names.kt", "**/Lan.kt", "**/NetLink.kt", "**/NetPipe.kt", "**/Records.kt", "**/Wire.kt") }
     from("../app/src/main/java") { include("**/nearby/Protocol.kt", "**/transfer/Blocks.kt") }
 }
 kotlin {

@@ -8,6 +8,8 @@ import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
 import kotlinx.serialization.*
 import java.io.File
+import java.io.FileOutputStream
+import androidx.datastore.core.handlers.ReplaceFileCorruptionHandler
 
 @Serializable data class TrustedDevice(val name:String,val auto:Boolean=true,val seen:Long=0L,
     /** Bu cihaza verilen anahtar; boşsa kimliği doğrulanamaz ve her seferinde sorulur. */
@@ -32,7 +34,7 @@ import java.io.File
 @Serializable data class Record(val item:Item,val paths:List<String>,val from:String,val time:Long=System.currentTimeMillis(),
     val direction:String=if(paths.isEmpty()) "sent" else "received",
     val sources:List<String> = emptyList(), val deleted:Boolean=false, val text:String="")
-private val Context.store by preferencesDataStore("androp")
+private val Context.store by preferencesDataStore("androp",corruptionHandler=ReplaceFileCorruptionHandler { emptyPreferences() })
 class Data(val context:Context,val scope:CoroutineScope) {
     private val key=stringPreferencesKey("settings")
     private val file=File(context.filesDir,"history.json")
@@ -41,34 +43,50 @@ class Data(val context:Context,val scope:CoroutineScope) {
     val ready=MutableStateFlow(false)
     init {
         scope.launch {
-            context.store.data.first()[key]?.let { settings.value=codec.decodeFromString<Settings>(it) }
-            history.value=withContext(Dispatchers.IO) {
-                runCatching { codec.decodeFromString<List<Record>>(file.readText()) }.getOrDefault(emptyList())
-            }
-            change { it }
-            ready.value=true
+            try {
+                runCatching { context.store.data.first()[key]?.let { settings.value=codec.decodeFromString<Settings>(it) } }
+                history.value=withContext(Dispatchers.IO) {
+                    val text=runCatching { file.readText() }.getOrNull() ?: return@withContext emptyList<Record>()
+                    runCatching { codec.decodeFromString<List<Record>>(text) }.getOrElse {
+                        runCatching { file.copyTo(File(context.filesDir,"history.bozuk.json"),overwrite=true) }
+                        emptyList()
+                    }
+                }
+                change { it }
+            } finally { ready.value=true }
         }
     }
     fun change(f:(Settings)->Settings) {
         val next=f(settings.value)
         settings.value=next
-        scope.launch { context.store.edit { it[key]=codec.encodeToString(next) } }
+        scope.launch { runCatching { context.store.edit { it[key]=codec.encodeToString(next) } } }
     }
     private val writer=Dispatchers.IO.limitedParallelism(1)
-    fun markDeleted(rows:List<Record>) {
+    @Synchronized fun markDeleted(rows:List<Record>) {
         val targets=rows.map { it.locations }.toSet()
         persist(history.value.map { if(it.locations in targets) it.copy(deleted=true) else it })
     }
     fun record(row:Record)=record(listOf(row))
-    fun record(rows:List<Record>) {
+    @Synchronized fun record(rows:List<Record>) {
         if(rows.any { it.paths.isNotEmpty() }) change { it.copy(unread=true) }
         persist(rows+history.value)
     }
-    private fun persist(rows:List<Record>) {
+    private var queued=false
+    /** Bütün geçmiş yazıldığından art arda gelen kayıtlar tek yazımda birleşir; yer yoksa 5 saniyede bir yeniden denenir. */
+    @Synchronized private fun persist(rows:List<Record>) {
         history.value=rows
+        if(queued) return
+        queued=true
         scope.launch(writer) {
-            val tmp=File(context.filesDir,"history.new")
-            runCatching { tmp.writeText(codec.encodeToString(rows)); tmp.renameTo(file) }
+            for(attempt in 0..60) {
+                delay(if(attempt==0) 300 else 5000)
+                synchronized(this@Data) { queued=false }
+                if(runCatching {
+                    val tmp=File(context.filesDir,"history.new")
+                    FileOutputStream(tmp).use { it.write(codec.encodeToString(history.value).toByteArray()); it.fd.sync() }
+                    check(tmp.renameTo(file))
+                }.isSuccess) break
+            }
         }
     }
 }
