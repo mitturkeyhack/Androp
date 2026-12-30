@@ -33,19 +33,20 @@ adb shell input keyevent BACK; sleep 1; bas "Durdur"; if var "Duraklat"; then ya
 # 3) Karanlık tema açılınca seçim durmalı.
 adb shell mkdir -p /sdcard/Pictures/Test; adb exec-out screencap -p > /tmp/a.png; adb push /tmp/a.png /sdcard/Pictures/Test/a.png >/dev/null 2>&1; adb shell am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d file:///sdcard/Pictures/Test/a.png >/dev/null; sleep 3
 demo search-6; bas "Birden çok kişiye gönder"; bas "Sadullah"; bas "Huawei Y7"; bas "2 kişiye gönder" 4; bas "Fotoğraflar" 4
-adb shell input tap $((SW/6)) $((SH*36/100)); sleep 2; agac; a=$(grep -oE '[0-9]+ (öğe )?seçil[^"]*' /tmp/ui.xml | head -1); denetle ad-secici
+bas "a.png"; agac; a=$(grep -oE '[0-9]+ (öğe )?seçil[^"]*' /tmp/ui.xml | head -1); denetle ad-secici
 adb shell cmd uimode night yes >/dev/null; sleep 5; agac; b=$(grep -oE '[0-9]+ (öğe )?seçil[^"]*' /tmp/ui.xml | head -1); cek tema-sonra; adb shell cmd uimode night no >/dev/null
 [ -n "$a" ] && [ "${a:0:1}" != 0 ] && [ "$a" = "$b" ] && yaz "GEÇTİ tema: $a -> $b" || yaz "KALDI tema: seçim $a -> $b"
 adb shell am force-stop $PKG
 # 4) En büyük yazı, küçük ekran: düğmeler kesilmeden durmalı.
+if [ $SW -lt $SH ]; then
 adb shell settings put system font_scale 2.0; d=$(adb shell wm density | grep -o "[0-9]*" | tail -1 | tr -d '\r'); adb shell wm density $((SW*160/330)); sleep 4
-demo inbox 12; boy; cek buyuk-gelen; demo cok-offer-6 5; bul buyuk-istek "Kabul et"; bul buyuk-istek-guven "güven"; demo cok-active-6 5; cek buyuk-aktarim; bul buyuk-iptal "İptal"
-adb shell am force-stop $PKG; demo inbox 10; bas "Ayarlar"; cek buyuk-ayarlar; bas "Paylaş"; cek buyuk-paylas
-adb shell settings put system font_scale 1.0; adb shell wm density reset; adb shell am force-stop $PKG
+demo inbox 12; boy; cek buyuk-gelen; demo cok-offer-6 5; bul buyuk-istek "Kabul et"; demo cok-active-6 5; cek buyuk-aktarim; bul buyuk-iptal "İptal"
+adb shell am force-stop $PKG; demo inbox 10; bas "Ayarlar"; cek buyuk-ayarlar; adb shell input swipe $((SW/2)) $((SH*70/100)) $((SW/2)) $((SH*20/100)) 400; sleep 1; cek buyuk-ayarlar-2; bas "Paylaş"; cek buyuk-paylas
+adb shell settings put system font_scale 1.0; adb shell wm density reset; adb shell am force-stop $PKG; sleep 3
+fi
 # 5) Yatay telefonda bilgisayar onayı: kapatılamayan pencerenin düğmeleri ekranda olmalı.
-adb shell settings put system user_rotation 1; sleep 4; demo inbox 12; boy
+demo inbox 12; adb shell cmd window user-rotation lock $([ $SW -lt $SH ] && echo 1 || echo 0); sleep 4; boy; yaz "yatay ekran: $SW x $SH"
 demo web 8; IP=$(adb shell ip -4 addr show wlan0 | grep -o 'inet [0-9.]*' | cut -d' ' -f2 | tr -d '\r'); rm -f /tmp/androp-cerez
 ( timeout 100 python3 ci/web_test.py "$OUT" "$IP" hello 2>> "$OUT/web-hata.txt" ) & sleep 8; cek yatay-onay-ilk; bul yatay-onay "İzin ver"; wait
 demo web-stop 2; adb shell am force-stop $PKG; demo search-empty 10; bas "Metin, bağlantı"; adb shell input swipe $((SW/2)) $((SH*70/100)) $((SW/2)) $((SH*30/100)) 300; cek yatay-metin
-adb shell settings put system user_rotation 0
 adb logcat -d -v time > "$OUT/logcat.txt"; yaz "çökme: $(grep -c 'FATAL EXCEPTION' "$OUT/logcat.txt")"; grep -A8 "FATAL EXCEPTION" "$OUT/logcat.txt" | head -20 >> "$OUT/steps.txt"

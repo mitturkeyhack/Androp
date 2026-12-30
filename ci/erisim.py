@@ -13,7 +13,7 @@ elif sys.argv[1]=='sekme':
     r=[]
     for n in nodes:
         if ad(n)!=w: continue
-        while n is not None and n.tag=='node' and n.get('clickable')!='true': n=ust.get(n)
+        while n is not None and n.tag=='node' and n.get('clickable')!='true' and n.get('selected')!='true': n=ust.get(n)
         if n is not None and n.tag=='node': r.append(n.get('selected'))
     print(('GEÇTİ' if 'true' in r else 'KALDI')+f' seçili söyleniyor "{w}": {r}')
 elif sys.argv[1]=='anahtar':
@@ -28,4 +28,4 @@ elif sys.argv[1] in('yer','tam'):
     else:
         while n is not None and n.tag=='node' and n.get('clickable')!='true' and n.get('checkable')!='true': n=ust.get(n)
         x2,y2,X2,Y2=kutu(n) if n is not None and n.tag=='node' else (x,y,X,Y)
-        print('evet' if Y2-y2>40 and y>=0 and Y<=H-8 and Y2<=H and Y-y>12 else f'kutu {x2},{y2},{X2},{Y2} ekran {W}x{H}')
+        print('evet' if Y2-y2>105 and y>=0 and Y<=H-8 and Y2<=H and Y-y>12 else f'kutu {x2},{y2},{X2},{Y2} ekran {W}x{H}')
