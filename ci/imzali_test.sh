@@ -9,4 +9,4 @@ for v in 2.1.0 2.3.0-deneme6 2.3.0-deneme7; do
   adb logcat -d -v time > $OUT/logcat-$v.txt
   echo "İMZALI $v: $r | pid=$(adb shell pidof $PKG | tr -d '\r') | sürüm=$(adb shell dumpsys package $PKG | grep -m1 versionName | tr -d ' \r') | çökme=$(grep -cE 'FATAL EXCEPTION|ANR in com.erkam' $OUT/logcat-$v.txt)" >> $OUT/steps.txt
 done
-cp $OUT/logcat-2.3.0-deneme6.txt $OUT/logcat.txt
+cp $OUT/logcat-2.3.0-deneme7.txt $OUT/logcat.txt
