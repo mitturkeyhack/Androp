@@ -34,8 +34,9 @@ import androidx.compose.foundation.interaction.collectIsPressedAsState
     val glow=blue.copy(alpha=.25f)
     Button({ feedback.play("select"); click() },modifier.scale(scale).heightIn(min=56.dp).then(if(primary && enabled) Modifier.shadow(12.dp,shape,spotColor=glow,ambientColor=glow) else Modifier.border(1.dp,edge,shape)),
         interactionSource=source,enabled=enabled,shape=shape,colors=ButtonDefaults.buttonColors(if(primary) blue else glass,if(primary) navy else ink),
-        contentPadding=PaddingValues(horizontal=12.dp)) {
-        if(icon!=null) {
+        contentPadding=PaddingValues(horizontal=if(LocalDensity.current.fontScale>1.3f) 6.dp else 12.dp)) {
+        // Çok büyük yazıda yer yazıya kalır; simge süstür.
+        if(icon!=null && LocalDensity.current.fontScale<=1.3f) {
             Icon(painterResource(icon),null,Modifier.size(21.dp))
             Spacer(Modifier.width(8.dp))
         }

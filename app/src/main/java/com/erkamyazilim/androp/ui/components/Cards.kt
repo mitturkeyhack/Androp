@@ -80,6 +80,11 @@ fun LazyListScope.groupRows(count:Int,gap:Dp,row:@Composable ColumnScope.(Int)->
         drawRoundRect(line,Offset(w/2,from),Size(size.width-w,to-from),CornerRadius(r-w/2),style=Stroke(w))
     }.padding(horizontal=14.dp)) { row(i) }
 }
+/** Solda yazı, sağda seçici. Büyük yazıda yan yana sığmaz; seçici yazının altına iner. */
+@Composable fun RowScope.Sided(text:@Composable (Modifier)->Unit,control:@Composable ()->Unit) {
+    if(LocalDensity.current.fontScale<=1.3f) { text(Modifier.weight(1f)); control() }
+    else Column(Modifier.weight(1f),Arrangement.spacedBy(8.dp)) { text(Modifier.fillMaxWidth()); control() }
+}
 /** Listenin satır dışındaki parçaları. */
 fun LazyListScope.part(gap:Dp,content:@Composable BoxScope.()->Unit) = item { Box(Modifier.fillMaxWidth().padding(bottom=gap),Alignment.TopCenter,content=content) }
 @OptIn(ExperimentalFoundationApi::class)

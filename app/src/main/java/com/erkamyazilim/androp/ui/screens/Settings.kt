@@ -2,6 +2,7 @@
 
 package com.erkamyazilim.androp
 
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.ui.semantics.*
 import androidx.compose.animation.*
@@ -93,20 +94,20 @@ import kotlin.math.*
                 Caption(L("Diğer telefonlar seni bu adla görür","Other phones see you by this name"))
                 Row(Modifier.fillMaxWidth(),Arrangement.SpaceBetween) {
                     palette.forEachIndexed { i,c ->
-                        Box(Modifier.size(32.dp).then(if(i==cfg.color) Modifier.border(1.dp,c,CircleShape) else Modifier).padding(3.dp).background(c,CircleShape).semantics { contentDescription=L("Renk","Color")+" ${i+1}"; selected=i==cfg.color }.premiumClick { data.change { it.copy(color=i) } })
+                        Box(Modifier.weight(1f,false).widthIn(max=32.dp).aspectRatio(1f).then(if(i==cfg.color) Modifier.border(1.dp,c,CircleShape) else Modifier).padding(3.dp).background(c,CircleShape).semantics { contentDescription=L("Renk","Color")+" ${i+1}"; selected=i==cfg.color }.premiumClick { data.change { it.copy(color=i) } })
                     }
                 }
             }
         }
         Label(L("GÖRÜNÜRLÜK","VISIBILITY"))
         Group {
-            Entry { Text(L("Kim görebilir","Who can see you"),Modifier.weight(1f)); Visibility(cfg,repo,true) }
-            Entry(1) { Column(Modifier.weight(1f)) { Text(L("Uygulama kapalıyken","When the app is closed")); Caption(when {
+            Entry { Sided({ Text(L("Kim görebilir","Who can see you"),it) }) { Visibility(cfg,repo,true) } }
+            Entry(1) { Sided({ m -> Column(m) { Text(L("Uygulama kapalıyken","When the app is closed")); Caption(when {
                 cfg.back==BACK_OFF -> L("Yalnızca Androp açıkken gönderilebilir","Only reachable while Androp is open")
                 cfg.back==BACK_ALL -> L("Yakındaki herkes gönderebilir, sen onaylarsın","Anyone nearby can send, you approve")
                 cfg.waiting() -> L("Güvendiğin cihazlar gönderebilir","Devices you trust can send")
                 else -> L("Bir cihaza güvenince çalışmaya başlar","Starts once you trust a device")
-            }) }; BackChoice(cfg,repo) }
+            }) } }) { BackChoice(cfg,repo) } }
             Toggle(t(R.string.auto_accept),cfg.auto) { on -> data.change { it.copy(auto=on) } }
         }
         Label(L("YAKLAŞTIRMA","TAP TOGETHER"))
@@ -120,12 +121,12 @@ import kotlin.math.*
         }
         Label(L("AKTARIM","TRANSFER"))
         Group {
-            Entry { Text(t(R.string.folder),Modifier.weight(1f)); Caption("Download/Androp") }
+            Entry { Sided({ Text(t(R.string.folder),it) }) { Caption("Download/Androp") } }
             Toggle(L("Isınınca yavaşla","Slow down when warm"),cfg.cool) { on -> data.change { it.copy(cool=on) } }
         }
         Label(L("GÖRÜNÜM","APPEARANCE"))
         Group {
-            Entry { Text(L("Tema","Theme")); Segments(listOf(L("Otomatik","Automatic"),L("Koyu","Dark"),L("Açık","Light")),cfg.theme) { mode -> data.change { it.copy(theme=mode) } } }
+            Entry { Sided({ Text(L("Tema","Theme"),if(LocalDensity.current.fontScale<=1.3f) Modifier else it) }) { Segments(listOf(L("Otomatik","Automatic"),L("Koyu","Dark"),L("Açık","Light")),cfg.theme) { mode -> data.change { it.copy(theme=mode) } } } }
             Toggle(t(R.string.feedback),cfg.feedback) { on -> data.change { it.copy(feedback=on) } }
         }
         Label(L("SÜRÜM","VERSION"))

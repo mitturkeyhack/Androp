@@ -127,7 +127,7 @@ fun ratio(part:Long,all:Long):String {
             stats.forEachIndexed { i,(name,value) ->
                 if(i>0) VerticalDivider(Modifier.height(40.dp),color=edge)
                 Column(Modifier.weight(if(i==2) 1.35f else 1f),Arrangement.spacedBy(6.dp),Alignment.CenterHorizontally) {
-                    Text(name,color=label,fontSize=11.sp,letterSpacing=1.4.sp,fontWeight=FontWeight.SemiBold)
+                    CalmFont { Text(name,color=label,fontSize=11.sp,letterSpacing=1.4.sp,fontWeight=FontWeight.SemiBold,maxLines=1) }
                     Text(value,fontSize=13.sp,textAlign=TextAlign.Center,maxLines=2,overflow=TextOverflow.Ellipsis)
                 }
             }

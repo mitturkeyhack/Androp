@@ -58,7 +58,7 @@ import androidx.lifecycle.compose.*
             val beat=cycle(2000)
             Row(Modifier.background(glass,CircleShape).padding(12.dp,7.dp),verticalAlignment=Alignment.CenterVertically) {
                 Box(Modifier.size(7.dp).graphicsLayer { alpha=.65f+.35f*cos(beat.value*2*PI).toFloat() }.background(blue,CircleShape))
-                Text(L("  Görünürsün · gönderi bekleniyor","  Visible · Waiting for a transfer"),fontSize=13.sp,color=muted)
+                Text(L("Görünürsün · gönderi bekleniyor","Visible · Waiting for a transfer"),Modifier.padding(start=7.dp),fontSize=13.sp,color=muted)
             }
         } else if(state.peers.isEmpty()) Caption(t(R.string.empty))
         state.peers.drop(6).forEach { p -> CamKart({ tap(p) },p.id in chosen,choice=many) { if(p.sort=="pc") Symbol(R.drawable.laptop) else Avatar(p.name,p.color); Text(p.name) } }
