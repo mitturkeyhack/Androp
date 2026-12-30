@@ -2,6 +2,7 @@
 # Androp emülatör testi: kur, izin ver, aç, ekranları gez, görüntü + log topla.
 set -u
 git log -1 --format=%B | grep -q '\[imzalı\]' && exec bash ci/imzali_test.sh
+git log -1 --format=%B | grep -q '\[erişim\]' && exec bash ci/erisim_test.sh "$1"
 git log -1 --format=%B | grep -q '\[kablo\]' && exec bash ci/kablo_test.sh "$1"
 APK="$1"; PKG=com.erkamyazilim.androp; OUT=ci-out; mkdir -p "$OUT"
 adb wait-for-device
