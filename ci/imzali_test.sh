@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # İmzalı APK: 2.1.0 üstüne kur, aç, ayakta mı bak.
 PKG=com.erkamyazilim.androp; OUT=ci-out; mkdir -p $OUT; adb wait-for-device; sleep 25
-for v in 2.1.0 2.3.0-deneme5 2.3.0-deneme6; do
+for v in 2.1.0 2.3.0-deneme6 2.3.0-deneme7; do
   curl -sfL -o /tmp/$v.apk "https://github.com/mitturkeyhack/Androp/raw/yayin/apk/Androp-$v.apk"
   r=$(adb install -r -g /tmp/$v.apk 2>&1 | tail -1); adb logcat -c
   adb shell am start -n $PKG/.MainActivity >/dev/null; sleep 20; adb exec-out screencap -p > $OUT/$v.png
