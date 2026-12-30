@@ -8,7 +8,8 @@ H=max(kutu(n)[3] for n in k.iter('node')); W=max(kutu(n)[2] for n in k.iter('nod
 if sys.argv[1]=='adsiz':
     t=[n for n in nodes if n.get('clickable')=='true' or n.get('checkable')=='true']
     # Kaydırınca kenarda yarım kalan satırın yazısı ekran dışında kalır; o sayılmaz.
-    t=[n for n in t if kutu(n)[3]-kutu(n)[1]>=90]
+    ust_y=min([kutu(n)[1] for n in nodes if n.get('scrollable')=='true'],default=0)
+    t=[n for n in t if kutu(n)[3]-kutu(n)[1]>=90 and not 0<kutu(n)[1]<ust_y and kutu(n)[1]>=0]
     b=[n.get('bounds') for n in t if not any(ad(c).strip(' ×✕') for c in n.iter('node'))]
     print(('KALDI' if b or not t else 'GEÇTİ')+f' {w}: {len(t)} dokunulan, {len(b)} adsız {" ".join(b[:8])}')
 elif sys.argv[1]=='sekme':
@@ -19,7 +20,7 @@ elif sys.argv[1]=='sekme':
         if n is not None and n.tag=='node': r.append(n.get('selected'))
     print(('GEÇTİ' if 'true' in r else 'KALDI')+f' seçili söyleniyor "{w}": {r}')
 elif sys.argv[1]=='anahtar':
-    t=[n for n in nodes if n.get('checkable')=='true' and kutu(n)[3]-kutu(n)[1]>=90]; b=[n for n in t if not any(ad(c) for c in n.iter('node'))]
+    u=min([kutu(n)[1] for n in nodes if n.get('scrollable')=='true'],default=0); t=[n for n in nodes if n.get('checkable')=='true' and kutu(n)[3]-kutu(n)[1]>=90 and kutu(n)[1]>=u]; b=[n for n in t if not any(ad(c) for c in n.iter('node'))]
     print(('GEÇTİ' if t and not b else 'KALDI')+f' anahtarlar: {len(t)}, adsız {len(b)}')
 elif sys.argv[1] in('yer','tam'):
     c=[n for n in nodes if ad(n)==w] or [n for n in nodes if w in ad(n)]
