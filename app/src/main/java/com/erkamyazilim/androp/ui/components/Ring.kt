@@ -1,5 +1,6 @@
 package com.erkamyazilim.androp
 
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.animation.*
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.*
@@ -29,13 +30,14 @@ import kotlin.math.*
     Box(Modifier.size(248.dp),contentAlignment=Alignment.Center) {
         val blue=blue; val soft=soft; val edge=edge
         Canvas(Modifier.fillMaxSize()) {
-            drawCircle(Brush.radialGradient(listOf(soft,Color.Transparent),radius=size.width*(.45f+.05f*cos(phase*2*PI).toFloat())))
+            drawCircle(Brush.radialGradient(listOf(soft,Color.Transparent),radius=size.width*(.45f+.05f*cos(phase.value*2*PI).toFloat())))
             val stroke=Stroke(9.dp.toPx(),cap=StrokeCap.Round)
             drawCircle(edge,112.dp.toPx(),style=stroke)
             drawArc(blue,-90f,progress*360,false,Offset(12.dp.toPx(),12.dp.toPx()),Size(224.dp.toPx(),224.dp.toPx()),style=stroke)
         }
         Column(horizontalAlignment=Alignment.CenterHorizontally) {
-            Heading("%"+(progress*100).toInt(),60)
+            // Halkanın boyu sabit: yüzde, büyük yazı ayarında halkadan taşmasın.
+            Text("%"+(progress*100).toInt(),maxLines=1,style=title.copy(fontSize=with(LocalDensity.current) { 60.dp.toSp() }),textAlign=TextAlign.Center)
             Text(if(s.incoming) L("ALINIYOR","RECEIVING") else L("GÖNDERİLİYOR","SENDING"),fontSize=11.sp,letterSpacing=1.4.sp,color=label,fontWeight=FontWeight.SemiBold)
         }
     }
@@ -47,7 +49,7 @@ import kotlin.math.*
     val blue=blue
     Canvas(Modifier.size(200.dp,240.dp)) {
         fun part(delay:Int)=CubicBezierEasing(.2f,.8f,.2f,1f).transform(((elapsed.value-delay)/600).coerceIn(0f,1f))
-        rotate(phase*360) {
+        rotate(phase.value*360) {
             drawCircle(blue.copy(alpha=.3f),100.dp.toPx(),style=Stroke(1.dp.toPx(),pathEffect=PathEffect.dashPathEffect(floatArrayOf(8f,10f))))
         }
         drawArc(blue,-90f,360*part(0),false,Offset(18.dp.toPx(),38.dp.toPx()),Size(164.dp.toPx(),164.dp.toPx()),style=Stroke(1.dp.toPx()))

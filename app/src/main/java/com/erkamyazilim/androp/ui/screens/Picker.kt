@@ -1,5 +1,8 @@
 package com.erkamyazilim.androp
 
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.ui.semantics.*
 import androidx.compose.animation.*
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.*
@@ -30,13 +33,13 @@ import androidx.compose.ui.layout.ContentScale
 import java.util.Calendar
 
 @Composable fun Segments(ids:List<String>,selected:Int,select:(Int)->Unit) {
-    Row(Modifier.fillMaxWidth().background(glass,CircleShape).border(1.dp,edge,CircleShape).padding(4.dp)) {
+    CalmFont { Row(Modifier.fillMaxWidth().background(glass,CircleShape).border(1.dp,edge,CircleShape).padding(4.dp).selectableGroup()) {
         ids.forEachIndexed { i,id ->
-            Box(Modifier.weight(1f).height(44.dp).clip(CircleShape).background(if(selected==i) soft else Color.Transparent).premiumClick { select(i) },contentAlignment=Alignment.Center) {
+            Box(Modifier.weight(1f).height(44.dp).clip(CircleShape).background(if(selected==i) soft else Color.Transparent).semantics { role=Role.Tab; this.selected=selected==i }.premiumClick { select(i) },contentAlignment=Alignment.Center) {
                 Line(id,size=12,color=if(selected==i) blue else muted)
             }
         }
-    }
+    } }
 }
 @Composable fun Search(query:String,m:Modifier=Modifier,change:(String)->Unit) {
     val shape=RoundedCornerShape(18.dp)
@@ -51,10 +54,13 @@ import java.util.Calendar
 @Composable fun Picker(model:Model,s:State,people:List<Peer>?=null,deliver:(List<Item>)->Unit={ model.repo.send(it) }) {
     val repo=model.repo
     val ctx=LocalContext.current
-    var tab by remember { mutableIntStateOf(0) }
-    var query by remember { mutableStateOf("") }
-    val chosen=remember { mutableStateListOf<Item>() }
-    val docs=remember { mutableStateListOf<Pack>() }
+    var tab by rememberSaveable { mutableIntStateOf(0) }
+    var query by rememberSaveable { mutableStateOf("") }
+    // Karanlık tema ya da yazı boyu değişince Android pencereyi baştan kurar; seçilenler o sırada kaybolmasın.
+    val basket=remember { model.basket(people?.joinToString { it.id } ?: s.peer?.id.orEmpty()) }
+    val chosen=basket.chosen
+    val docs=basket.docs
+    DisposableEffect(Unit) { onDispose { if((ctx as? android.app.Activity)?.isChangingConfigurations!=true) model.dropBasket(basket) } }
     var writing by remember { mutableStateOf(false) }
     var walking by remember { mutableStateOf(false) }
     val scope=rememberCoroutineScope()
@@ -106,7 +112,7 @@ import java.util.Calendar
         if(tab in 1..2) LazyVerticalGrid(GridCells.Fixed(3),Modifier.weight(1f),contentPadding=PaddingValues(bottom=100.dp),
             horizontalArrangement=Arrangement.spacedBy(4.dp),verticalArrangement=Arrangement.spacedBy(4.dp)) {
             items(rows) { row ->
-                Box(Modifier.aspectRatio(1f).clip(RoundedCornerShape(12.dp)).premiumClick { toggle(row) }) {
+                Box(Modifier.aspectRatio(1f).clip(RoundedCornerShape(12.dp)).semantics { selected=row in chosen }.premiumClick { toggle(row) }) {
                     AsyncImage(row.sources.first(),row.name,model.loader,Modifier.fillMaxSize(),contentScale=ContentScale.Crop)
                     if(row in chosen) Box(Modifier.fillMaxSize().border(2.dp,blue,RoundedCornerShape(12.dp)).padding(6.dp),contentAlignment=Alignment.TopEnd) { Choice(true) }
                 }
@@ -114,7 +120,7 @@ import java.util.Calendar
         } else if(tab==3) LazyColumn(Modifier.weight(1f),contentPadding=PaddingValues(bottom=100.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
             itemsIndexed(docs.toList()) { i,pack ->
                 val on=pack.items[0] in chosen
-                CamKart({ if(on) chosen.removeAll(pack.items.toSet()) else chosen.addAll(pack.items) },on,i) {
+                CamKart({ if(on) chosen.removeAll(pack.items.toSet()) else chosen.addAll(pack.items) },on,i,true) {
                     PackIcon(pack)
                     Column(Modifier.weight(1f)) { Line(pack.name); Caption(packDetail(pack)) }
                     Choice(on)
@@ -122,10 +128,10 @@ import java.util.Calendar
             }
         } else LazyColumn(Modifier.weight(1f),contentPadding=PaddingValues(bottom=100.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
             itemsIndexed(rows.filter { it.name.contains(query,true) }) { i,row ->
-                CamKart({ toggle(row) },row in chosen,i) {
+                CamKart({ toggle(row) },row in chosen,i,true) {
                     if(row.kind=="app") {
                         val icon=remember(row.pkg) { runCatching { ctx.packageManager.getApplicationIcon(row.pkg) }.getOrNull() }
-                        AsyncImage(icon,row.name,Modifier.size(40.dp).clip(RoundedCornerShape(14.dp)))
+                        AsyncImage(icon,null,Modifier.size(40.dp).clip(RoundedCornerShape(14.dp)))
                     }
                     Column(Modifier.weight(1f).heightIn(min=52.dp),Arrangement.Center) {
                         Text(row.name,maxLines=1,overflow=TextOverflow.Ellipsis)
@@ -148,7 +154,7 @@ import java.util.Calendar
         Box(Modifier.align(Alignment.BottomCenter).shadow(16.dp,RoundedCornerShape(24.dp)).background(surface.copy(alpha=.92f))) { CamKart {
             Column(Modifier.weight(1f).heightIn(min=52.dp),Arrangement.Center) {
                 Line(stringResource(R.string.selected,chosen.size)+" · "+mb(chosen.sumOf { it.size }))
-                Caption(if(people!=null) people.joinToString { it.name } else stringResource(R.string.target,s.peer?.name.orEmpty()))
+                Caption(if(people!=null) people.joinToString { it.name } else stringResource(R.string.target,s.peer?.name.orEmpty()),lines=2)
             }
             AnaButon(t(if(s.connected || people!=null) R.string.send else R.string.connecting),enabled=chosen.isNotEmpty() && (s.connected || people!=null)) {
                 // Bir klasörün dosyaları yan yana gitsin.

@@ -1,4 +1,5 @@
 package com.erkamyazilim.androp
+import androidx.compose.ui.semantics.*
 import kotlinx.coroutines.flow.receiveAsFlow
 
 import androidx.compose.animation.*
@@ -106,10 +107,14 @@ import androidx.lifecycle.compose.*
     val aim by repo.aim.collectAsStateWithLifecycle()
     LaunchedEffect(aim,shared) { if(aim!=null && shared.isNotEmpty()) { target=aim; repo.aim.value=null } }
     val crowd by repo.group.state.collectAsStateWithLifecycle()
-    var people by remember { mutableStateOf(listOf<Peer>()) }
+    var people by model::people
     BackHandler(home && tab>=4) { tab=if(tab==7) 0 else 2 }
     val reading by repo.reading.collectAsStateWithLifecycle()
-    BackHandler(!home && crowd==null) { if(state.stage==Stage.Done) repo.reset() else repo.cancel() }
+    var sure by remember { mutableStateOf(false) }
+    // Geri hareketi süren aktarımı tek dokunuşla öldürmesin.
+    BackHandler(!home && crowd==null) { if(state.stage==Stage.Done) repo.reset() else if(state.stage==Stage.Active || state.stage==Stage.Lost) sure=true else repo.cancel() }
+    LaunchedEffect(state.stage) { if(state.stage!=Stage.Active && state.stage!=Stage.Lost) sure=false }
+    if(sure) StopDialog({ sure=false }) { repo.cancel() }
     BackHandler(crowd==null && people.isNotEmpty()) { people=emptyList() }
     BackHandler(crowd!=null) { if(crowd?.running==true) repo.files.notices.tryEmit(L("Gönderim sürüyor. Bitirmek için Durdur'a dokun.","Still sending. Tap Stop to finish.")) else repo.group.close() }
     Box(Modifier.fillMaxSize().background(night).systemBarsPadding()) {
@@ -165,25 +170,25 @@ import androidx.lifecycle.compose.*
         if(tour) { tour=false; tab=0; splash=1.72f } else { splash=1.72f; if(allowed) data.change { it.copy(started=true,visible=System.currentTimeMillis()+600000) } else launcher.launch(permissions()) }
     } else if(ready && splash>=0f && cfg.started && (allowed || demo)) Splash(repo.haptic,splash) { splash=-1f }
 }
-@Composable fun Page(bottom:Int=16,content:@Composable ColumnScope.()->Unit) {
-    Column(Modifier.fillMaxSize().rise().verticalScroll(rememberScrollState()).padding(top=20.dp,bottom=bottom.dp),
+@Composable fun Page(bottom:Int=16,typing:Boolean=false,content:@Composable ColumnScope.()->Unit) {
+    Column(Modifier.fillMaxSize().then(if(typing) Modifier.imePadding() else Modifier).rise().verticalScroll(rememberScrollState()).padding(top=20.dp,bottom=bottom.dp),
         Arrangement.spacedBy(16.dp),Alignment.CenterHorizontally,content)
 }
 
 @Composable fun AndropToast(repo:TransferRepository,m:Modifier) {
     var id by remember { mutableIntStateOf(0) }
     var message by remember { mutableStateOf("") }
-    LaunchedEffect(Unit) { repo.files.notices.collect { message=it; delay(2300); message="" } }
-    if(message.isNotEmpty()) Text(message,m.padding(top=12.dp).background(surface,CircleShape).padding(16.dp),color=ink)
+    LaunchedEffect(Unit) { repo.files.notices.collect { message=it; delay(repo.app.patience(2300).toLong()); message="" } }
+    if(message.isNotEmpty()) Text(message,m.padding(top=12.dp).semantics { liveRegion=LiveRegionMode.Polite }.background(surface,CircleShape).padding(16.dp),color=ink)
     var visible by remember { mutableStateOf(false) }
     LaunchedEffect(repo) {
         repo.messages.collect { next ->
             if(next!=id || !visible) { id=next; visible=true }
         }
     }
-    LaunchedEffect(id,visible) { if(visible) { delay(2200); visible=false } }
+    LaunchedEffect(id,visible) { if(visible) { delay(repo.app.patience(2200).toLong()); visible=false } }
     AnimatedVisibility(visible,m.padding(top=10.dp),enter=slideInVertically { -it }+fadeIn(),exit=fadeOut()) {
-        Row(Modifier.background(Color(0xF516233A),CircleShape).border(1.dp,Color(0x24A0C8FF),CircleShape).padding(14.dp,10.dp),
+        Row(Modifier.semantics(true) { liveRegion=LiveRegionMode.Polite }.background(Color(0xF516233A),CircleShape).border(1.dp,Color(0x24A0C8FF),CircleShape).padding(14.dp,10.dp),
             Arrangement.spacedBy(8.dp),Alignment.CenterVertically) {
             Symbol(if(id==R.string.choose) R.drawable.phone else R.drawable.warn,18)
             if(id!=0) Text(t(id),fontSize=14.sp,color=Color(0xFFEAF3FF))

@@ -63,7 +63,7 @@ private val audio get()=if(sdk>=33) android.Manifest.permission.READ_MEDIA_AUDIO
             PhotoFlow(Modifier.fillMaxWidth().height(170.dp),true,!old)
             Heading(L("Bu telefon hangisi?","Which phone is this?"),22)
             listOf(true,false).forEach { me ->
-                CamKart({ old=me },old==me) {
+                CamKart({ old=me },old==me,choice=true) {
                     Symbol(if(me) R.drawable.send else R.drawable.receive,24)
                     Column(Modifier.weight(1f)) {
                         Line(if(me) L("Eski telefonum","My old phone") else L("Yeni telefonum","My new phone"),size=16)
@@ -119,8 +119,8 @@ private val audio get()=if(sdk>=33) android.Manifest.permission.READ_MEDIA_AUDIO
                 with(repo.app) { listOf(safe { apps() },safe { media("image")+media("video") },if(has(this,audio)) safe { music() } else emptyList(),if(has(this,android.Manifest.permission.READ_CONTACTS)) safe { contacts() } else emptyList(),safe { documents() }) }
             }
         }
-        var selected by remember { mutableStateOf(setOf(0,1,2,3,4)) }
-        var summary by remember { mutableStateOf(false) }
+        var selected by rememberSaveable(stateSaver=androidx.compose.runtime.saveable.listSaver({ it.toList() },{ it.toSet() })) { mutableStateOf(setOf(0,1,2,3,4)) }
+        var summary by rememberSaveable { mutableStateOf(false) }
         var folder by remember { mutableStateOf(emptyList<Item>()) }
         var walking by remember { mutableStateOf(false) }
         val scope=rememberCoroutineScope()
@@ -140,7 +140,7 @@ private val audio get()=if(sdk>=33) android.Manifest.permission.READ_MEDIA_AUDIO
             listOf(L("Uygulamalar","Apps"),L("Fotoğraflar ve videolar","Photos and videos"),L("Müzikler","Music"),L("Kişiler","Contacts"),L("Belgeler","Documents")).forEachIndexed { i,name ->
                 val need=when(i) { 2->audio; 3->android.Manifest.permission.READ_CONTACTS; else->null }
                 if(need!=null && !has(repo.app,need)) CamKart({ ask.launch(need) }) { Symbol(if(i==2) R.drawable.doc else R.drawable.phone); Column(Modifier.weight(1f)) { Line(name); Caption(L("Taşımak için izin ver","Allow access to move")) }; Line(L("İzin ver","Allow"),color=blue) }
-                else CamKart({ selected=if(i in selected) selected-i else selected+i },i in selected) {
+                else CamKart({ selected=if(i in selected) selected-i else selected+i },i in selected,choice=true) {
                     Symbol(when(i) { 3->R.drawable.phone; 2,4->R.drawable.doc; else->kindIcons[i] })
                     Column(Modifier.weight(1f)) {
                         Line(name)

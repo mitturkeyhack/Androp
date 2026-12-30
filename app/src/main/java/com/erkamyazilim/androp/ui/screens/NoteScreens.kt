@@ -40,7 +40,7 @@ fun packDetail(p:Pack)=when { p.folder -> L("Klasör · ${p.items.size} dosya ·
 @Composable fun NotePage(repo:TransferRepository,next:()->Unit) {
     var text by rememberSaveable { mutableStateOf("") }
     val scope=rememberCoroutineScope()
-    Page {
+    Page(typing=true) {
         EkranBasligi(L("Metin gönder","Send text"))
         NoteFlow(L("Sen","You"),L("Karşı taraf","Recipient"))
         Pad(text) { text=it.take(200_000) }
@@ -56,7 +56,7 @@ fun packDetail(p:Pack)=when { p.folder -> L("Klasör · ${p.items.size} dosya ·
     val repo=(LocalContext.current.applicationContext as Androp).repo
     var text by rememberSaveable { mutableStateOf("") }
     ModalBottomSheet(close,sheetState=rememberModalBottomSheetState(true),containerColor=surface,shape=RoundedCornerShape(topStart=32.dp,topEnd=32.dp)) {
-        Column(Modifier.padding(horizontal=20.dp).padding(bottom=20.dp).navigationBarsPadding().imePadding(),Arrangement.spacedBy(12.dp),Alignment.CenterHorizontally) {
+        Column(Modifier.imePadding().verticalScroll(rememberScrollState()).padding(horizontal=20.dp).padding(bottom=20.dp).navigationBarsPadding(),Arrangement.spacedBy(12.dp),Alignment.CenterHorizontally) {
             Heading(L("Metin gönder","Send text"),22)
             Pad(text) { text=it.take(200_000) }
             Paste(repo) { text=if(text.isBlank()) it else text.trimEnd()+"\n"+it }
@@ -83,7 +83,7 @@ fun packDetail(p:Pack)=when { p.folder -> L("Klasör · ${p.items.size} dosya ·
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable fun NoteSheet(row:Record,close:()->Unit) {
     ModalBottomSheet(close,sheetState=rememberModalBottomSheetState(true),containerColor=surface,shape=RoundedCornerShape(topStart=32.dp,topEnd=32.dp)) {
-        Column(Modifier.padding(horizontal=20.dp).padding(bottom=20.dp).navigationBarsPadding(),Arrangement.spacedBy(12.dp),Alignment.CenterHorizontally) {
+        Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal=20.dp).padding(bottom=20.dp).navigationBarsPadding(),Arrangement.spacedBy(12.dp),Alignment.CenterHorizontally) {
             Heading(if(row.direction=="sent") L("${row.from} kişisine gönderildi","Sent to ${row.from}") else L("${row.from} gönderdi","From ${row.from}"),20)
             NoteCard(row)
         }
@@ -102,7 +102,7 @@ fun packDetail(p:Pack)=when { p.folder -> L("Klasör · ${p.items.size} dosya ·
         GroupFlow(g.targets,g.running)
         Heading(when { g.running -> L("${g.done} / ${g.targets.size} tamamlandı","${g.done} / ${g.targets.size} complete"); failed==0 -> L("Herkese gönderildi","Sent to everyone"); else -> L("${g.done} kişiye gönderildi","Sent to ${g.done} ${if(g.done==1) "person" else "people"}") },24)
         val one=packs(g.items)
-        Caption((if(one.size==1) one[0].name else L("${g.items.size} öğe","${g.items.size} item${if(g.items.size==1) "" else "s"}"))+" · "+mb(g.items.sumOf { it.size })+if(g.running && state.speed>0) " · "+mb(state.speed.toLong())+"/s" else "")
+        Caption((if(one.size==1) one[0].name else L("${g.items.size} öğe","${g.items.size} item${if(g.items.size==1) "" else "s"}"))+" · "+mb(g.items.sumOf { it.size })+if(g.running && state.speed>0) " · "+mb(state.speed.toLong())+"/s" else "",lines=2)
         Group { g.targets.forEachIndexed { i,target ->
             Entry(i) {
                 Avatar(target.peer.name,target.peer.color,40)

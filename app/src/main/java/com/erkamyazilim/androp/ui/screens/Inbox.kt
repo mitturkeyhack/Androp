@@ -54,7 +54,7 @@ import androidx.compose.ui.focus.focusRequester
         items(2) { line ->
             Row(Modifier.padding(bottom=12.dp),horizontalArrangement=Arrangement.spacedBy(10.dp)) {
                 for(i in line*2..line*2+1) Box(Modifier.weight(1f)) {
-                    CamKart({ filter=if(filter==i) -1 else i },filter==i,i) {
+                    CamKart({ filter=if(filter==i) -1 else i },filter==i,i,true) {
                         Column(Modifier.height(77.dp),Arrangement.SpaceBetween) {
                             Row(Modifier.fillMaxWidth(),Arrangement.SpaceBetween) {
                                 Symbol(kindIcons[i],26)

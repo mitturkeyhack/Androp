@@ -58,7 +58,7 @@ import com.erkamyazilim.androp.link.CableManager.Step
     BackHandler { if(s.stage==Stage.Active || s.stage==Stage.Lost) sure=true else leave() }
     if(sure) AlertDialog(onDismissRequest={ sure=false },containerColor=surface,title={ Heading(L("Taşıma durdurulsun mu?","Stop moving?"),22) },text={ Text(L("Biten dosyalar kalır, kalanlar taşınmaz.","Finished files stay. The rest won’t be moved.")) },
         confirmButton={ TextButton({ sure=false; leave() }) { Text(L("Durdur","Stop"),color=LocalAndropColors.current.danger) } },dismissButton={ TextButton({ sure=false }) { Text(L("Devam et","Keep going"),color=blue) } })
-    FullStage(heading,detail,{ Makara(faz,s.progress,sending,tileOf(s.now()),Modifier.fillMaxSize(),repo.haptic::beat) },if(linking) ::leave else null,
+    FullStage(heading,detail,{ Makara(faz,s.progress,sending,tileOf(s.now()),Modifier.fillMaxSize(),repo.haptic::beat) },if(linking) ::leave else null,s.stage==Stage.Active,
         middle={ wide ->
             // Hız çemberin içinde, yüzdenin altında durur.
             if(steady && s.stage==Stage.Active && !s.paused && s.speed>0) { val r=minOf(maxWidth,maxHeight*.62f)*.33f

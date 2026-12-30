@@ -55,13 +55,13 @@ import androidx.lifecycle.compose.*
             }
         } else if(state.peers.size>1 && state.peer==null) TextButton({ many=true }) { Symbol(R.drawable.phones,18); Spacer(Modifier.width(8.dp)); Text(L("Birden çok kişiye gönder","Send to multiple people"),color=blue) }
         if(state.peers.isEmpty() && cfg.enabled) {
-            val alpha=.65f+.35f*cos(cycle(2000)*2*PI).toFloat()
+            val beat=cycle(2000)
             Row(Modifier.background(glass,CircleShape).padding(12.dp,7.dp),verticalAlignment=Alignment.CenterVertically) {
-                Box(Modifier.size(7.dp).alpha(alpha).background(blue,CircleShape))
+                Box(Modifier.size(7.dp).graphicsLayer { alpha=.65f+.35f*cos(beat.value*2*PI).toFloat() }.background(blue,CircleShape))
                 Text(L("  Görünürsün · gönderi bekleniyor","  Visible · Waiting for a transfer"),fontSize=13.sp,color=muted)
             }
         } else if(state.peers.isEmpty()) Caption(t(R.string.empty))
-        state.peers.drop(6).forEach { p -> CamKart({ tap(p) },p.id in chosen) { if(p.sort=="pc") Symbol(R.drawable.laptop) else Avatar(p.name,p.color); Text(p.name) } }
+        state.peers.drop(6).forEach { p -> CamKart({ tap(p) },p.id in chosen,choice=many) { if(p.sort=="pc") Symbol(R.drawable.laptop) else Avatar(p.name,p.color); Text(p.name) } }
     }
     val actions:@Composable ColumnScope.()->Unit={
         Row(horizontalArrangement=Arrangement.spacedBy(10.dp)) {

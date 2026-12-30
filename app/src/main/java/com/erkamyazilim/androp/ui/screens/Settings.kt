@@ -2,6 +2,8 @@
 
 package com.erkamyazilim.androp
 
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.ui.semantics.*
 import androidx.compose.animation.*
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.*
@@ -48,11 +50,16 @@ import kotlin.math.*
 }
 
 @Composable fun Toggle(text:String,checked:Boolean,change:(Boolean)->Unit) {
-    Entry(1) { Text(text,Modifier.weight(1f)); BlueSwitch(checked,change) }
-}
-@Composable fun BlueSwitch(on:Boolean,change:(Boolean)->Unit) {
+    // Bütün satır anahtardır: yazıya dokunmak da değiştirir, ekran okuyucu adıyla durumunu birlikte söyler.
     val feedback=feedback()
-    Switch(on,{ feedback.play("select"); change(it) },colors=SwitchDefaults.colors(checkedTrackColor=blue,checkedThumbColor=Color(0xFF061329),uncheckedTrackColor=Color(0xFF394860),uncheckedThumbColor=Color.White,uncheckedBorderColor=Color.Transparent))
+    HorizontalDivider(color=edge)
+    Row(Modifier.fillMaxWidth().toggleable(checked,role=Role.Switch) { feedback.play("select"); change(it) }.heightIn(min=56.dp).padding(vertical=10.dp),Arrangement.spacedBy(10.dp),Alignment.CenterVertically) {
+        Text(text,Modifier.weight(1f)); BlueSwitch(checked,"",null)
+    }
+}
+@Composable fun BlueSwitch(on:Boolean,name:String,change:((Boolean)->Unit)?) {
+    val feedback=feedback()
+    Switch(on,change?.let { f -> { feedback.play("select"); f(it) } },if(change==null) Modifier.minimumInteractiveComponentSize() else Modifier.semantics { contentDescription=name },colors=SwitchDefaults.colors(checkedTrackColor=blue,checkedThumbColor=Color(0xFF061329),uncheckedTrackColor=Color(0xFF394860),uncheckedThumbColor=Color.White,uncheckedBorderColor=Color.Transparent))
 }
 @Composable fun BackChoice(cfg:Settings,repo:TransferRepository) {
     val feedback=feedback()
@@ -86,7 +93,7 @@ import kotlin.math.*
                 Caption(L("Diğer telefonlar seni bu adla görür","Other phones see you by this name"))
                 Row(Modifier.fillMaxWidth(),Arrangement.SpaceBetween) {
                     palette.forEachIndexed { i,c ->
-                        Box(Modifier.size(32.dp).then(if(i==cfg.color) Modifier.border(1.dp,c,CircleShape) else Modifier).padding(3.dp).background(c,CircleShape).premiumClick { data.change { it.copy(color=i) } })
+                        Box(Modifier.size(32.dp).then(if(i==cfg.color) Modifier.border(1.dp,c,CircleShape) else Modifier).padding(3.dp).background(c,CircleShape).semantics { contentDescription=L("Renk","Color")+" ${i+1}"; selected=i==cfg.color }.premiumClick { data.change { it.copy(color=i) } })
                     }
                 }
             }

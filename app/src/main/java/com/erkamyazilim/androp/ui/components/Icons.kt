@@ -1,5 +1,6 @@
 package com.erkamyazilim.androp
 
+import androidx.compose.ui.semantics.*
 import androidx.compose.animation.*
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.*
@@ -30,7 +31,7 @@ import kotlin.math.*
 @Composable fun EkranBasligi(text:String,logo:Boolean=false,action:Int?=null,description:String?=null,click:()->Unit={}) {
     Row(Modifier.fillMaxWidth().heightIn(min=44.dp),Arrangement.spacedBy(8.dp),Alignment.CenterVertically) {
         if(logo) DamlaLogo(34)
-        Text(text,Modifier.weight(1f),style=title.copy(fontSize=if(text.length>16) 23.sp else 26.sp),maxLines=2,overflow=TextOverflow.Ellipsis)
+        Text(text,Modifier.weight(1f).semantics { heading() },style=title.copy(fontSize=if(text.length>16) 23.sp else 26.sp),maxLines=2,overflow=TextOverflow.Ellipsis)
         if(action!=null) Box(Modifier.size(44.dp).clip(CircleShape).background(glass).border(1.dp,edge,CircleShape).premiumClick(onClick=click),contentAlignment=Alignment.Center) {
             Symbol(action,22,ink,description=description)
         }

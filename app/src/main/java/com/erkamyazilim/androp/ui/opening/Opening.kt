@@ -236,9 +236,9 @@ private fun DrawScope.splash(k:Kit,t:Float,spot:Offset?,spotSize:Float) {
                 val hint=when { stage==1 && t>.8f -> if(dest<2) L("Kaydır","Swipe") else L("Devam","Continue"); stage==2 -> L("Hazır olunca dokun","Tap when ready"); stage==3 && t>11f -> if(replay) L("Kapatmak için dokun","Tap to close") else L("Başlamak için damlana dokun","Tap your drop to start"); else -> "" }
                 if(hint.isNotEmpty() && ime==0) {
                     val beat=cycle(2600); val push=cycle(1700)
-                    Row(Modifier.align(Alignment.BottomCenter).padding(bottom=(34*s).dp).heightIn(min=48.dp).clip(CircleShape).clickable { forward() }.padding(horizontal=20.dp).graphicsLayer { alpha=.81f+.19f*cos(beat*TURN) },Arrangement.spacedBy(9.dp),Alignment.CenterVertically) {
+                    Row(Modifier.align(Alignment.BottomCenter).padding(bottom=(34*s).dp).heightIn(min=48.dp).clip(CircleShape).clickable { forward() }.padding(horizontal=20.dp).graphicsLayer { alpha=.81f+.19f*cos(beat.value*TURN) },Arrangement.spacedBy(9.dp),Alignment.CenterVertically) {
                         Text(hint,color=Color(0xFFCFE3FA),fontSize=16.sp,fontWeight=FontWeight.SemiBold)
-                        if(stage<3) Canvas(Modifier.size(20.dp).graphicsLayer { translationX=3.dp.toPx()*(1-cos(push*TURN)) }) {
+                        if(stage<3) Canvas(Modifier.size(20.dp).graphicsLayer { translationX=3.dp.toPx()*(1-cos(push.value*TURN)) }) {
                             val u=size.width/24; val pen=Stroke(2*u,cap=StrokeCap.Round,join=StrokeJoin.Round)
                             drawPath(Path().apply { moveTo(5*u,12*u); lineTo(19*u,12*u); moveTo(13*u,6*u); lineTo(19*u,12*u); lineTo(13*u,18*u) },sky,style=pen)
                         }

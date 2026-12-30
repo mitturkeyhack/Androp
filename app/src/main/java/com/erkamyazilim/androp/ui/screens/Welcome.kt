@@ -40,7 +40,7 @@ import android.provider.Settings as SystemSettings
             Canvas(Modifier.fillMaxSize()) {
                 drawCircle(Brush.radialGradient(listOf(soft,Color.Transparent)))
                 listOf(79,117,155).forEachIndexed { i,r ->
-                    val f=(phase+i/3f)%1
+                    val f=(phase.value+i/3f)%1
                     drawCircle(blue.copy(alpha=.08f+.14f*sin(f*PI).toFloat()),r.dp.toPx()*(.88f+.18f*f),style=Stroke(1.dp.toPx()))
                 }
                 listOf(-94 to -70,130 to -76,24 to 115).forEach { (x,y) ->

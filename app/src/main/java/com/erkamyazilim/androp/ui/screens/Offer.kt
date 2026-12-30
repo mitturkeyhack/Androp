@@ -1,5 +1,7 @@
 package com.erkamyazilim.androp
 
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.ui.semantics.*
 import androidx.compose.animation.*
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.*
@@ -28,9 +30,9 @@ import kotlin.math.*
     val p=s.peer ?: return
     val packs=remember(s.items) { packs(s.items) }
     LazyColumn(Modifier.padding(20.dp),horizontalAlignment=Alignment.CenterHorizontally) {
-        part(14.dp) { val phase=cycle(2400); Box(Modifier.scale(1f+.04f*sin(phase*2*PI).toFloat())) { DeviceIcon(p,64) } }
+        part(14.dp) { val phase=cycle(2400); Box(Modifier.graphicsLayer { scaleX=1f+.04f*sin(phase.value*2*PI).toFloat(); scaleY=scaleX }) { DeviceIcon(p,64) } }
         part(14.dp) { Heading(p.name) }
-        if(s.code.isNotEmpty() && !s.verified) part(14.dp) { Line(L("Bilgisayardaki kod aynı mı?  ${s.code}","Does the code on the computer match?  ${s.code}")) }
+        if(s.code.isNotEmpty() && !s.verified) part(14.dp) { CodeLine(L("Bilgisayardaki kod aynı mı?","Does the code on the computer match?"),s.code) }
         if(s.verified) part(14.dp) { Row(verticalAlignment=Alignment.CenterVertically) {
             Symbol(R.drawable.shield,16)
             Pill(L("Güvenilen cihaz · doğrulandı","Trusted device · Verified"))
@@ -54,8 +56,8 @@ import kotlin.math.*
             Symbol(R.drawable.disk)
             Caption(stringResource(R.string.free,freeSpace/1073741824.0))
         } }
-        part(14.dp) { Row(verticalAlignment=Alignment.CenterVertically) {
-            Checkbox(trust,{ feedback.play("select"); trust=it },colors=CheckboxDefaults.colors(checkedColor=blue,checkmarkColor=navy)); Text(t(R.string.trust))
+        part(14.dp) { Row(Modifier.toggleable(trust,role=Role.Checkbox) { feedback.play("select"); trust=it },verticalAlignment=Alignment.CenterVertically) {
+            Checkbox(trust,null,Modifier.minimumInteractiveComponentSize(),colors=CheckboxDefaults.colors(checkedColor=blue,checkmarkColor=navy)); Text(t(R.string.trust))
         } }
         part(0.dp) { Row(horizontalArrangement=Arrangement.spacedBy(10.dp)) {
             AnaButon(t(R.string.reject),Modifier.weight(1f),false) { repo.cancel() }

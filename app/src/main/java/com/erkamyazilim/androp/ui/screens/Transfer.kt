@@ -1,5 +1,6 @@
 package com.erkamyazilim.androp
 
+import androidx.compose.ui.semantics.*
 import androidx.compose.animation.*
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.*
@@ -25,7 +26,9 @@ import kotlin.math.*
 
 @Composable fun Progress(s:State,repo:TransferRepository,tab:(Int)->Unit) {
     val p=s.peer ?: return
-    key(s.stage) {
+    val app=repo.app
+    // Aşama değişince ekran okuyucu yeni ekranı kendiliğinden söyler.
+    key(s.stage) { Box(Modifier.semantics { paneTitle=when(s.stage) { Stage.Done -> L("Tamamlandı","Complete"); Stage.Lost -> L("Bağlantı koptu","Connection lost"); Stage.Waiting -> app.getString(R.string.wait_accept); else -> app.getString(R.string.active) } }) {
         when(s.stage) {
             Stage.Done -> Done(s,p,repo,tab)
             Stage.Lost -> Lost(s,p,repo)
@@ -35,7 +38,7 @@ import kotlin.math.*
             val starts=remember(rows) { rows.runningFold(0L) { sum,row -> sum+row.size } }
             LazyColumn(Modifier.fillMaxSize().rise(),contentPadding=PaddingValues(top=20.dp),horizontalAlignment=Alignment.CenterHorizontally) {
                 part(16.dp) { EkranBasligi(t(if(s.stage==Stage.Waiting) R.string.wait_accept else R.string.active),true) }
-                if(s.stage==Stage.Waiting && s.code.isNotEmpty() && !s.verified) part(16.dp) { Line(L("Bilgisayarda bu kodu gör: ${s.code}","Look for this code on the computer: ${s.code}")) }
+                if(s.stage==Stage.Waiting && s.code.isNotEmpty() && !s.verified) part(16.dp) { CodeLine(L("Bilgisayarda bu kodu gör:","Look for this code on the computer:"),s.code) }
                 part(16.dp) { Scene(s,p,Modifier.fillMaxWidth()) }
                 part(16.dp) { IlerlemeHalkasi(s) }
                 part(16.dp) { Stats(s) }
@@ -67,7 +70,21 @@ import kotlin.math.*
             }
             }
         }
-    }
+    } }
+}
+/** Kod sığmazsa alt satıra iner, asla kesilmez; ekran okuyucu rakamları tek tek söyler. */
+@Composable fun CodeLine(text:String,code:String) {
+    Text("$text  $code",Modifier.semantics { contentDescription=text+" "+code.toList().joinToString(" ") },textAlign=TextAlign.Center)
+}
+/** "120 MB/980 MB": birimler aynıysa bir kez yazılır, değilse ikisi de; yoksa 512 MB, 512 GB sanılır. */
+fun ratio(part:Long,all:Long):String {
+    val a=mb(part); val b=mb(all)
+    return if(a.substringAfterLast(' ')==b.substringAfterLast(' ')) a.substringBeforeLast(' ')+"/"+b else "$a/$b"
+}
+/** Süren aktarım yanlışlıkla durmasın diye sorulur. */
+@Composable fun StopDialog(close:()->Unit,stop:()->Unit) {
+    AlertDialog(onDismissRequest=close,containerColor=surface,title={ Heading(L("Aktarım durdurulsun mu?","Stop the transfer?"),22) },text={ Text(L("Biten dosyalar kalır, kalanlar aktarılmaz.","Finished files stay. The rest won’t be transferred."),color=muted) },
+        confirmButton={ TextButton({ close(); stop() }) { Text(L("Durdur","Stop"),color=LocalAndropColors.current.danger) } },dismissButton={ TextButton(close) { Text(L("Devam et","Keep going"),color=blue) } })
 }
 /** Ne gönderiliyorsa onu anlatan sahne: metin, klasör ya da genel akış. */
 @Composable fun Scene(s:State,p:Peer,modifier:Modifier) {
@@ -101,10 +118,10 @@ import kotlin.math.*
     val done=s.stage==Stage.Done
     val speed=if(done) s.total/s.seconds.coerceAtLeast(1) else s.speed.toLong()
     val seconds=if(done) s.seconds else if(speed>0) (s.total-s.bytes).coerceAtLeast(0)/speed else null
-    val time=seconds?.let { L("$it sn","$it sec") } ?: "—"
+    val time=seconds?.let { lasted(it) } ?: "—"
     val rate=mb(speed)+"/s"
     val stats=if(done) listOf(L("SÜRE","TIME") to time,L("ORT. HIZ","AVG. SPEED") to rate,L("TOPLAM","TOTAL") to mb(s.total))
-        else listOf(L("HIZ","SPEED") to rate,L("KALAN","LEFT") to time,L("AKTARILAN","TRANSFERRED") to mb(s.bytes).removeSuffix(" MB")+"/"+mb(s.total))
+        else listOf(L("HIZ","SPEED") to rate,L("KALAN","LEFT") to time,L("AKTARILAN","TRANSFERRED") to ratio(s.bytes,s.total))
     Group {
         Row(Modifier.padding(vertical=16.dp),verticalAlignment=Alignment.CenterVertically) {
             stats.forEachIndexed { i,(name,value) ->

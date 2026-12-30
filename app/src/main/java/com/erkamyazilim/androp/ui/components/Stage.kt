@@ -1,5 +1,6 @@
 package com.erkamyazilim.androp
 
+import androidx.compose.ui.semantics.*
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.*
@@ -17,9 +18,12 @@ val stageInk=Color(0xFFF2F7FF)
 val stageMuted=Color(0xFFA9C2E0)
 
 /** Bütün ekranı kaplayan koyu sahne: animasyonun üstünde başlık, altta kart. Uygulama açık temadayken de koyu kalır. */
-@Composable fun FullStage(heading:String,detail:String,scene:@Composable ()->Unit,close:(()->Unit)?=null,middle:@Composable BoxWithConstraintsScope.(Boolean)->Unit={},foot:(@Composable ColumnScope.()->Unit)?=null) {
+@Composable fun FullStage(heading:String,detail:String,scene:@Composable ()->Unit,close:(()->Unit)?=null,busy:Boolean=true,middle:@Composable BoxWithConstraintsScope.(Boolean)->Unit={},foot:(@Composable ColumnScope.()->Unit)?=null) {
     val view=LocalView.current
-    DisposableEffect(Unit) { val before=view.keepScreenOn; view.keepScreenOn=true; onDispose { view.keepScreenOn=before } }
+    // Aktarım sürerken ekran kapanmaz; beklerken ve bittiğinde iki dakika sonra telefonun kendi süresi işler, pil boşa gitmez.
+    var lit by remember { mutableStateOf(true) }
+    LaunchedEffect(busy,heading) { lit=true; if(!busy) { kotlinx.coroutines.delay(120_000); lit=false } }
+    DisposableEffect(lit) { val before=view.keepScreenOn; view.keepScreenOn=lit; onDispose { view.keepScreenOn=before } }
     DisposableEffect(Unit) { darkBars.value=true; onDispose { darkBars.value=false } }
     val wide=LocalConfiguration.current.let { it.screenWidthDp>it.screenHeightDp }
     CompositionLocalProvider(LocalLight provides false) { ProvideTextStyle(body) {
@@ -27,12 +31,12 @@ val stageMuted=Color(0xFFA9C2E0)
             scene()
             middle(wide)
             Column((if(wide) Modifier.align(Alignment.CenterStart).padding(start=28.dp).fillMaxWidth(.29f) else Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(top=22.dp,start=60.dp,end=60.dp).widthIn(max=560.dp)),horizontalAlignment=Alignment.CenterHorizontally) {
-                Text(heading,color=stageInk,style=title.copy(color=stageInk,fontSize=25.sp,letterSpacing=(-.02).em),maxLines=2,textAlign=TextAlign.Center)
+                if(heading.isNotEmpty()) Text(heading,Modifier.semantics { heading(); liveRegion=LiveRegionMode.Polite },color=stageInk,style=title.copy(color=stageInk,fontSize=25.sp,letterSpacing=(-.02).em),maxLines=2,textAlign=TextAlign.Center)
                 if(detail.isNotEmpty()) Text(detail,Modifier.padding(top=6.dp),color=stageMuted,fontSize=15.sp,lineHeight=21.sp,maxLines=4,overflow=TextOverflow.Ellipsis,textAlign=TextAlign.Center)
             }
             if(foot!=null) Column(Modifier.align(if(wide) Alignment.CenterEnd else Alignment.BottomCenter).navigationBarsPadding().padding(16.dp).then(if(wide) Modifier.fillMaxWidth(.32f) else Modifier.widthIn(max=520.dp).fillMaxWidth()),
                 Arrangement.spacedBy(10.dp),content=foot)
-            if(close!=null) Box(Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(12.dp).size(44.dp).clip(CircleShape).background(Color(0x2EA0C8FF)).premiumClick(onClick=close),contentAlignment=Alignment.Center) { Text("✕",color=stageInk,fontSize=16.sp) }
+            if(close!=null) Box(Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(12.dp).size(44.dp).clip(CircleShape).background(Color(0x2EA0C8FF)).semantics { contentDescription=L("Kapat","Close"); role=Role.Button }.premiumClick(onClick=close),contentAlignment=Alignment.Center) { Text("✕",color=stageInk,fontSize=16.sp) }
         }
     } }
 }

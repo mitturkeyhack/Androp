@@ -1,5 +1,6 @@
 package com.erkamyazilim.androp
 
+import androidx.compose.runtime.*
 import android.Manifest.permission.*
 import android.app.Application
 import android.content.Intent
@@ -25,6 +26,12 @@ fun Context.granted()=required().all { checkSelfPermission(it)==0 }
 class Model(app:Application):AndroidViewModel(app) {
     val repo=(app as Androp).repo
     val state=repo.state
+    /** Seçim ekranında işaretlenenler; pencere yeniden kurulsa da durur. */
+    class Basket(val key:String) { val chosen=mutableStateListOf<Item>(); val docs=mutableStateListOf<Pack>() }
+    private var basket:Basket?=null
+    var people by mutableStateOf(listOf<Peer>())
+    fun basket(key:String)=basket?.takeIf { it.key==key } ?: Basket(key).also { basket=it }
+    fun dropBasket(b:Basket) { if(basket===b) basket=null }
     val loader=ImageLoader.Builder(app).components { add(VideoFrameDecoder.Factory()) }.build()
 }
 class MainActivity:ComponentActivity() {

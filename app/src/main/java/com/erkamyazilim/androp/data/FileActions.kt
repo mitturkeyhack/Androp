@@ -22,6 +22,8 @@ class FileActions(private val repo:TransferRepository) {
     var pending by mutableStateOf(listOf<Record>())
         private set
     var deadline by mutableLongStateOf(0L)
+    /** Geri alma süresi: normalde 5 sn; "işlem için süre" erişilebilirlik ayarı açıksa onun istediği kadar. */
+    var grace=5000; private set
     private var timer:Job?=null
     private var response:CompletableDeferred<Boolean>?=null
     var request by mutableStateOf<IntentSender?>(null)
@@ -74,9 +76,10 @@ class FileActions(private val repo:TransferRepository) {
         if(owned.isNotEmpty()) {
             timer?.cancel()
             pending=(pending+owned).distinctBy { it.locations }
-            deadline=android.os.SystemClock.elapsedRealtime()+5000
+            grace=app.patience(5000)
+            deadline=android.os.SystemClock.elapsedRealtime()+grace
             timer=repo.scope.launch {
-                delay(5000)
+                delay(grace.toLong())
                 val batch=pending
                 pending=emptyList()
                 committing=committing+batch

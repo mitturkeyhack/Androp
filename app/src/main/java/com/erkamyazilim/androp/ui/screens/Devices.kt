@@ -46,7 +46,7 @@ import kotlin.math.*
                         Caption(if(peer!=null) L("Şimdi yakında","Nearby now") else p.seen.takeIf { it>0 }?.let { android.text.format.DateUtils.getRelativeTimeSpanString(it).toString() } ?: L("Henüz yakında görülmedi","Never seen nearby"))
                         Caption(L("Her zaman kabul et","Always accept"))
                     }
-                    BlueSwitch(p.auto) { on -> repo.data.change { it.copy(trusted=it.trusted+(id to p.copy(auto=on))) } }
+                    BlueSwitch(p.auto,p.name+" · "+L("Her zaman kabul et","Always accept")) { on -> repo.data.change { it.copy(trusted=it.trusted+(id to p.copy(auto=on))) } }
                 }
             }
         }

@@ -1,5 +1,6 @@
 package com.erkamyazilim.androp
 
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.animation.*
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.*
@@ -31,14 +32,14 @@ import androidx.compose.foundation.interaction.collectIsPressedAsState
     val pressed by source.collectIsPressedAsState()
     val scale by animateFloatAsState(if(pressed) .97f else 1f,label="press")
     val glow=blue.copy(alpha=.25f)
-    Button({ feedback.play("select"); click() },modifier.scale(scale).height(56.dp).then(if(primary && enabled) Modifier.shadow(12.dp,shape,spotColor=glow,ambientColor=glow) else Modifier.border(1.dp,edge,shape)),
+    Button({ feedback.play("select"); click() },modifier.scale(scale).heightIn(min=56.dp).then(if(primary && enabled) Modifier.shadow(12.dp,shape,spotColor=glow,ambientColor=glow) else Modifier.border(1.dp,edge,shape)),
         interactionSource=source,enabled=enabled,shape=shape,colors=ButtonDefaults.buttonColors(if(primary) blue else glass,if(primary) navy else ink),
         contentPadding=PaddingValues(horizontal=12.dp)) {
         if(icon!=null) {
             Icon(painterResource(icon),null,Modifier.size(21.dp))
             Spacer(Modifier.width(8.dp))
         }
-        Text(text,fontSize=16.sp,maxLines=1,overflow=TextOverflow.Ellipsis,color=if(!enabled) label else if(primary) navy else ink,fontWeight=FontWeight.SemiBold)
+        Text(text,fontSize=16.sp,maxLines=if(LocalDensity.current.fontScale>1.2f) 3 else 1,overflow=TextOverflow.Ellipsis,textAlign=TextAlign.Center,color=if(!enabled) label else if(primary) navy else ink,fontWeight=FontWeight.SemiBold)
     }
 }
 

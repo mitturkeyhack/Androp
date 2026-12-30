@@ -48,7 +48,7 @@ import com.google.zxing.qrcode.decoder.ErrorCorrectionLevel
     BoxWithConstraints(Modifier.padding(horizontal=24.dp).widthIn(max=280.dp).fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(24.dp)),contentAlignment=Alignment.Center) {
         Image(bitmap,"QR",Modifier.fillMaxSize())
         Box(Modifier.background(Color.White,CircleShape).padding(5.dp)) { DamlaLogo(28) }
-        Box(Modifier.offset(y=maxWidth*(phase-.5f)).fillMaxWidth().height(2.dp).background(blue.copy(alpha=.65f)))
+        Box(Modifier.graphicsLayer { translationY=maxWidth.toPx()*(phase.value-.5f) }.fillMaxWidth().height(2.dp).background(blue.copy(alpha=.65f)))
     }
 }
 @Composable fun PairPage(repo:TransferRepository,cfg:Settings,exit:(String)->Unit) {

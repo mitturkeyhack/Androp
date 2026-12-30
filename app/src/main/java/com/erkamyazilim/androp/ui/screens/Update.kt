@@ -40,7 +40,7 @@ fun waterLine(p:Float)=39.5f-39.5f*p.coerceIn(0f,1f)
         val wave=1.3f*sin(PI.toFloat()*level.coerceIn(0f,1f)).coerceAtLeast(0f)
         water.reset(); water.moveTo(-2f,42f)
         var x=-2f
-        while(x<=42f) { water.lineTo(x,y+wave*sin(x*.32f+phase*2*PI.toFloat())); x+=1f }
+        while(x<=42f) { water.lineTo(x,y+wave*sin(x*.32f+phase.value*2*PI.toFloat())); x+=1f }
         water.lineTo(42f,42f); water.close()
         withTransform({ translate(center.x,center.y); scale(unit,unit,Offset.Zero); translate(-20f,-20f) }) {
             fun arrows(color:Color)=withTransform({ rotate(spinAngle(turn.value),Offset(20f,24f)); scale(spinSize(turn.value),spinSize(turn.value),Offset(20f,24f)) }) { drawPath(shape.arrows,color,style=pen) }

@@ -54,7 +54,7 @@ import kotlinx.coroutines.*
     key(c.token) {
         ModalBottomSheet(onDismissRequest={},sheetState=rememberModalBottomSheetState(true) { it!=SheetValue.Hidden },
             properties=ModalBottomSheetProperties(shouldDismissOnBackPress=false),containerColor=surface,shape=RoundedCornerShape(topStart=32.dp,topEnd=32.dp)) {
-            Column(Modifier.fillMaxWidth().padding(horizontal=20.dp).padding(bottom=20.dp).navigationBarsPadding(),Arrangement.spacedBy(14.dp),Alignment.CenterHorizontally) {
+            Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal=20.dp).padding(bottom=20.dp).navigationBarsPadding(),Arrangement.spacedBy(14.dp),Alignment.CenterHorizontally) {
                 var remember by remember { mutableStateOf(false) }
                 LinkFlow(remember,c.name)
                 Heading(L("${c.name} bağlanmak istiyor","${c.name} wants to connect"),22)
@@ -62,7 +62,7 @@ import kotlinx.coroutines.*
                 Text(c.code,Modifier.semantics { contentDescription=c.code.toList().joinToString(" ") },style=title.copy(fontSize=44.sp,letterSpacing=10.sp))
                 Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) { Line(L("Bu cihazı hatırla","Remember this device")); Caption(L("Bir daha kod sorulmaz. Yalnızca kendi bilgisayarında aç.","No code needed next time. Only use this on your own computer.")) }
-                    BlueSwitch(remember) { remember=it }
+                    BlueSwitch(remember,L("Bu cihazı hatırla","Remember this device")) { remember=it }
                 }
                 Row(horizontalArrangement=Arrangement.spacedBy(10.dp)) {
                     AnaButon(L("Reddet","Decline"),Modifier.weight(1f),false) { web.answer(c,false) }
@@ -168,7 +168,7 @@ import kotlinx.coroutines.*
         all && s.mode=="to" -> L("Hepsi gönderildi","All sent")
         else -> friends.joinToString(L(" ve "," and ")) { it.name }+L(" bağlı"," connected")
     },22)
-    if(w.busy) Caption("${mb(speed)}/s · ${w.current}")
+    if(w.busy) Caption("${mb(speed)}/s · ${w.current}",lines=2)
     else Note(when {
         s.mode=="from" && w.files==0 -> L("Ne taşınacağını iPhone'daki sayfadan seç.","Choose what to move on the iPhone page.")
         s.mode=="to" && w.downloaded.isEmpty() -> L("iPhone'daki sayfada \"İndir\"e dokun.","Tap “Download” on the iPhone page.")
@@ -233,7 +233,7 @@ private class Haul(val photos:List<WebItem>,val videos:List<WebItem>,val files:L
     if(h==null) { Caption(L("Hazırlanıyor…","Preparing…")); return }
     val docs=h.files+extra
     @Composable fun row(k:String,icon:Int,name:String,detail:String,enabled:Boolean=true,click:()->Unit={ flip(k) }) {
-        CamKart(click,k in on && enabled) { Symbol(icon); Column(Modifier.weight(1f)) { Line(name); Caption(detail) }; Choice(k in on && enabled) }
+        CamKart(click,k in on && enabled,choice=true) { Symbol(icon); Column(Modifier.weight(1f)) { Line(name); Caption(detail) }; Choice(k in on && enabled) }
     }
     fun sum(rows:List<WebItem>)=L("${rows.size} öğe · ","${rows.size} item${if(rows.size==1) "" else "s"} · ")+mb(rows.sumOf { it.bytes })
     row("photo",R.drawable.photo,L("Fotoğraflar","Photos"),if(h.photos.isEmpty()) L("Fotoğraf bulunamadı","No photos found") else sum(h.photos),h.photos.isNotEmpty())

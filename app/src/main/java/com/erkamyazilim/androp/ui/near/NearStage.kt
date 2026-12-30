@@ -34,7 +34,9 @@ import kotlinx.coroutines.delay
     if(p!=null) known=p
     val shared by repo.shared.collectAsState()
     fun leave() { if(s.stage==Stage.Done) repo.reset() else if(s.peer!=null) repo.cancel(); repo.near.dismiss() }
-    BackHandler { leave() }
+    var sure by remember { mutableStateOf(false) }
+    BackHandler { if(s.stage==Stage.Active) sure=true else leave() }
+    if(sure && s.stage==Stage.Active) StopDialog({ sure=false }) { leave() }
     // Kimse bir şey yapmazsa ekran sonsuza dek açık kalmaz.
     LaunchedEffect(s.stage,s.peer) { if(s.stage==Stage.Home && s.peer==null) { delay(60000); repo.near.dismiss() } }
     val name=known?.name.orEmpty()
@@ -43,7 +45,7 @@ import kotlinx.coroutines.delay
     val meet by animateFloatAsState(1f,tween(900,250,FastOutSlowInEasing),label="tanışma")
     Box(Modifier.fillMaxSize().alpha(veil)) {
         FullStage(when { s.stage==Stage.Done -> if(s.incoming) L("Alındı","Received") else L("Gönderildi","Sent"); else -> "" },
-            if(s.stage==Stage.Done) name else "",{ Girdap(faz,1f,s.progress,!s.incoming,kind,Modifier.fillMaxSize(),repo.haptic::beat) },::leave,
+            if(s.stage==Stage.Done) name else "",{ Girdap(faz,1f,s.progress,!s.incoming,kind,Modifier.fillMaxSize(),repo.haptic::beat) },{ if(s.stage==Stage.Active) sure=true else leave() },s.stage==Stage.Active,
             middle={
                 if(s.stage==Stage.Active) Column(Modifier.align(Alignment.TopCenter).offset(y=maxHeight*.41f),horizontalAlignment=Alignment.CenterHorizontally) {
                     Text("%"+(s.progress*100).toInt(),style=title.copy(color=stageInk,fontSize=54.sp))
