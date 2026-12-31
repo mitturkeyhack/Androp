@@ -44,4 +44,22 @@ class LanTest {
             }
         }
     }
+    /** Ağdaki tek cihaz sessiz bağlantılarla tanışma yerlerini doldursa da başka cihaz hemen tanışır. */
+    @Test fun silentGuestsCannotBlockOthers() {
+        val lines=LinkedBlockingQueue<LanLine>(); val held=mutableListOf<NetPipe>()
+        val here=InetAddress.getByName("127.0.0.1"); val other=InetAddress.getByName("127.0.0.2")
+        LanHost({ phone },{ Peer("telefon","") },DatagramSocket(0).use { it.localPort },{},{ lines.offer(it) },{ _,_ -> }).use { host ->
+            fun door(not:Int):Int { val end=System.nanoTime()+4_000_000_000; while((host.door==0 || host.door==not) && System.nanoTime()<end) Thread.sleep(5); return host.door }
+            var last=0
+            repeat(12) { last=door(last); runCatching { held+=NetLink { it.bind(InetSocketAddress(other,0)) }.connect(listOf(here),last,Lan.OPEN) } }
+            val to=LanSeen(phone,here,door(last),false)
+            val t=System.nanoTime(); val mine=LanSeeker.dial(to,Peer("bilgisayar","")) {}
+            assertEquals("bilgisayar",lines.poll(3,TimeUnit.SECONDS)?.wire?.peer?.name); assertTrue(System.nanoTime()-t<3_000_000_000)
+            mine.wire.close(); held.forEach { it.close() }
+        }
+    }
+    @Test fun lobbyDropsOldest() {
+        val out=mutableListOf<Int>(); val l=Lobby<Int>(2) { out+=it }
+        l.enter(1); l.enter(2); l.leave(1); l.enter(3); assertEquals(emptyList<Int>(),out); l.enter(4); assertEquals(listOf(2),out); assertEquals(2,l.size)
+    }
 }

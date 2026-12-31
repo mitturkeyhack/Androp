@@ -1,6 +1,8 @@
 @file:Suppress("DEPRECATION","MissingPermission")
 package com.erkamyazilim.androp
 
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.sync.Mutex
 import android.app.*
 import android.content.*
 import android.net.*
@@ -93,17 +95,22 @@ class WebShare(private val app:Androp) {
         link=app.scope.launch { if(hotspot) openSpot(id) else useWifi(id) }
     }
     private fun fail(id:Int,text:String) { if(id==round) session.update { it?.copy(url="",error=text) } }
-    private suspend fun listen(id:Int,ip:InetAddress,ssid:String="",pass:String="") {
+    /** Kapı sırayla değişir: geç kalan eski adres, yeni açılanı kapatamaz. [now]: bu adres hâlâ geçerli mi? */
+    private val door=Mutex()
+    private suspend fun listen(id:Int,ip:InetAddress,ssid:String="",pass:String="",now:()->Boolean={ true }) {
         val web=server ?: return
         try {
-            val url=withContext(Dispatchers.IO) { web.listen(ip) }
-            if(id!=round) return
+            val url=door.withLock {
+                if(id!=round || !now()) return
+                withContext(Dispatchers.IO) { web.listen(ip) }
+            }
+            if(id!=round || !now()) return
             session.update { it?.copy(url=url,ssid=ssid,pass=pass,error="",name="") }
             names?.close()
             // Sabit ad bulunursa adres her seferinde aynı olur; bulunamazsa IP ile sürer.
             val dns=LocalName(app,ip).also { names=it }
             val name=withContext(Dispatchers.IO) { dns.claim("androp","androp-"+app.data.settings.value.id.take(3)) } ?: return
-            if(id==round) { web.alias=name; session.update { it?.copy(name="http://$name:"+url.substringAfterLast(':')) } }
+            if(id==round && now()) { web.alias=name; session.update { it?.copy(name="http://$name:"+url.substringAfterLast(':')) } }
         } catch(e:CancellationException) { throw e } catch(e:Exception) { fail(id,L("Bağlantı açılamadı. Yeniden dene.","Couldn’t connect. Try again.")) }
     }
     // VPN de kendini Wi‑Fi gibi gösterir; onun adresine karşı cihaz ulaşamaz.
@@ -115,8 +122,8 @@ class WebShare(private val app:Androp) {
         var last:InetAddress?=null
         val callback=object:ConnectivityManager.NetworkCallback() {
             override fun onLinkPropertiesChanged(network:Network,p:LinkProperties) {
-                val next=ip(p) ?: return
-                app.scope.launch { if(id==round && (next!=last || session.value?.error?.isNotEmpty()==true)) { last=next; listen(id,next) } }
+                val next=ip(p) ?: return onLost(network) // Ağ duruyor ama adresi gitti: eski adresi gösterme.
+                app.scope.launch { if(id==round && (next!=last || session.value?.error?.isNotEmpty()==true)) { last=next; listen(id,next) { last==next } } }
             }
             override fun onLost(network:Network) { app.scope.launch { if(id==round && wifiAddress()==null) { last=null; fail(id,L("Wi‑Fi bağlantısı kesildi. Bağlanınca kaldığı yerden sürer.","Wi‑Fi disconnected. The transfer will resume when you reconnect.")) } } }
         }
@@ -153,6 +160,8 @@ class WebShare(private val app:Androp) {
             if(ip!=null) return listen(id,ip,ssid.trim('"'),pass.trim('"'))
             delay(250)
         }
+        // Kullanılamayan ağ açık kalıp pil harcamasın.
+        if(id==round) { runCatching { r.close() }; spot=null }
         fail(id,L("Telefonun ağı açıldı ama adres alınamadı. Yeniden dene.","Hotspot started, but no address was available. Try again."))
     }
     private fun release() {

@@ -91,13 +91,23 @@ internal fun Semaphore.greet(drop:()->Unit,meet:()->Unit):Thread? {
     } catch(e:Throwable) { release(); drop(); throw e }
 }
 
+/** Bağlanıp da söz vermemiş konuklar. Yer dolunca en eskisi [out] ile çıkarılır; gerçek konuk sözünü hemen verdiği için beklemez. */
+class Lobby<T>(private val max:Int,private val out:(T)->Unit) {
+    private val all=ArrayDeque<T>()
+    val size get()=synchronized(all) { all.size }
+    fun enter(x:T) { synchronized(all) { all.addLast(x); if(all.size>max) all.removeFirst() else null }?.let(out) }
+    fun leave(x:T) { synchronized(all) { all.remove(x) } }
+}
+
 /**
  * Telefonun tarafı: ağda sorulunca görünür, kapıda bekler. Bilgisayar kapı açmaz; hep o gelir, böylece güvenlik duvarına takılmaz.
  * Geri çağrılar iş parçacıklarından gelir.
  */
 class LanHost(private val me:()->LanFace,private val peer:()->Peer,private val port:Int=Lan.PORT,private val seen:(LanSeen)->Unit,private val line:(LanLine)->Unit,private val lost:(Wire,Throwable)->Unit):Closeable {
     @Volatile private var open=true
-    @Volatile private var door=0
+    @Volatile internal var door=0; private set
+    /** Tanışması süren konukların adresleri: biri sessiz kalıp bütün yerleri tutamaz. */
+    private val guests=mutableListOf<InetAddress>()
     @Volatile private var link:NetLink?=null
     @Volatile private var calling=""
     private val joined=mutableSetOf<String>()
@@ -135,12 +145,17 @@ class LanHost(private val me:()->LanFace,private val peer:()->Peer,private val p
             val l=NetLink(); link=l; door=l.listenWhile { open } ?: return
             val pipe=l.accept()
             // Tanışma sürerken kapı yeniden açılır: sessiz kalan biri ötekileri bekletemez.
+            val who=pipe.host
+            if(!synchronized(guests) { guests.count { it==who }<3 && guests.add(who) }) { pipe.close(); continue }
+            fun leave() { synchronized(guests) { guests.remove(who) } }
             greetings.greet(pipe::close) {
-                var w:Wire?=null
-                val made=Lan.line(pipe,peer()) { e -> w?.let { lost(it,e) } }
-                w=made.wire
-                if(open) line(made) else made.wire.close()
-            }
+                try {
+                    var w:Wire?=null
+                    val made=Lan.line(pipe,peer()) { e -> w?.let { lost(it,e) } }
+                    w=made.wire
+                    if(open) line(made) else made.wire.close()
+                } finally { leave() }
+            } ?: leave()
         } catch(_:Exception) { if(open) Thread.sleep(300) }
     }
     /** Bu bilgisayarın bize bağlanmasını ister; bağlanınca [hush] ile bırakılır. */

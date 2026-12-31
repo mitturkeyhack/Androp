@@ -232,6 +232,33 @@ class WebServerTest {
         val c=URL("$again/api/state").openConnection() as HttpURLConnection; c.setRequestProperty("Cookie",cookie)
         assertTrue(c.inputStream.readBytes().decodeToString().contains("\"ok\""))
     }
+    /** İzin verilmemiş biri iç içe binlerce ayraç yollayınca uygulama çökmemeli; hata iş parçacığından dışarı kaçarsa Android uygulamayı kapatır. */
+    @Test fun deeplyNestedRequestCannotCrash() {
+        val escaped=CopyOnWriteArrayList<Throwable>(); val old=Thread.getDefaultUncaughtExceptionHandler()
+        Thread.setDefaultUncaughtExceptionHandler { _,e -> escaped+=e }
+        try {
+            for(bad in listOf("[","{\"a\":","[{\"a\":")) {
+                val code=runCatching { call("/api/hello",post=bad.repeat(250_000/bad.length).toByteArray()).code }.getOrDefault(-1)
+                Thread.sleep(200)
+                assertEquals(emptyList<String>(),escaped.map { it.javaClass.simpleName }); assertEquals(400,code)
+            }
+        } finally { Thread.setDefaultUncaughtExceptionHandler(old) }
+    }
+    /** Ağdaki tek cihaz bütün bağlantıları açık tutup ötekileri dışarıda bırakamaz. */
+    @Test fun oneAddressCannotTakeEverySocket() {
+        val port=URL(base).port
+        val held=(1..60).map { Socket(InetAddress.getByName("127.0.0.1"),port,InetAddress.getByName("127.0.0.2"),0) }
+        try { Thread.sleep(300); assertEquals(200,call("/").code) } finally { held.forEach { it.close() } }
+    }
+    @Test fun impossibleUploadSizeIsRefused() {
+        val c=join()
+        Socket("127.0.0.1",URL(base).port).use { s ->
+            s.soTimeout=5000
+            s.getOutputStream().write("POST /api/up?name=a HTTP/1.1\r\nHost: 127.0.0.1\r\nX-Androp: 1\r\nCookie: $c\r\nContent-Length: ${Long.MAX_VALUE}\r\n\r\nabc".toByteArray())
+            assertTrue(s.getInputStream().bufferedReader().readLine().contains("507"))
+        }
+        assertFalse(host.got.containsKey("a"))
+    }
     @Test fun manyRequestsAtOnce() {
         val cookie=join(); val pool=Executors.newFixedThreadPool(24)
         val all=(0 until 600).map { n -> pool.submit(Callable { if(n%3==0) call("/d/${n%30}",cookie).body.size.toLong()==host.items[n%30].bytes else call("/t/1",cookie).body.size==3 }) }

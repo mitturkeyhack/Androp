@@ -65,7 +65,8 @@ class WebServer(private val host:WebHost,private val port:Int=8899):Closeable {
     private val denials=ConcurrentHashMap<String,Int>()
     private val sent=AtomicLong()
     private val got=AtomicLong()
-    private val running=AtomicInteger()
+    private val turn=Any()
+    private var running=0
     private var drawn=0L
     @Volatile private var listener:ServerSocket?=null
     @Volatile private var closed=false
@@ -83,9 +84,11 @@ class WebServer(private val host:WebHost,private val port:Int=8899):Closeable {
         pool.execute {
             while(!server.isClosed) {
                 val socket=try { server.accept() } catch(_:IOException) { if(server.isClosed) break else continue }
-                if(sockets.size>=MAX_SOCKETS) { socket.close(); continue }
+                // İzin verilmemiş tek cihaz bütün bağlantıları tutup ötekileri dışarıda bırakamaz.
+                val from=socket.inetAddress
+                if(sockets.size>=MAX_SOCKETS || sockets.count { it.inetAddress==from }>=MAX_SOCKETS/3 && clients.value.none { it.access==Access.ok && it.address==from?.hostAddress }) { socket.close(); continue }
                 sockets.add(socket)
-                try { pool.execute { try { serve(socket) } finally { sockets.remove(socket); runCatching { socket.close() } } } }
+                try { pool.execute { try { serve(socket) } catch(_:StackOverflowError) { /* Dışarıdan gelen istek uygulamayı kapatamaz. */ } finally { sockets.remove(socket); runCatching { socket.close() } } } }
                 catch(_:RejectedExecutionException) { sockets.remove(socket); socket.close() }
             }
         }
@@ -211,10 +214,23 @@ class WebServer(private val host:WebHost,private val port:Int=8899):Closeable {
     }
     private fun missing()=Refuse("404 Not Found",L("Dosya bulunamadı","File not found"))
     private fun item(i:String)=i.toIntOrNull()?.let { host.items.getOrNull(it) } ?: throw missing()
+    /** İç içe binlerce ayraç, çözümleyicinin yığınını taşırıp uygulamayı çökertir; bizim istekler en çok iki kat derindir. */
+    private fun shallow(b:ByteArray):Boolean {
+        var depth=0; var text=false; var skip=false
+        for(x in b) when {
+            skip -> skip=false
+            text -> if(x=='\\'.code.toByte()) skip=true else if(x=='"'.code.toByte()) text=false
+            x=='"'.code.toByte() -> text=true
+            x=='['.code.toByte() || x=='{'.code.toByte() -> if(++depth>16) return false
+            x==']'.code.toByte() || x=='}'.code.toByte() -> depth--
+        }
+        return true
+    }
     private fun body(r:Request):JsonObject {
         if(r.length>262144) throw Refuse("413 Content Too Large",L("İstek çok uzun","Request too long"))
         val bytes=ByteArray(r.length.toInt())
         DataInputStream(r.input).readFully(bytes)
+        if(!shallow(bytes)) throw Refuse("400 Bad Request",L("Geçersiz istek","Invalid request"))
         return try { json.parseToJsonElement(bytes.decodeToString()).jsonObject } catch(_:Exception) { throw Refuse("400 Bad Request",L("Geçersiz istek","Invalid request")) }
     }
 
@@ -368,7 +384,10 @@ class WebServer(private val host:WebHost,private val port:Int=8899):Closeable {
         val time=r.headers["x-time"]?.toLongOrNull() ?: 0
         // Aynı anda gelen dosyaların henüz yazılmamış kısmı da hesaba katılır.
         val left=AtomicLong(r.length)
-        if(promised.addAndGet(r.length)+SPARE>host.free()) { promised.addAndGet(-r.length); throw Refuse("507 Insufficient Storage",L("Telefonda yeterli yer yok","Not enough space on your phone")) }
+        val free=host.free()
+        // Önce tek başına bakılır: toplanınca taşan boyut denetimi aşmasın.
+        if(r.length>free) throw Refuse("507 Insufficient Storage",L("Telefonda yeterli yer yok","Not enough space on your phone"))
+        if(promised.addAndGet(r.length)+SPARE>free) { promised.addAndGet(-r.length); throw Refuse("507 Insufficient Storage",L("Telefonda yeterli yer yok","Not enough space on your phone")) }
         try {
         if(r.headers["expect"]?.lowercase()=="100-continue") { reply.out.write("HTTP/1.1 100 Continue\r\n\r\n".toByteArray()); reply.out.flush() }
         val done=busy(name) {
@@ -385,11 +404,10 @@ class WebServer(private val host:WebHost,private val port:Int=8899):Closeable {
     }
 
     private inline fun <T> busy(name:String,work:()->T):T {
-        running.incrementAndGet()
-        stats.update { it.copy(current=name,busy=true) }
+        // Sayaç ile görünen durum birlikte değişir; biri biterken başlayan öteki aktarım boşta görünmesin.
+        synchronized(turn) { running++; stats.update { it.copy(current=name,busy=true) } }
         try { return work() } finally {
-            val more=running.decrementAndGet()>0
-            stats.update { it.copy(sent=sent.get(),received=got.get(),busy=more) }
+            synchronized(turn) { val more=--running>0; stats.update { it.copy(sent=sent.get(),received=got.get(),busy=more) } }
             lastSeen=now()
         }
     }

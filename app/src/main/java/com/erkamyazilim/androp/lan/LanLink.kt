@@ -6,6 +6,8 @@ import com.erkamyazilim.androp.link.Lan
 import com.erkamyazilim.androp.link.LanFace
 import com.erkamyazilim.androp.link.LanHost
 import com.erkamyazilim.androp.link.LanLine
+import com.erkamyazilim.androp.link.LinkBroken
+import com.erkamyazilim.androp.link.Lobby
 import com.erkamyazilim.androp.link.Wire
 import kotlinx.coroutines.*
 
@@ -30,6 +32,8 @@ internal class LanLink(private val repo:TransferRepository) {
     private var calling=""
     private val seen=mutableMapOf<String,Long>()
     private var selected:Wire?=null
+    /** Ağdaki biri art arda bağlanıp susarsa hatlar birikip belleği doldurmasın. */
+    private val lobby=Lobby<Wire>(4) { it.fail(LinkBroken("Yer kalmadı")) }
     val wire get()=selected?.takeIf { repo.current.connected && network(repo.current.peer?.endpoint) }
 
     fun sync(on:Boolean) {
@@ -92,6 +96,7 @@ internal class LanLink(private val repo:TransferRepository) {
         w.send(CableLink.LEAVE); w.close()
     }
     private fun lost(w:Wire) {
+        lobby.leave(w)
         if(w!==selected) return
         selected=null
         repo.current.peer?.endpoint?.let { if(network(it)) repo.lost(it) }
@@ -115,6 +120,7 @@ internal class LanLink(private val repo:TransferRepository) {
             selected=w; calling=""; host?.hush()
             w.send(CableLink.JOIN,Lan.commit(salt))
         }
+        else lobby.enter(w)
         var ended=false
         val timer=repo.scope.launch { delay(6000); ended=true; w.close() }
         // Denetim ana iş parçacığında sıralıdır; gövde okuma hattında kalır.
@@ -133,7 +139,7 @@ internal class LanLink(private val repo:TransferRepository) {
                         if(!job.isActive || selected!=null || !repo.allow(p,true)) {
                             ended=true; timer.cancel(); w.send(CableLink.NO); w.close()
                         } else {
-                            selected=w; commit=b.copyOfRange(from,from+n)
+                            selected=w; lobby.leave(w); commit=b.copyOfRange(from,from+n)
                             w.send(CableLink.YES,salt)
                         }
                     }
