@@ -14,7 +14,7 @@ if s=='ayrac':
     for b in(b'[',b'{"a":',b'[{"a":'): k.append(iste('/api/hello',b*(250000//len(b)))); time.sleep(2)
     son=iste('/'); print('iyi' if k==[400]*3 and son==200 else 'kötü',k,'sonra',son)
 elif s=='ses':
-    betik=r'''i=0; while [ $i -lt 1500 ]; do printf 'ANDROP-AG-1\nq\n%08d\nSel %d\n1\npc\n0\n\n' $i $i; usleep 2000; i=$((i+1)); done | nc -u -w 1 IP 47811 >/dev/null 2>&1; head -c 60000 /dev/urandom | nc -u -w 1 IP 47811 >/dev/null 2>&1; echo tamam'''.replace('IP',ip)
+    betik=r'''i=0; while [ $i -lt 1500 ]; do printf 'ANDROP-AG-1\nq\n%08d\nSel %d\n1\npc\n0\n\n' $i $i; usleep 2000; i=$((i+1)); done | timeout 45 nc -u -w 1 IP 47811 >/dev/null 2>&1; head -c 60000 /dev/urandom | timeout 5 nc -u -w 1 IP 47811 >/dev/null 2>&1; echo tamam'''.replace('IP',ip)
     r=sh(betik,sure=80); t=time.time(); son=iste('/'); d=time.time()-t; print('iyi' if son==200 and b'tamam' in r and d<11 else 'kötü',f'1500 sahte ses {r.strip().decode()}, sonra {son}')
 else:
     say=lambda:int(sh(f"cat /proc/net/tcp /proc/net/tcp6 | awk '$4==\"01\" && $2 ~ /:22C3$/' | wc -l") or 0)
