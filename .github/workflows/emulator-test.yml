@@ -21,7 +21,7 @@ jobs:
         with: { distribution: temurin, java-version: '17' }
       - uses: gradle/actions/setup-gradle@v4
       - name: Build debug APK
-        run: ./gradlew --no-daemon assembleDebug -PversionCode=38 -PversionName=2.3.0-deneme8
+        run: ./gradlew --no-daemon assembleDebug -PversionCode=39 -PversionName=2.3.0-deneme9
       - name: Build previous version for comparison
         if: contains(github.ref, 'ekran')
         run: |
