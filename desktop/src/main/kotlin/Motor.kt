@@ -25,6 +25,8 @@ class Motor(scope:CoroutineScope,private val ayar:Ayar,private val hat:Hat) {
     private var transfer=""
     private var manifest=listOf<Item>()
     private var disk:Diskte?=null
+    /** Klasörün bulunduğu diskteki boş yer. */
+    internal var yer:(Diskte)->Long={ it.room() }
     private var part=0
     private var prior=0L
     private var completed=0
@@ -67,6 +69,13 @@ class Motor(scope:CoroutineScope,private val ayar:Ayar,private val hat:Hat) {
     private fun deadline(ms:Long) {
         timeout?.cancel()
         timeout=work.launch { delay(ms); clear() }
+    }
+    private fun bitti(s:Oturum?) {
+        timeout?.cancel()
+        now=now.copy(stage=Stage.Done,code="",connected=false,speed=0.0,sessionBytes=sent)
+        digits.value=""
+        hat.release(s)
+        line=null
     }
     fun gonder(peer:Peer,paths:List<Path>,geri:()->Unit={}) {
         work.launch {
@@ -141,15 +150,17 @@ class Motor(scope:CoroutineScope,private val ayar:Ayar,private val hat:Hat) {
                 val base=items.take(completed).sumOf { it.size }+(if(incoming) prior else 0L)
                 now=now.copy(stage=Stage.Active,bytes=base,safe=base)
                 if(incoming) s.download(base) else s.upload(base)
-                now=now.copy(stage=Stage.Done,code="",connected=false,speed=0.0,sessionBytes=sent)
-                digits.value=""
-                hat.release(s)
-                line=null
+                bitti(s)
             } catch(e:CancellationException) { throw e }
             catch(_:Kopuk) {
+                val hepsi=now.stage==Stage.Active && items.isNotEmpty() && completed==items.size
                 if(now.stage !in listOf(Stage.Active,Stage.Lost)) clear()
+                // Her dosya onaylandı, yalnızca son selam yolda kayboldu: aktarım bitmiştir.
+                else if(hepsi && !incoming) bitti(s)
                 else {
-                    if(now.stage==Stage.Active) deadline(600000)
+                    // Alıcıda son onay yolda kalmış olabilir: gönderen dönüp sorabilsin diye kısa süre beklenir, sonra bitmiş sayılır.
+                    if(hepsi) { timeout?.cancel(); timeout=work.launch { delay(15000); bitti(null) } }
+                    else if(now.stage==Stage.Active) deadline(600000)
                     needProof=needProof || now.verified
                     now=now.copy(stage=Stage.Lost,code="",connected=false,verified=false,speed=0.0,attempt=now.attempt+1)
                     digits.value=""
@@ -209,7 +220,10 @@ class Motor(scope:CoroutineScope,private val ayar:Ayar,private val hat:Hat) {
         require(!retry || skip==now.skipped.map { it.id }.toSet())
         require((retry || m.completed.isEmpty()) && m.completed.size>=completed && m.completed.size<=keep.size)
         require(keep.take(m.completed.size).map { it.id }.toSet()==m.completed.toSet())
+        // Telefon kaydetmiş ama onayı yolda kaybolmuş dosyalar da gönderilenlerde görünsün.
+        val kurtulan=keep.subList(completed,m.completed.size).map { it.copy(sha256=hashes[it.id] ?: it.sha256) }
         completed=m.completed.size
+        if(kurtulan.isNotEmpty()) record(kurtulan,kurtulan.map { it.sources.first() })
         if(m.key.matches(shaPattern)) {
             val id=peer.id
             withContext(Dispatchers.IO) { ayar.change { it.copy(keys=it.keys+(id to m.key)) }; ayar.kaydet() }
@@ -342,6 +356,27 @@ class Motor(scope:CoroutineScope,private val ayar:Ayar,private val hat:Hat) {
             expect("finished")
         } finally { reader.close(); digest?.cancel() }
     }
+    /** Disk doluysa telefona duraklattırır, yer açılınca kendiliğinden sürdürür. */
+    private suspend fun Oturum.yerBekle(files:Diskte,need:Long) {
+        suspend fun dolu(pay:Long)=withContext(Dispatchers.IO) { yer(files) }<need+pay
+        if(!dolu(0)) return
+        uyari.value=L("Bilgisayarda yer kalmadı. Yer açılınca aktarım kendiliğinden sürer.","Your computer is out of space. The transfer will continue once you free some up.")
+        do {
+            if(!now.paused || !now.full) {
+                now=now.copy(paused=true,full=true,speed=0.0)
+                send(Message("pause",transfer,name="full"))
+            }
+            withTimeoutOrNull(1000) {
+                val m=read()
+                require(m.transferId==transfer)
+                if(m.type=="cancel") throw Vazgecti()
+                require(m.type=="pause" || m.type=="continue")
+                now=now.copy(paused=m.type=="pause")
+            }
+        } while(dolu(MIB.toLong()))
+        now=now.copy(paused=false,full=false)
+        send(Message("continue",transfer))
+    }
     private suspend fun Oturum.download(base:Long) {
         val files=disk!!
         var offset=base
@@ -379,23 +414,36 @@ class Motor(scope:CoroutineScope,private val ayar:Ayar,private val hat:Hat) {
                 require(control.type=="pause" || control.type=="continue")
                 now=now.copy(paused=control.type=="pause",speed=0.0)
             }
-            val result=CompletableDeferred<Unit>()
             val paths=mutableListOf<String>()
+            val starts=rows.runningFold(0) { n,r -> n+r.size.toInt() }
             val index=part
             val at=pos
-            writes.add {
-                try { result.complete(
-                    withContext(Dispatchers.IO) {
-                        var cursor=0
-                        rows.forEachIndexed { i,r ->
-                            val data=if(batch.isEmpty()) bytes else bytes.copyOfRange(cursor,cursor+r.size.toInt()).also { cursor+=it.size }
-                            paths+=files.write(r,index,at,data,m.finalPart,items[completed+i])?.toString().orEmpty()
-                        }
+            val first=completed
+            fun left()=if(batch.isEmpty()) m.total else (bytes.size-starts[paths.size]).toLong()
+            try {
+                while(true) {
+                    yerBekle(files,left())
+                    val result=CompletableDeferred<Unit>()
+                    writes.add {
+                        try { result.complete(
+                            withContext(Dispatchers.IO) {
+                                for(i in paths.size..rows.lastIndex) {
+                                    val data=if(batch.isEmpty()) bytes else bytes.copyOfRange(starts[i],starts[i+1])
+                                    paths+=files.write(rows[i],index,at,data,m.finalPart,items[first+i])?.toString().orEmpty()
+                                }
+                            }
+                        ) } catch(e:Exception) { result.completeExceptionally(e) }
                     }
-                ) } catch(e:Exception) { result.completeExceptionally(e) }
-            }
-            try { result.await() } catch(e:Exception) {
-                if(paths.isNotEmpty()) record(rows.take(paths.size),paths)
+                    try { result.await(); break } catch(e:java.io.IOException) {
+                        // Disk yazarken dolduysa aktarım ölmez: yer açılınca kalan yerden yazılır.
+                        if(withContext(Dispatchers.IO) { yer(files) }>=left()+MIB) throw e
+                    }
+                }
+            } catch(e:Exception) {
+                if(paths.isNotEmpty() && batch.isNotEmpty()) {
+                    withContext(NonCancellable) { record(rows.take(paths.size),paths) }
+                    if(e !is CancellationException) completed+=paths.size
+                }
                 throw e
             }
             offset+=m.total

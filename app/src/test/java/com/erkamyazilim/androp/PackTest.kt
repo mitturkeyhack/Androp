@@ -69,4 +69,14 @@ class PackTest {
         assertEquals(row.sha256,row.copy(mark=mark).checkpoint)
         assertEquals("m:$mark",row.copy(sha256="",mark=mark).checkpoint)
     }
+    /** Seçimden sonra biri değişirse sağlam dosyalar tek tek değil, yine tek pakette gider. */
+    @org.junit.Test fun changedFileDoesNotBreakTheRest() {
+        val rows=(0 until 20).map { Item("$it",100L+it,"file",sources=listOf("$it")) }; var opened=0
+        fun open(bad:Int)={ path:String -> opened++; java.io.ByteArrayInputStream(ByteArray(100+path.toInt()+if(path.toInt()==bad) 1 else 0) { path.toByte() }) as java.io.InputStream }
+        combine(rows,open(-1))!!.let { (r,b) -> org.junit.Assert.assertEquals(rows,r); org.junit.Assert.assertEquals(rows.sumOf { it.size }.toInt(),b.size) }
+        opened=0
+        combine(rows,open(15))!!.let { (r,b) -> org.junit.Assert.assertEquals(rows.take(15),r); org.junit.Assert.assertEquals(rows.take(15).sumOf { it.size }.toInt(),b.size); org.junit.Assert.assertEquals(14.toByte(),b.last()) }
+        org.junit.Assert.assertEquals(16,opened)
+        org.junit.Assert.assertNull(combine(rows,open(0))); org.junit.Assert.assertNull(combine(rows,open(1)))
+    }
 }

@@ -228,18 +228,28 @@ internal fun Androp.sample(row:Item):String? {
     }.getOrNull()
 }
 
-internal fun Androp.combine(rows:List<Item>):ByteArray?=runCatching {
+/** Küçük dosyaları tek gövdede toplar. Biri okunamaz ya da boyu değişmişse ondan öncekiler yine tek pakette gider. */
+internal fun combine(rows:List<Item>,open:(String)->InputStream):Pair<List<Item>,ByteArray>? {
     val bytes=ByteArray(rows.sumOf { it.size }.toInt())
     var at=0
+    var good=0
     for(row in rows) {
-        DataInputStream(input(row.sources.first())).use {
-            it.readFully(bytes,at,row.size.toInt())
-            check(it.read()==-1)
-        }
+        val ok=runCatching {
+            DataInputStream(open(row.sources.first())).use {
+                it.readFully(bytes,at,row.size.toInt())
+                check(it.read()==-1)
+            }
+        }.isSuccess
+        if(!ok) break
         at+=row.size.toInt()
+        good++
     }
-    bytes
-}.getOrNull()
+    return when {
+        good==rows.size -> rows to bytes
+        good<2 -> null
+        else -> rows.take(good) to bytes.copyOf(at)
+    }
+}
 
 internal suspend fun prepareFast(rows:List<Item>,step:(Int)->Unit,stat:(String)->Long,stamp:(String)->String={ "" },open:(String)->InputStream)=coroutineScope {
     val next=java.util.concurrent.atomic.AtomicInteger()

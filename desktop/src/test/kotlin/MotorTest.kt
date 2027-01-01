@@ -261,4 +261,71 @@ class MotorTest {
         }
         Unit
     }
+    private class Ikili(val root:Path) {
+        val scope=CoroutineScope(SupervisorJob()+Dispatchers.Default)
+        val port=DatagramSocket(0).use { it.localPort }
+        val pc=Ayar(root.resolve("pc")); val tel=Ayar(root.resolve("tel"))
+        val host=Hat(scope,tel,true,port)
+        val seeker=Hat(scope,pc,false,port,setOf(InetAddress.getByName("127.0.0.1")))
+        fun close() { seeker.close(); host.close(); scope.cancel(); pc.close(); tel.close(); root.toFile().deleteRecursively() }
+    }
+    /** Onayı yolda kaybolan dosya geçmişte görünür; son selam kaybolursa iki uç da bitmiş sayar. */
+    @Test fun sonSelam()=runBlocking {
+        val x=Ikili(Files.createTempDirectory("selam")); val motor=Motor(x.scope,x.pc,x.seeker)
+        try { withTimeout(60000) {
+            val files=(1..2).map { n -> x.root.resolve("f$n.bin").also { Files.write(it,ByteArray(2_000_000) { b -> (b*n).toByte() }) } }
+            var ready=CompletableDeferred<Oturum>(); x.host.ready={ ready.complete(it) }
+            suspend fun phone(done:List<String>):Pair<Oturum,List<Item>> {
+                val s=ready.await(); ready=CompletableDeferred(); s.join(true)
+                assertEquals("hello",s.read().type); s.send(Message("hello",deviceId=x.tel.current.id,level=2))
+                val o=s.read(); assertEquals("offer",o.type); s.send(Message("accept",o.transferId,completed=done)); return s to o.items
+            }
+            motor.gonder(x.seeker.peers.first { it.isNotEmpty() }.first { it.id==x.tel.current.id },files)
+            val (s,rows)=phone(emptyList()); val id=motor.state.value.let { _ -> rows }
+            suspend fun Oturum.take(i:Int,tid:String):Message { send(Message("resume",tid,itemId=id[i].id,total=i*2_000_000L)); val m=read(); assertEquals("fileMeta",m.type); assertEquals(2_000_000,bytes(m){}.size); return m }
+            val first=s.take(0,s.let { _ -> tid(motor) }); assertTrue(first.finalPart)
+            s.wire.fail(java.io.IOException("Kopma")); x.host.release(s)
+            val (t,_)=phone(listOf(id[0].id)); val m=t.take(1,tid(motor))
+            t.send(Message("ack",tid(motor),total=m.total,payloadId=m.payloadId))
+            motor.state.first { it.safe==4_000_000L }
+            t.wire.fail(java.io.IOException("Kopma")); x.host.release(t)
+            withTimeout(5000) { motor.waitFor(Stage.Done) }
+            assertEquals(listOf("f1.bin","f2.bin"),x.pc.current.history.filter { !it.incoming }.map { it.item.name }.sorted())
+        } } finally { x.close() }
+        Unit
+    }
+    private fun tid(m:Motor)=Motor::class.java.getDeclaredField("transfer").apply { isAccessible=true }.get(m) as String
+    /** Disk dolunca aktarım ölmez: telefon duraklar, yer açılınca aynı yerden sürer. Son selam gelmese de alıcı biter. */
+    @Test fun diskDolu()=runBlocking {
+        val x=Ikili(Files.createTempDirectory("dolu")); x.pc.change { it.copy(folder=x.root.resolve("in").toString()) }
+        val motor=Motor(x.scope,x.pc,x.seeker); var bos=Long.MAX_VALUE; motor.yer={ bos }
+        try { withTimeout(60000) {
+            val data=listOf(ByteArray(1_500_000) { 1 },ByteArray(1_500_000) { 2 })
+            val all=data[0]+data[1]; val row=Item("a.bin",all.size.toLong(),"file",sha256=all.blockSha())
+            val small=(0..3).map { Item("k$it.txt",1000,"file",sha256=ByteArray(1000) { _ -> it.toByte() }.blockSha()) }
+            val ready=CompletableDeferred<Oturum>(); x.host.ready={ ready.complete(it) }
+            x.seeker.peers.first { it.isNotEmpty() }; x.host.call(x.pc.current.id)
+            val s=ready.await(); s.join(false); s.send(Message("hello",deviceId=x.tel.current.id,level=2,block=8*MIB)); assertEquals("hello",s.read().type)
+            s.send(Message("offer","d",items=listOf(row)+small,total=row.size+4000)); motor.waitFor(Stage.Offer); motor.kabul(false); assertEquals("accept",s.read().type)
+            suspend fun put(i:Long,m:Message,b:ByteArray) { assertEquals("resume",s.read().type); s.send(m.copy(type="fileMeta",transferId="d",payloadId=i,total=b.size.toLong())); s.stream(i,b) }
+            put(1,Message("",itemId=row.id,partName="a.bin"),data[0]); assertEquals("ack",s.read().type)
+            bos=10
+            put(2,Message("",itemId=row.id,partName="a.bin",finalPart=true),data[1])
+            s.read().let { assertEquals("pause",it.type); assertEquals("full",it.name) }
+            assertTrue(motor.state.value.full && motor.state.value.stage==Stage.Active)
+            s.send(Message("continue","d")); s.read().let { assertEquals("pause",it.type); assertEquals("full",it.name) }
+            bos=Long.MAX_VALUE
+            assertEquals("continue",s.read().type); assertEquals("ack",s.read().type)
+            assertEquals(all.blockSha(),x.root.resolve("in/a.bin").sha())
+            bos=3500
+            val pack=(0..3).map { k -> ByteArray(1000) { k.toByte() } }.reduce { a,b -> a+b }
+            put(3,Message("",itemId=small[0].id,partName="k0.txt",finalPart=true,pack=small.map { Slice(it.id,it.size,it.sha256) }),pack)
+            assertEquals("pause",s.read().type); bos=Long.MAX_VALUE; assertEquals("continue",s.read().type); assertEquals("ack",s.read().type)
+            assertEquals("",s.read().itemId)
+            s.wire.fail(java.io.IOException("Kopma")); x.host.release(s)
+            withTimeout(25000) { motor.waitFor(Stage.Done) }
+            assertEquals(5,x.pc.current.history.size); assertFalse(Files.exists(x.root.resolve("in/k0 (1).txt")))
+        } } finally { x.close() }
+        Unit
+    }
 }

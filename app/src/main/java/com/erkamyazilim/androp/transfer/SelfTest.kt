@@ -291,6 +291,34 @@ suspend fun Androp.selfTest():String {
         check(reads.get()==0 && ready.size==2000 && ready.all { it.mark.length==64 && it.sha256.isEmpty() })
         "$ms ms"
     }
+    if(sdk>=30) step("kayıt ölçümü") {
+        val n=256; val body=ByteArray(60_000) { it.toByte() }; val out=StringBuilder()
+        suspend fun <T> par(w:Int,rows:List<T>,f:(T)->Unit)=withContext(Dispatchers.IO.limitedParallelism(w)) { rows.map { launch { f(it) } }.joinAll() }
+        fun values(name:String)=android.content.ContentValues().apply { put("_display_name",name); put("mime_type",mime(name)); put("relative_path","Download/Androp/"); put("is_pending",1) }
+        val table=android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI
+        fun write(u:android.net.Uri,sync:Boolean) { contentResolver.openFileDescriptor(u,"rwt")!!.let { fd -> android.os.ParcelFileDescriptor.AutoCloseOutputStream(fd).use { it.write(body); if(sync) it.fd.sync() } } }
+        suspend fun run(name:String,f:suspend (String)->List<android.net.Uri>) { val t=SystemClock.elapsedRealtime(); val l=f(uuid()); out.append("$name=${SystemClock.elapsedRealtime()-t}ms "); withContext(Dispatchers.IO) { par(8,l) { contentResolver.delete(it,null,null) } } }
+        fun old(id:String,w:Int,sync:Boolean):suspend ()->List<android.net.Uri> = {
+            val l=java.util.Collections.synchronizedList(mutableListOf<android.net.Uri>())
+            for(batch in (0 until n).chunked(w)) { val u=java.util.Collections.synchronizedList(mutableListOf<android.net.Uri>())
+                par(w,batch) { i -> val x=android.net.Uri.parse(createPart("$id-$i.jpg")); u+=x; write(x,sync) }
+                par(w,u.toList()) { publishPart(it.toString(),1_700_000_000_000L) {} }; l+=u }
+            l.toList()
+        }
+        fun bulk(id:String,w:Int,sync:Boolean,stamps:Boolean):suspend ()->List<android.net.Uri> = {
+            val t0=SystemClock.elapsedRealtime()
+            val u=withContext(Dispatchers.IO) { contentResolver.applyBatch("media",ArrayList((0 until n).map { android.content.ContentProviderOperation.newInsert(table).withValues(values("$id-$it.jpg")).build() })).map { it.uri!! } }
+            val t1=SystemClock.elapsedRealtime(); par(w,u) { write(it,sync) }; val t2=SystemClock.elapsedRealtime()
+            withContext(Dispatchers.IO) { contentResolver.applyBatch("media",ArrayList(u.map { android.content.ContentProviderOperation.newUpdate(it).withValue("is_pending",0).build() })) }
+            val t3=SystemClock.elapsedRealtime(); if(stamps) par(w,u) { stamp(it.toString(),1_700_000_000_000L) {} }
+            out.append("[aç ${t1-t0} yaz ${t2-t1} yayım ${t3-t2} tarih ${SystemClock.elapsedRealtime()-t3}] "); u
+        }
+        repeat(2) {
+            run("eski4") { old(it,4,true)() }; run("eski8") { old(it,8,true)() }; run("eski4-syncsiz") { old(it,4,false)() }
+            run("toplu8") { bulk(it,8,true,true)() }; run("toplu8-syncsiz") { bulk(it,8,false,true)() }
+        }
+        android.util.Log.d("AndropOlcum",out.toString()); out.toString()
+    }
     var repeatRows=emptyList<Item>()
     step("küçük dosyalar") {
         val prefix=uuid()
@@ -321,6 +349,16 @@ suspend fun Androp.selfTest():String {
         }
         check(rows.all { same(it.name) })
         "$ms ms"
+    }
+    step("paketteki bozuk dosya") {
+        // Onaydan sonra sonuncunun boyu değişirse öncekiler tek tek değil, yine paketle gider.
+        val id=uuid(); val rows=withContext(Dispatchers.IO) { (0 until 40).map { make("s-bz-$id-$it.bin",2000+it) } }
+        join(rows); wait("teklif") { b.current.stage==Stage.Offer }
+        withContext(Dispatchers.IO) { contentResolver.openOutputStream(android.net.Uri.parse(rows.last().sources.first()),"wa")!!.use { it.write(1) } }
+        b.accept(false)
+        wait("bitiş",20000) { a.current.stage==Stage.Home && b.current.stage==Stage.Home }
+        check(data.history.value.count { it.direction=="received" && it.item.name.startsWith("s-bz-$id") }==39) { "gelen sayısı" }
+        "39 sağlam dosya"
     }
     step("aynı adlı küçükler") {
         // Aynı pakette ve sonraki gönderimde aynı ad: hiçbiri ötekinin üstüne yazılmaz, geçici adla kalmaz.

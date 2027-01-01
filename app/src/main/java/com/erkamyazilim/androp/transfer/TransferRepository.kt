@@ -900,8 +900,10 @@ class TransferRepository(val app:Androp) {
                 val source=reader; val size=if(theirs>0) block.coerceAtMost(minOf(limit,theirs)) else BLOCK
                 val measurement=meter
                 pack=if(modern && part==0 && at==0L) packRows(current.items,index,minOf(limit,theirs),late=late) else emptyList()
-                val body=if(pack.isEmpty()) null else withContext(Dispatchers.IO) { app.combine(pack) }
-                if(body==null) pack=emptyList() else packs++
+                val joined=if(pack.isEmpty()) null else withContext(Dispatchers.IO) { combine(pack,app::input) }
+                val body=joined?.second
+                pack=joined?.first.orEmpty()
+                if(body!=null) packs++
                 if(late && body==null && row.kind!="app" && row.mark.isNotEmpty() && (at>0 || row.size>size)) startWindow(row)
                 val (bytes,final)=if(body!=null) body to true else source.take(path,at,size,if(theirs>0) minOf(limit,theirs) else BLOCK) {
                     runCatching { measurement?.read(it) }
