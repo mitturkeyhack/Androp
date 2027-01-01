@@ -313,10 +313,17 @@ suspend fun Androp.selfTest():String {
             val t3=SystemClock.elapsedRealtime(); if(stamps) par(w,u) { stamp(it.toString(),1_700_000_000_000L) {} }
             out.append("[aç ${t1-t0} yaz ${t2-t1} yayım ${t3-t2} tarih ${SystemClock.elapsedRealtime()-t3}] "); u
         }
-        repeat(2) {
-            run("eski4") { old(it,4,true)() }; run("eski8") { old(it,8,true)() }; run("eski4-syncsiz") { old(it,4,false)() }
-            run("toplu8") { bulk(it,8,true,true)() }; run("toplu8-syncsiz") { bulk(it,8,false,true)() }
+        val dir=File(android.os.Environment.getExternalStoragePublicDirectory("Download"),"Androp").apply { mkdirs() }
+        suspend fun direct(name:String,w:Int,rename:Boolean) {
+            val id=uuid(); val t=SystemClock.elapsedRealtime(); val files=java.util.Collections.synchronizedList(mutableListOf<File>())
+            par(w,(0 until n).toList()) { i -> val end=File(dir,"$id-$i.jpg"); val f=if(rename) File(dir,".$id-$i.part") else end
+                java.io.FileOutputStream(f).use { it.write(body); it.fd.sync() }; if(rename) check(f.renameTo(end)); end.setLastModified(1_700_000_000_000L); files+=end }
+            val t1=SystemClock.elapsedRealtime(); val left=java.util.concurrent.CountDownLatch(n); val uris=java.util.concurrent.atomic.AtomicInteger()
+            android.media.MediaScannerConnection.scanFile(this@selfTest,files.map { it.path }.toTypedArray(),null) { _,u -> if(u!=null) uris.incrementAndGet(); left.countDown() }
+            withContext(Dispatchers.IO) { left.await(60,java.util.concurrent.TimeUnit.SECONDS) }
+            out.append("$name=${t1-t}ms tarama=${SystemClock.elapsedRealtime()-t1}ms uri=${uris.get()} "); withContext(Dispatchers.IO) { files.forEach { it.delete() } }
         }
+        repeat(2) { run("eski4") { old(it,4,true)() }; direct("düz4",4,false); direct("düz8",8,false); direct("düz8-adla",8,true) }
         android.util.Log.d("AndropOlcum",out.toString()); out.toString()
     }
     var repeatRows=emptyList<Item>()
