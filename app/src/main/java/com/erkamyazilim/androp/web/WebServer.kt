@@ -73,15 +73,18 @@ class WebServer(private val host:WebHost,private val port:Int=8899):Closeable {
     private fun now()=System.nanoTime()/1000000
 
     /** Dinlemeye başlar; ağ değişince yeni adresle yeniden çağrılabilir, onaylı cihazlar korunur. */
+    private var accepting:Future<*>?=null
     @Synchronized fun listen(ip:InetAddress):String {
         check(!closed)
+        val before=listener?.localPort
         listener?.close()
-        val server=(listOf(port)+(port+1..port+9)+0).firstNotNullOfOrNull { p ->
-            val s=ServerSocket()
-            try { s.reuseAddress=true; s.bind(InetSocketAddress(ip,p),64); s } catch(e:BindException) { s.close(); if(p==0) throw e; null }
-        }!!
+        // Android kapıyı ancak bekleyen accept dönünce bırakır. Beklenmezse Wi‑Fi dönünce adres değişir, açık sayfa telefonu bulamaz.
+        runCatching { accepting?.get(1,TimeUnit.SECONDS) }
+        fun bind(p:Int):ServerSocket? { val s=ServerSocket(); return try { s.reuseAddress=true; s.bind(InetSocketAddress(ip,p),64); s } catch(e:BindException) { s.close(); if(p==0) throw e; null } }
+        val same=before?.let { p -> (0 until 5).firstNotNullOfOrNull { n -> if(n>0) Thread.sleep(100); bind(p) } }
+        val server=same ?: (listOf(port)+(port+1..port+9)+0).firstNotNullOfOrNull { bind(it) }!!
         listener=server
-        pool.execute {
+        accepting=pool.submit {
             while(!server.isClosed) {
                 val socket=try { server.accept() } catch(_:IOException) { if(server.isClosed) break else continue }
                 // İzin verilmemiş tek cihaz bütün bağlantıları tutup ötekileri dışarıda bırakamaz.

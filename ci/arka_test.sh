@@ -14,7 +14,9 @@ demo inbox 15; demo web 14; a=$(dinle); ka=$(kilit)
 adb shell svc wifi disable; sleep 12; b=$(dinle); kb=$(kilit); adb exec-out screencap -p > "$OUT/wifi-yok.png"
 adb shell svc wifi enable; sleep 30; c=$(dinle)
 [ "$a" = 1 ] && [ "$b" = 0 ] && [ "$c" = 1 ] && yaz "GEÇTİ ad: dinleyici $a -> Wi-Fi yokken $b -> dönünce $c (kilit $ka -> $kb)" || yaz "KALDI ad: dinleyici $a -> Wi-Fi yokken $b -> dönünce $c (kilit $ka -> $kb)"
-IP=$(adres wlan0); I2=$(adres eth0); adb shell input keyevent HOME; sleep 2
+IP=$(adres wlan0); D=$(printf "GET / HTTP/1.1\r\nHost: $IP:8899\r\nConnection: close\r\n\r\n" | timeout 20 adb shell -T "nc -w 6 $IP 8899" 2>&1 | head -1 | tr -d '\r')
+case "$D" in *200*) yaz "GEÇTİ adres: Wi-Fi dönünce sayfa aynı adreste";; *) yaz "KALDI adres: Wi-Fi dönünce 8899 yanıt vermedi ($D)";; esac
+I2=$(adres eth0); adb shell input keyevent HOME; sleep 2
 merhaba(){ G='{"name":"'$1'"}'; printf "POST /api/hello HTTP/1.1\r\nHost: $IP:8899\r\nX-Androp: 1\r\nConnection: close\r\nContent-Length: ${#G}\r\n\r\n$G" | timeout 20 adb shell -T "nc -w 6 -s $2 $IP 8899" 2>&1 | tee -a "$OUT/istek.txt" | tr -d '\r' | grep -o '"code":"[0-9]*"' | grep -o '[0-9]*'; }
 K1=$(merhaba Birinci $IP); sleep 2; # nc kaynak adresini her sürümde değiştiremez; ikinci istek yol tablosundan başka adresle çıkar. Aynı adres ilk isteği düşürürdü.
 adb shell "ip route show table local | grep '^local $IP '; ip route replace local $IP dev wlan0 table local proto kernel scope host src $I2; ip route get $IP" >> "$OUT/istek.txt" 2>&1
