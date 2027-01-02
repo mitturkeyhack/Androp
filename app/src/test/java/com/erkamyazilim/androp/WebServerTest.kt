@@ -66,6 +66,11 @@ class WebServerTest {
         return cookie
     }
 
+    @Test fun `ag donunce kapi numarasi degismez`() {
+        val first=base.substringAfterLast(':')
+        repeat(3) { assertEquals(first,server.listen(InetAddress.getByName("127.0.0.1")).substringAfterLast(':')) }
+        assertEquals(200,(java.net.URL(server.listen(InetAddress.getByName("127.0.0.1"))+"/").openConnection() as java.net.HttpURLConnection).responseCode)
+    }
     @Test fun pageOpensEveryTime() { repeat(3) { assertEquals(200,call("/").code) } }
     @Test fun onlyApprovedRequestsRefreshLastSeen() {
         val start=server.lastSeen
@@ -306,9 +311,4 @@ class StoreMatchTest {
         assertNull(storeMatch("Harita","a.b",list)); assertNull(storeMatch("","a.b",list))
     }
     @Test fun wifiCodeEscapes()=assertEquals("WIFI:T:WPA;S:Ev\\;1;P:a\\\\b\\:c;;",wifiCode("Ev;1","a\\b:c"))
-    @Test fun `ag donunce kapi numarasi degismez`() {
-        val first=base.substringAfterLast(':')
-        repeat(3) { assertEquals(first,server.listen(InetAddress.getByName("127.0.0.1")).substringAfterLast(':')) }
-        assertEquals(200,(java.net.URL(server.listen(InetAddress.getByName("127.0.0.1"))+"/").openConnection() as java.net.HttpURLConnection).responseCode)
-    }
 }
