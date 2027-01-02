@@ -16,10 +16,15 @@ adb shell svc wifi enable; sleep 30; c=$(dinle)
 [ "$a" = 1 ] && [ "$b" = 0 ] && [ "$c" = 1 ] && yaz "GEÇTİ ad: dinleyici $a -> Wi-Fi yokken $b -> dönünce $c (kilit $ka -> $kb)" || yaz "KALDI ad: dinleyici $a -> Wi-Fi yokken $b -> dönünce $c (kilit $ka -> $kb)"
 IP=$(adres wlan0); I2=$(adres eth0); adb shell input keyevent HOME; sleep 2
 merhaba(){ G='{"name":"'$1'"}'; printf "POST /api/hello HTTP/1.1\r\nHost: $IP:8899\r\nX-Androp: 1\r\nConnection: close\r\nContent-Length: ${#G}\r\n\r\n$G" | timeout 20 adb shell -T "nc -w 6 -s $2 $IP 8899" 2>&1 | tee -a "$OUT/istek.txt" | tr -d '\r' | grep -o '"code":"[0-9]*"' | grep -o '[0-9]*'; }
-K1=$(merhaba Birinci $IP); sleep 2; K2=$(merhaba Ikinci $I2); sleep 3
+K1=$(merhaba Birinci $IP); sleep 2; # nc kaynak adresini her sürümde değiştiremez; ikinci istek yol tablosundan başka adresle çıkar. Aynı adres ilk isteği düşürürdü.
+adb shell "ip route show table local | grep '^local $IP '; ip route replace local $IP dev wlan0 table local proto kernel scope host src $I2; ip route get $IP" >> "$OUT/istek.txt" 2>&1
+K2=$(merhaba Ikinci $I2); sleep 3
 adb shell dumpsys notification --noredact > "$OUT/bildirim.txt"; N=$(grep -oE 'Kod [0-9]{3}|Code [0-9]{3}' "$OUT/bildirim.txt" | head -1 | grep -oE '[0-9]{3}')
-if [ -z "$K1" ] || [ -z "$K2" ]; then yaz "DÜZENEK web bildirimi: iki istek kurulamadı ($K1 / $K2, $IP $I2)"; elif [ "$N" = "$K1" ]; then yaz "GEÇTİ web bildirimi: ekrandaki sırayla aynı ($K1, ikinci $K2)"; else yaz "KALDI web bildirimi: ekran $K1 derken bildirim $N (ikinci $K2)"; fi
-adb exec-out screencap -p > "$OUT/web-bildirim.png"
+adb shell ss -tn 2>/dev/null | grep 8899 >> "$OUT/istek.txt"
+adb exec-out screencap -p > "$OUT/web-bildirim.png"; adb shell am start -n $PKG/.MainActivity >/dev/null 2>&1; sleep 6
+for n in 1 2 3; do adb shell uiautomator dump /sdcard/u.xml >/dev/null 2>&1; adb shell cat /sdcard/u.xml > "$OUT/onay.xml"; grep -q "$K1\|$K2" "$OUT/onay.xml" && break; sleep 3; done
+adb exec-out screencap -p > "$OUT/onay.png"; E=$(grep -oE "$K1|$K2" "$OUT/onay.xml" | head -1)
+if [ -z "$K1" ] || [ -z "$K2" ] || [ -z "$E" ]; then yaz "DÜZENEK web bildirimi: istek $K1 / $K2, onay ekranı '$E', bildirim $N"; elif [ "$E" != "$K1" ]; then yaz "DÜZENEK web bildirimi: ilk istek düştü (ekran $E, bildirim $N)"; elif [ "$N" = "$E" ]; then yaz "GEÇTİ web bildirimi: bildirim ve onay ekranı aynı cihaz ($E, ikinci $K2)"; else yaz "KALDI web bildirimi: onay ekranı $E, bildirim $N"; fi
 # Kutucuk: eşleşme sınaması "kuruldu" bayrağını açar; sonra uygulama gerçek hâliyle başlar ve arkaya alınır.
 adb shell am force-stop $PKG; demo pair-take 8; adb shell am force-stop $PKG; sleep 1; adb shell am start -n $PKG/.MainActivity >/dev/null 2>&1; sleep 15; adb exec-out screencap -p > "$OUT/kutucuk-once.png"; adb shell input keyevent HOME; sleep 5
 T=$PKG/$PKG.transfer.VisibilityTile; adb shell dumpsys package $PKG | grep -q 'androp/.VisibilityTile' && T=$PKG/$PKG.VisibilityTile
