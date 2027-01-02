@@ -15,13 +15,16 @@ adb shell svc wifi disable; sleep 12; b=$(dinle); kb=$(kilit); adb exec-out scre
 adb shell svc wifi enable; sleep 30; c=$(dinle)
 [ "$a" = 1 ] && [ "$b" = 0 ] && [ "$c" = 1 ] && yaz "GEÇTİ ad: dinleyici $a -> Wi-Fi yokken $b -> dönünce $c (kilit $ka -> $kb)" || yaz "KALDI ad: dinleyici $a -> Wi-Fi yokken $b -> dönünce $c (kilit $ka -> $kb)"
 IP=$(adres wlan0); I2=$(adres eth0); adb shell input keyevent HOME; sleep 2
-merhaba(){ G='{"name":"'$1'"}'; printf "POST /api/hello HTTP/1.1\r\nHost: $IP:8899\r\nX-Androp: 1\r\nConnection: close\r\nContent-Length: ${#G}\r\n\r\n$G" | timeout 20 adb shell -T "nc -w 6 -s $2 $IP 8899" | tr -d '\r' | grep -o '"code":"[0-9]*"' | grep -o '[0-9]*'; }
+merhaba(){ G='{"name":"'$1'"}'; printf "POST /api/hello HTTP/1.1\r\nHost: $IP:8899\r\nX-Androp: 1\r\nConnection: close\r\nContent-Length: ${#G}\r\n\r\n$G" | timeout 20 adb shell -T "nc -w 6 -s $2 $IP 8899" 2>&1 | tee -a "$OUT/istek.txt" | tr -d '\r' | grep -o '"code":"[0-9]*"' | grep -o '[0-9]*'; }
 K1=$(merhaba Birinci $IP); sleep 2; K2=$(merhaba Ikinci $I2); sleep 3
 adb shell dumpsys notification --noredact > "$OUT/bildirim.txt"; N=$(grep -oE 'Kod [0-9]{3}|Code [0-9]{3}' "$OUT/bildirim.txt" | head -1 | grep -oE '[0-9]{3}')
 if [ -z "$K1" ] || [ -z "$K2" ]; then yaz "DÜZENEK web bildirimi: iki istek kurulamadı ($K1 / $K2, $IP $I2)"; elif [ "$N" = "$K1" ]; then yaz "GEÇTİ web bildirimi: ekrandaki sırayla aynı ($K1, ikinci $K2)"; else yaz "KALDI web bildirimi: ekran $K1 derken bildirim $N (ikinci $K2)"; fi
 adb exec-out screencap -p > "$OUT/web-bildirim.png"
-adb shell am force-stop $PKG; demo inbox 10; adb shell input keyevent HOME; sleep 4
-adb shell cmd statusbar add-tile $PKG/$PKG.VisibilityTile; sleep 3; adb shell cmd statusbar expand-settings; sleep 4; adb logcat -c
-adb shell cmd statusbar click-tile $PKG/$PKG.VisibilityTile; sleep 8; adb logcat -d -v time > "$OUT/kutucuk.txt"; adb exec-out screencap -p > "$OUT/kutucuk.png"
-R=$(grep -a "erkamyazilim\|NearbyConnections" "$OUT/kutucuk.txt" | grep -ac "startDiscovery\|Discovery started"); G=$(grep -a "NearbyConnections" "$OUT/kutucuk.txt" | grep -aic "startAdvertising\|advertising started\|Started.*advertis"); yaz "BİLGİ kutucuk: arama $R, görünme $G"
+# Kutucuk: eşleşme sınaması "kuruldu" bayrağını açar; sonra uygulama gerçek hâliyle başlar ve arkaya alınır.
+adb shell am force-stop $PKG; demo pair-take 8; adb shell am force-stop $PKG; sleep 1; adb shell am start -n $PKG/.MainActivity >/dev/null 2>&1; sleep 15; adb exec-out screencap -p > "$OUT/kutucuk-once.png"; adb shell input keyevent HOME; sleep 5
+T=$PKG/$PKG.transfer.VisibilityTile; adb shell dumpsys package $PKG | grep -q 'androp/.VisibilityTile' && T=$PKG/$PKG.VisibilityTile
+adb shell cmd statusbar add-tile $T; sleep 3; adb shell cmd statusbar expand-settings; sleep 4; adb shell cmd statusbar click-tile $T; sleep 5; adb logcat -c
+adb shell cmd statusbar click-tile $T; sleep 10; adb logcat -d -v time > "$OUT/kutucuk.txt"; adb exec-out screencap -p > "$OUT/kutucuk.png"
+R=$(grep -ac "requested discovery to start" "$OUT/kutucuk.txt"); G=$(grep -ac "requested advertising to start" "$OUT/kutucuk.txt")
+if [ "$G" = 0 ]; then yaz "DÜZENEK kutucuk: görünürlük açılmadı (arama $R)"; elif [ "$R" = 0 ]; then yaz "GEÇTİ kutucuk: arkada görünür oldu ($G), arama başlatmadı"; else yaz "KALDI kutucuk: arkada $R kez tam arama başladı (görünürlük $G)"; fi
 adb logcat -d -v time > "$OUT/logcat.txt"; yaz "çökme: $(grep -c 'FATAL EXCEPTION' "$OUT/logcat.txt")"

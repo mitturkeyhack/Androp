@@ -121,9 +121,9 @@ class WebShare(private val app:Androp) {
         } catch(e:CancellationException) { throw e } catch(e:Exception) { fail(id,L("Bağlantı açılamadı. Yeniden dene.","Couldn’t connect. Try again.")) }
     }
     // VPN de kendini Wi‑Fi gibi gösterir; onun adresine karşı cihaz ulaşamaz.
-    private fun wifiNetwork()=cm.allNetworks.firstOrNull { n -> cm.getNetworkCapabilities(n)?.let { it.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) && it.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN) }==true }
+    private fun wifiNetwork(gone:Network?=null)=cm.allNetworks.firstOrNull { n -> n!=gone && cm.getNetworkCapabilities(n)?.let { it.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) && it.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN) }==true }
     private fun ip(p:LinkProperties?)=p?.linkAddresses?.map { it.address }?.filterIsInstance<Inet4Address>()?.firstOrNull { !it.isLinkLocalAddress }
-    private fun wifiAddress()=wifiNetwork()?.let { ip(cm.getLinkProperties(it)) }
+    private fun wifiAddress(gone:Network?=null)=wifiNetwork(gone)?.let { ip(cm.getLinkProperties(it)) }
     private fun useWifi(id:Int) {
         if(wifiAddress()==null) return fail(id,L("Telefon bir Wi‑Fi ağına bağlı değil.","Your phone isn’t connected to Wi‑Fi."))
         var last:InetAddress?=null
@@ -132,7 +132,8 @@ class WebShare(private val app:Androp) {
                 val next=ip(p) ?: return onLost(network) // Ağ duruyor ama adresi gitti: eski adresi gösterme.
                 app.scope.launch { if(id==round && (next!=last || session.value?.error?.isNotEmpty()==true)) { last=next; listen(id,next) { last==next } } }
             }
-            override fun onLost(network:Network) { app.scope.launch { if(id==round && wifiAddress()==null) { last=null; server?.alias=""; launch { dropName() }; fail(id,L("Wi‑Fi bağlantısı kesildi. Bağlanınca kaldığı yerden sürer.","Wi‑Fi disconnected. The transfer will resume when you reconnect.")) } } }
+            // Sistem kopan ağı bir süre daha listede tutabilir; ona bakılırsa kopma hiç fark edilmez.
+            override fun onLost(network:Network) { app.scope.launch { if(id==round && wifiAddress(network)==null) { last=null; server?.alias=""; launch { dropName() }; fail(id,L("Wi‑Fi bağlantısı kesildi. Bağlanınca kaldığı yerden sürer.","Wi‑Fi disconnected. The transfer will resume when you reconnect.")) } } }
         }
         watch=callback
         cm.registerNetworkCallback(NetworkRequest.Builder().addTransportType(NetworkCapabilities.TRANSPORT_WIFI).build(),callback)
