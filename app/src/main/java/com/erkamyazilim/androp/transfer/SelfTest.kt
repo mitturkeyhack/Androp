@@ -291,6 +291,28 @@ suspend fun Androp.selfTest():String {
         check(reads.get()==0 && ready.size==2000 && ready.all { it.mark.length==64 && it.sha256.isEmpty() })
         "$ms ms"
     }
+    if(sdk>=29) step("doğrudan paylaşım hedefi") {
+        val path=withContext(Dispatchers.IO) { createPart(uuid()+".part").let { p -> contentResolver.openOutputStream(Uri.parse(p))!!.use { it.write(1) }; publish(p,"hedef-${uuid()}.bin") } }
+        val uri=Uri.parse(path)
+        fun ask()=android.content.Intent(android.content.Intent.ACTION_SEND).setType("application/octet-stream").putExtra(android.content.Intent.EXTRA_STREAM,uri).putExtra("android.intent.extra.shortcut.ID","peer-deneme")
+        check(ask().direct()==null) { "kanıtsız dosya kabul edildi" }
+        check(ask().addFlags(1).direct()==null) { "yalnız bayrak yetti" }
+        check(ask().addFlags(1).apply { clipData=android.content.ClipData.newRawUri("",Uri.parse("content://media/external/file/1")) }.direct()==null) { "başka dosyanın kanıtı yetti" }
+        // Android'in paylaş menüsü kanıtı kendisi ekler: gerçek yoldan gelen hedef çalışmalı.
+        val seen=mutableListOf<String?>(); val watch=scope.launch { repo.aim.collect { seen+=it } }
+        startActivity(ask().setClass(this@selfTest,MainActivity::class.java).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
+        val ok=withTimeoutOrNull(8000) { while("deneme" !in seen) delay(50); true }==true
+        watch.cancel(); repo.shared.value=emptyList(); repo.aim.value=null
+        withContext(Dispatchers.IO) { contentResolver.delete(uri,null,null) }
+        check(ok) { "menüden gelen hedef çalışmadı" }
+        "kanıtsız hedef yok sayıldı"
+    }
+    step("ad kapanınca alınmaz") {
+        val ip=withContext(Dispatchers.IO) { java.net.NetworkInterface.getNetworkInterfaces().toList().filter { it.isUp && !it.isLoopback }.flatMap { it.inetAddresses.toList() }.first { it is java.net.Inet4Address } }
+        withContext(Dispatchers.IO) { val n=LocalName(this@selfTest,ip); n.close(); check(n.claim("sinama")==null) { "kapalı ad alındı" }; delay(300) }
+        check(Thread.getAllStackTraces().keys.none { it.name=="androp-ad" }) { "dinleyici kaldı" }
+        "dinleyici yok"
+    }
     var repeatRows=emptyList<Item>()
     step("küçük dosyalar") {
         val prefix=uuid()
@@ -581,5 +603,11 @@ suspend fun Androp.selfTest():String {
     val mine=data.history.value.filter { it.time>=begun && it.from in listOf("A","B") }
     withContext(Dispatchers.IO) { mine.flatMap { it.paths }.forEach { erase(it) }; dir.deleteRecursively() }
     data.markDeleted(mine)
+    if(sdk>=26) step("kapalı istek kanalı") {
+        check(canAsk()) { "kanal baştan kapalı" }
+        manager.createNotificationChannel(android.app.NotificationChannel("offer",getString(R.string.incoming),android.app.NotificationManager.IMPORTANCE_NONE))
+        check(!canAsk()) { "kapalı kanal açık sanıldı" }
+        "istek boşuna bekletilmez"
+    }
     return log.joinToString("\n")
 }

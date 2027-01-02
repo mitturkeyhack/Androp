@@ -53,22 +53,35 @@ class Androp:Application() {
     }
 }
 val Context.manager get()=getSystemService(NotificationManager::class.java)!!
-fun Context.action(name:String)=PendingIntent.getBroadcast(this,0,
-    Intent(this,Actions::class.java).setAction(name),PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+/** [ticket]: düğme yalnızca bu istek için geçerlidir; yerine başkası geldiyse işlemez. */
+fun Context.action(name:String,ticket:String="")=PendingIntent.getBroadcast(this,0,
+    Intent(this,Actions::class.java).setAction(name).apply { if(ticket.isNotEmpty()) data=android.net.Uri.fromParts("androp",ticket,null) },PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
 fun Context.notice(channel:String)=NotificationCompat.Builder(this,channel)
     .setSmallIcon(R.drawable.drop).setContentIntent(PendingIntent.getActivity(this,0,
         Intent(this,MainActivity::class.java),PendingIntent.FLAG_IMMUTABLE)).setOnlyAlertOnce(true)
-fun Context.notifyOffer(s:State) {
+/** Gelen istek bildirimde gösterilebilir mi? Uygulamanın bildirimleri açıkken yalnızca bu kanal da kapatılmış olabilir. */
+fun Context.canAsk()=androidx.core.app.NotificationManagerCompat.from(this).areNotificationsEnabled() &&
+    (sdk<26 || manager.getNotificationChannel("offer")?.importance!=NotificationManager.IMPORTANCE_NONE)
+/** Android saniyede beşten çok bildirim yenilemesini atar ve her biri pil harcar: durum değişince hemen, yoksa en çok yarım saniyede bir. */
+internal class Pace(private val gap:Long=500) {
+    private var key:Any?=null
+    private var at=0L
+    fun due(k:Any,now:Long):Boolean { if(k==key && now-at<gap) return false; key=k; at=now; return true }
+}
+internal fun TransferRepository.face(s:State)=listOf(s.stage,s.paused,s.full,s.peer?.id,group.state.value?.done)
+fun Context.notifyOffer(s:State,ticket:String) {
     manager.notify(2,notice("offer").setContentTitle(s.peer?.name)
         .setContentText((if(s.items.size==1) L(getString(R.string.request,s.items.size),"wants to send you 1 item") else getString(R.string.request,s.items.size))+" · "+mb(s.total))
         .setPriority(NotificationCompat.PRIORITY_HIGH).setOngoing(true)
-        .addAction(0,getString(R.string.reject),action("reject"))
-        .addAction(0,getString(R.string.accept),action("accept")).build())
+        .addAction(0,getString(R.string.reject),action("reject",ticket))
+        .addAction(0,getString(R.string.accept),action("accept",ticket)).build())
 }
 fun Context.clearOffer()=manager.cancel(2)
 class Actions:BroadcastReceiver() {
     override fun onReceive(context:Context,intent:Intent) {
         val repo=(context.applicationContext as Androp).repo
+        // Eski isteğin düğmesi, yerine gelen başka cihazın isteğini yanıtlamasın.
+        if(intent.action=="accept" || intent.action=="reject") if(intent.data?.schemeSpecificPart!=repo.ticket) return
         when(intent.action) {
             "standby-off" -> repo.data.change { it.copy(back=BACK_OFF) }
             "web-stop" -> repo.app.web.stop()
@@ -108,9 +121,8 @@ class TransferService:Service() {
         super.onCreate()
         val repo=(application as Androp).repo
         scope.launch {
-            repo.state.collect { s ->
-                startForeground(1,transferNotice(repo,s))
-            }
+            val pace=Pace()
+            repo.state.collect { s -> if(pace.due(repo.face(s),android.os.SystemClock.elapsedRealtime())) startForeground(1,transferNotice(repo,s)) }
         }
         repo.serving=true
         if(!repo.guarded) { repo.serving=false; stopSelf() }

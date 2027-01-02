@@ -42,6 +42,8 @@ class TransferRepository(val app:Androp) {
     var foreground=false
     private val hashFormat=shaPattern
     private var transfer=""
+    /** Bekleyen isteğin kimliği; bildirim düğmeleri bununla eşleşir. */
+    internal val ticket get()=transfer
     private var manifest=listOf<Item>()
     private val saved=mutableSetOf<String>()
     private val paths=mutableListOf<String>()
@@ -225,7 +227,7 @@ class TransferRepository(val app:Androp) {
             (open && foreground || ag && !current.connected && (retrying || current.stage==Stage.Pick && foreground && config.enabled)))
         if(ag && retrying) { engine.scan(false,false); near.sync(false); return }
         engine.scan(first!=null && config.enabled || open || quiet || (back && current.incoming),
-            first?.waiting==true || permitted && home && (config.enabled || group.active) || back && !current.incoming,quiet)
+            first?.waiting==true || permitted && home && (config.enabled && foreground || group.active) || back && !current.incoming,quiet)
         if(engine.loop==null) near.sync(open && foreground && config.near && !cable.room.value.open)
     }
     private val nearbyPeers=mutableMapOf<String,Peer>()
@@ -665,8 +667,8 @@ class TransferRepository(val app:Androp) {
                         haptic.play("offer")
                         if(!foreground) {
                             // Bildirim gösterilemiyorsa istek görünmez kalır; gönderen boşuna beklemesin.
-                            if(!androidx.core.app.NotificationManagerCompat.from(app).areNotificationsEnabled()) { cancel(); return@launch }
-                            app.notifyOffer(current)
+                            if(!app.canAsk()) { cancel(); return@launch }
+                            app.notifyOffer(current,transfer)
                         }
                         timeout=scope.launch { delay(180000); if(current.stage==Stage.Offer) cancel() }
                     }
@@ -765,7 +767,7 @@ class TransferRepository(val app:Androp) {
         if(current.stage!=Stage.Lost) awake.hold()
         if(app.standby && !always) return
         guarded=true
-        runCatching { ContextCompat.startForegroundService(app,Intent(app,TransferService::class.java)) }
+        runCatching { ContextCompat.startForegroundService(app,Intent(app,TransferService::class.java)) }.onFailure { guarded=false }
     }
     private fun unguard() {
         left?.cancel(); left=null

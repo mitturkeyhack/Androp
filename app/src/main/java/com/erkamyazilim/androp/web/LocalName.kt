@@ -47,13 +47,15 @@ object Dns {
 class LocalName(app:Androp,private val ip:InetAddress):Closeable {
     private val lock=app.getSystemService(WifiManager::class.java)?.createMulticastLock("androp:name")?.apply { setReferenceCounted(false) }
     private var socket:MulticastSocket?=null
+    private var closed=false
     @Volatile private var owned=""
     @Volatile private var taken=emptySet<String>()
     /** Boştaki ilk adı alır. Ağ izin vermezse null döner, uygulama IP adresiyle sürer. */
     fun claim(vararg options:String):String? = try {
         lock?.acquire()
         val s=MulticastSocket(PORT).apply { networkInterface=NetworkInterface.getByInetAddress(ip); timeToLive=255; joinGroup(GROUP) }
-        socket=s
+        // Ad alınırken paylaşım kapandıysa dinleyici sahipsiz kalıp pil harcamasın.
+        if(!synchronized(this) { if(!closed) socket=s; !closed }) { s.close(); throw IOException("Kapandı") }
         thread(isDaemon=true,name="androp-ad") {
             val buf=ByteArray(9000)
             while(!s.isClosed) try {
@@ -70,7 +72,7 @@ class LocalName(app:Androp,private val ip:InetAddress):Closeable {
     } catch(_:Exception) { close(); null }
     private fun send(s:MulticastSocket,data:ByteArray,to:DatagramPacket?=null) { s.send(DatagramPacket(data,data.size,to?.address ?: GROUP,to?.port ?: PORT)) }
     override fun close() {
-        val s=socket; socket=null
+        val s=synchronized(this) { closed=true; socket.also { socket=null } }
         if(s!=null && owned.isNotEmpty()) runCatching { send(s,Dns.answer(owned,ip.address,0)) }
         runCatching { s?.close() }
         runCatching { lock?.release() }

@@ -58,14 +58,18 @@ class WebShare(private val app:Androp) {
             }
         work=app.scope.launch {
             launch { web.stats.collect { stats.value=it } }
+            var told=""
             launch { web.clients.collect { next ->
                 val new=next.filter { it.access==Access.pending }-clients.value.toSet()
                 if((next-clients.value.toSet()).any { it.known }) app.repo.haptic.play("paired")
                 clients.value=next
-                val c=new.lastOrNull()
-                if(c!=null) {
-                    app.repo.haptic.play("found")
-                    if(!app.repo.foreground) runCatching { app.manager.notify(5,app.notice("offer").setContentTitle(L("${c.name} bağlanmak istiyor","${c.name} wants to connect")).setContentText(L("Kod ${c.code} · onaylamak için dokun","Code ${c.code} · Tap to approve")).setAutoCancel(true).setPriority(1).build()) }
+                if(new.isNotEmpty()) app.repo.haptic.play("found")
+                // Onay ekranı sıradaki ilk cihazı gösterir; bildirimdeki ad ve kod da hep onunki olsun.
+                val c=next.firstOrNull { it.access==Access.pending }
+                if(c==null) told=""
+                else if(c.token!=told && !app.repo.foreground) {
+                    told=c.token
+                    runCatching { app.manager.notify(5,app.notice("offer").setContentTitle(L("${c.name} bağlanmak istiyor","${c.name} wants to connect")).setContentText(L("Kod ${c.code} · onaylamak için dokun","Code ${c.code} · Tap to approve")).setAutoCancel(true).setPriority(1).build()) }
                 }
                 if(next.none { it.access==Access.pending }) app.manager.cancel(5)
             } }
@@ -95,6 +99,8 @@ class WebShare(private val app:Androp) {
         link=app.scope.launch { if(hotspot) openSpot(id) else useWifi(id) }
     }
     private fun fail(id:Int,text:String) { if(id==round) session.update { it?.copy(url="",error=text) } }
+    /** Ağdaki adı bırakır; yenisi alınmadan önce eskisinin vedası gitmiş olur. */
+    private suspend fun dropName() { val old=names ?: return; names=null; withContext(NonCancellable+Dispatchers.IO) { old.close() } }
     /** Kapı sırayla değişir: geç kalan eski adres, yeni açılanı kapatamaz. [now]: bu adres hâlâ geçerli mi? */
     private val door=Mutex()
     private suspend fun listen(id:Int,ip:InetAddress,ssid:String="",pass:String="",now:()->Boolean={ true }) {
@@ -106,7 +112,8 @@ class WebShare(private val app:Androp) {
             }
             if(id!=round || !now()) return
             session.update { it?.copy(url=url,ssid=ssid,pass=pass,error="",name="") }
-            names?.close()
+            dropName()
+            if(id!=round || !now()) return
             // Sabit ad bulunursa adres her seferinde aynı olur; bulunamazsa IP ile sürer.
             val dns=LocalName(app,ip).also { names=it }
             val name=withContext(Dispatchers.IO) { dns.claim("androp","androp-"+app.data.settings.value.id.take(3)) } ?: return
@@ -125,7 +132,7 @@ class WebShare(private val app:Androp) {
                 val next=ip(p) ?: return onLost(network) // Ağ duruyor ama adresi gitti: eski adresi gösterme.
                 app.scope.launch { if(id==round && (next!=last || session.value?.error?.isNotEmpty()==true)) { last=next; listen(id,next) { last==next } } }
             }
-            override fun onLost(network:Network) { app.scope.launch { if(id==round && wifiAddress()==null) { last=null; fail(id,L("Wi‑Fi bağlantısı kesildi. Bağlanınca kaldığı yerden sürer.","Wi‑Fi disconnected. The transfer will resume when you reconnect.")) } } }
+            override fun onLost(network:Network) { app.scope.launch { if(id==round && wifiAddress()==null) { last=null; server?.alias=""; launch { dropName() }; fail(id,L("Wi‑Fi bağlantısı kesildi. Bağlanınca kaldığı yerden sürer.","Wi‑Fi disconnected. The transfer will resume when you reconnect.")) } } }
         }
         watch=callback
         cm.registerNetworkCallback(NetworkRequest.Builder().addTransportType(NetworkCapabilities.TRANSPORT_WIFI).build(),callback)

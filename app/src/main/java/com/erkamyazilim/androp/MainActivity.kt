@@ -23,6 +23,18 @@ private fun required()=buildList {
 }
 fun permissions()=(required()+mediaPermissions()+if(sdk>=33) listOf(POST_NOTIFICATIONS) else emptyList()).toTypedArray()
 fun Context.granted()=required().all { checkSelfPermission(it)==0 }
+/**
+ * Paylaş menüsünde doğrudan seçilen cihaz. Başka bir uygulama, kendisinin okuyamadığı ama Androp'un okuyabildiği bir fotoğrafı
+ * uydurma bir hedefle yollatmasın: gönderen dosyayı okuyabildiğini sisteme kanıtlamadıysa cihazı kullanıcı seçer.
+ */
+@Suppress("DEPRECATION")
+internal fun Intent.direct():String? {
+    val id=getStringExtra("android.intent.extra.shortcut.ID")?.takeIf { sdk>=29 && it.startsWith("peer-") }?.removePrefix("peer-") ?: return null
+    val sent=if(action==Intent.ACTION_SEND_MULTIPLE) getParcelableArrayListExtra<Parcelable>(Intent.EXTRA_STREAM).orEmpty() else listOfNotNull(getParcelableExtra<Parcelable>(Intent.EXTRA_STREAM))
+    if(sent.isEmpty()) return id
+    val shown=clipData?.let { c -> (0 until c.itemCount).mapNotNull { c.getItemAt(it).uri } }.orEmpty()
+    return id.takeIf { flags and Intent.FLAG_GRANT_READ_URI_PERMISSION!=0 && shown.containsAll(sent) }
+}
 class Model(app:Application):AndroidViewModel(app) {
     val repo=(app as Androp).repo
     val state=repo.state
@@ -57,7 +69,7 @@ class MainActivity:ComponentActivity() {
         val stream:Boolean
         val uris:List<Uri>
         try {
-            aim=intent.getStringExtra("android.intent.extra.shortcut.ID")?.takeIf { it.startsWith("peer-") }?.removePrefix("peer-")
+            aim=intent.direct()
             demo=if(BuildConfig.DEBUG) intent.getStringExtra("androp_demo") else null
             words=intent.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString()?.trim().orEmpty()
             stream=intent.hasExtra(Intent.EXTRA_STREAM)
@@ -93,7 +105,7 @@ class MainActivity:ComponentActivity() {
         model.repo.meter?.note("ekrana dönüldü")
         model.repo.haptic.view=window.decorView
         app.syncStandby()
-        app.manager.cancel(3)
+        app.manager.cancel(6)
         app.clearOffer()
     }
     override fun onStart() { super.onStart(); app.repo.cable.hidden(false) }
@@ -103,7 +115,7 @@ class MainActivity:ComponentActivity() {
         model.repo.meter?.note("ekrandan çıkıldı")
         if(!isChangingConfigurations) model.repo.leaving()
         // İstek ekrandayken çıkılırsa bildirimde kalsın.
-        if(!isChangingConfigurations && model.repo.current.stage==Stage.Offer) app.notifyOffer(model.repo.current)
+        if(!isChangingConfigurations && model.repo.current.stage==Stage.Offer) app.notifyOffer(model.repo.current,model.repo.ticket)
         if(!model.repo.group.active && model.repo.current.stage!=Stage.Lost) model.repo.permitted=false
         model.repo.scan()
         model.repo.haptic.view=null

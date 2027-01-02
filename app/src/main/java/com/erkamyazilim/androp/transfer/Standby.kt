@@ -42,11 +42,12 @@ class StandbyService:Service() {
             // Telefon uykudan çıkınca ya da yayın durduysa yeniden dener.
             launch { while(true) { delay(60000); repo.radios.refresh(); repo.scan() } }
             launch { app.data.settings.map { it.back }.distinctUntilChanged().collect { if(!busy) startForeground(4,quiet()) } }
+            var pace=Pace()
             repo.state.collectLatest { s ->
                 val moving=s.stage==Stage.Active || s.stage==Stage.Lost
-                if(moving) { busy=true; startForeground(4,transferNotice(repo,s)) } else if(busy) { busy=false; startForeground(4,quiet()); app.syncStandby() }
+                if(moving) { busy=true; if(pace.due(repo.face(s),android.os.SystemClock.elapsedRealtime())) startForeground(4,transferNotice(repo,s)) } else if(busy) { busy=false; pace=Pace(); startForeground(4,quiet()); app.syncStandby() }
                 if(s.stage==Stage.Done && s.incoming && !repo.foreground) {
-                    manager.notify(3,notice("offer").setContentTitle(if(s.items.size==1) s.items[0].name else L("${s.items.size} dosya geldi","${s.items.size} files received"))
+                    manager.notify(6,notice("offer").setContentTitle(if(s.items.size==1) s.items[0].name else L("${s.items.size} dosya geldi","${s.items.size} files received"))
                         .setContentText(L("${s.peer?.name} gönderdi","From ${s.peer?.name}")).setAutoCancel(true).build())
                     // Ekranda kimse yok; bir sonraki istek için yeniden görünür ol.
                     delay(3000)
